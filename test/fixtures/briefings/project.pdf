@@ -1,0 +1,60 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 205 >>
+stream
+BT
+/F1 12 Tf
+72 720 Td
+14 TL
+(Payments gateway - project notes) Tj
+T* (Kickoff in Lisboa, at the cafÈ by the office.) Tj
+T* (Platform) Tj
+T* (Kubernetes operators written in Go. Kubernetes upgrades.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 201 >>
+stream
+BT
+/F1 12 Tf
+72 720 Td
+14 TL
+(Built the payments gateway with PostgreSQL and Kafka.) Tj
+T* (Kafka streams for the payments gateway.) Tj
+T* (Next steps) Tj
+T* (Load tests before the March release) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000480 00000 n 
+0000000606 00000 n 
+0000000858 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+984
+%%EOF
