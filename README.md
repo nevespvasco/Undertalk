@@ -4,7 +4,7 @@
 
 <br>
 
-[![build](https://github.com/nevespvasco/WhisperBrain/actions/workflows/build.yml/badge.svg)](https://github.com/nevespvasco/WhisperBrain/actions/workflows/build.yml)
+[![build](https://github.com/nevespvasco/Undertalk/actions/workflows/build.yml/badge.svg)](https://github.com/nevespvasco/Undertalk/actions/workflows/build.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-6450cb)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-8a7af0)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2024-339933?logo=node.js&logoColor=white)
@@ -132,13 +132,13 @@ Google Calendar, Notion, Obsidian, Linear, signed webhooks, and import or export
 
 ## Quick start
 
-**Ready-made installers** (Linux `.AppImage` and `.deb`, macOS `.dmg`, Windows `.exe`) are on the [Releases page](https://github.com/nevespvasco/WhisperBrain/releases/latest), with `SHA256SUMS.txt`. They are unsigned, so macOS and Windows warn on first start; each release lists how to get past that. Or run it from source:
+**Ready-made installers** (Linux `.AppImage` and `.deb`, macOS `.dmg`, Windows `.exe`) are on the [Releases page](https://github.com/nevespvasco/Undertalk/releases/latest), with `SHA256SUMS.txt`. They are unsigned, so macOS and Windows warn on first start; each release lists how to get past that. Or run it from source:
 
 > Requires **Node.js 24 or newer**. Linux, macOS and Windows are supported; see [platform support](#platform-support).
 
 ```bash
-git clone https://github.com/nevespvasco/WhisperBrain.git
-cd WhisperBrain
+git clone https://github.com/nevespvasco/Undertalk.git
+cd Undertalk
 npm install
 npm start
 ```
@@ -148,7 +148,7 @@ On first launch Undertalk opens a **Set up Undertalk** check that lists what thi
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | **Needed to record** | PipeWire (`pw-record`, `pw-dump`) | macOS 13+, Microphone permission | Microphone access for desktop apps |
-| **Recommended** | | Screen & System Audio Recording permission (switch on Undertalk, listed as WhisperBrain, under "System Audio Recording Only") | |
+| **Recommended** | | Screen & System Audio Recording permission (switch Undertalk on under "System Audio Recording Only") | |
 | **Optional** | `xclip` or `wl-clipboard` + `wtype` (dictation paste), `x11-utils` + `wmctrl` (window titles) | Accessibility permission (paste, names from the meeting window) | |
 | **All systems** | a speech model (downloaded in the app), an AI server such as Ollama (below), `ffmpeg` to import files other than WAV | | |
 

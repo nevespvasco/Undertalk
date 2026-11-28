@@ -68,7 +68,7 @@ test('listing microphones returns the default device flagged', { skip: hasPw ? f
   if (mics.length) assert.ok(mics.some((m) => m.default));
 });
 
-const helper = require('node:path').join(__dirname, '..', 'build', 'x11', 'whisperbrain-x11');
+const helper = require('node:path').join(__dirname, '..', 'build', 'x11', 'undertalk-x11');
 const xvfb = spawnSync('sh', ['-c', 'command -v xvfb-run'], { stdio: 'ignore' }).status === 0;
 test('the X11 helper sends a paste keystroke (inside a private Xvfb display)', { skip: !fs.existsSync(helper) ? 'helper not built (npm run build:x11)' : !xvfb ? 'xvfb-run missing' : false }, () => {
   const r = spawnSync('xvfb-run', ['-a', helper, 'paste'], { encoding: 'utf8', timeout: 20000 });

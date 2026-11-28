@@ -1,5 +1,5 @@
 /* Accessibility helper for Linux (AT-SPI): reads the page of a browser window and prints it as JSON lines.
- *   whisperbrain-atspi [--interval-ms N] [--apps REGEX] [--title REGEX] [--max-nodes N] [--visible-only] [--once] [--dump] [--list]
+ *   undertalk-atspi [--interval-ms N] [--apps REGEX] [--title REGEX] [--max-nodes N] [--visible-only] [--once] [--dump] [--list]
  *
  * One line per event, always:
  *   {"event":"hello","helper":"atspi","version":1}
@@ -9,7 +9,7 @@
  * The page's tree is only there when the browser was started with accessibility on (Chromium: --force-renderer-accessibility);
  * a matching window without it is reported as "no-web-tree".
  * The program decides nothing about meetings: which nodes mean what is the reader's business (src/meet/a11y.js).
- * Build: gcc -O2 -Wall -o whisperbrain-atspi whisperbrain-atspi.c $(pkg-config --cflags --libs atspi-2 gobject-2.0)  */
+ * Build: gcc -O2 -Wall -o undertalk-atspi undertalk-atspi.c $(pkg-config --cflags --libs atspi-2 gobject-2.0)  */
 #define _GNU_SOURCE
 #include <atspi/atspi.h>
 #include <regex.h>

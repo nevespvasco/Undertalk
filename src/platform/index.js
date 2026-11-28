@@ -10,8 +10,8 @@ const { captureHelperSpec } = require('./native-capture');
 
 function x11HelperPath(root) {
   for (const p of [
-    path.join(root, 'build', 'x11', 'whisperbrain-x11'),
-    path.join(process.resourcesPath || '', 'bin', 'whisperbrain-x11'),
+    path.join(root, 'build', 'x11', 'undertalk-x11'),
+    path.join(process.resourcesPath || '', 'bin', 'undertalk-x11'),
   ]) { if (fs.existsSync(p)) return p; }
   return null;
 }

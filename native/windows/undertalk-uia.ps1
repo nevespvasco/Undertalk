@@ -1,5 +1,5 @@
 # Accessibility helper for Windows: reads the page of a browser window (UI Automation) and prints it as JSON lines.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File whisperbrain-uia.ps1 -Mode watch|dump|windows|selftest [-IntervalMs 500] [-Apps REGEX] [-Title REGEX] [-MaxNodes 8000]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File undertalk-uia.ps1 -Mode watch|dump|windows|selftest [-IntervalMs 500] [-Apps REGEX] [-Title REGEX] [-MaxNodes 8000]
 #
 # The same lines as the Linux helper (native/atspi), so one reader (src/meet/a11y.js) serves every system:
 #   {"event":"hello","helper":"uia","version":1}

@@ -198,7 +198,7 @@ test('createApp with a SecretBox: ready when secrets are opened, reported in sta
   again.settings.update({ notion: { token: 'secret_app_1' } });
   again.close();
   await again.settled;
-  const raw = new DatabaseSync(path.join(dataDir, 'whisperbrain.sqlite'));
+  const raw = new DatabaseSync(path.join(dataDir, 'undertalk.sqlite'));
   const stored = raw.prepare("SELECT value FROM settings WHERE key = 'notion'").get().value;
   raw.close();
   assert.ok(stored.includes('wbs1:') && !stored.includes('secret_app_1'), 'the update made just before close still reached the disk, sealed');

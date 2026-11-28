@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-// How late does each source show who is speaking? From the evidence WhisperBrain keeps about every recorded meeting (the
+// How late does each source show who is speaking? From the evidence Undertalk keeps about every recorded meeting (the
 // highlights and captions of the meeting window, the speech of each voice), per platform and source:
 //   estimated lag   the delay the aligner finds from the data (src/meet/names.js estimateLag)
 //   onset           how long after a person started speaking their name lit up (p50 / p90 over every turn that has one)
 //   caption         how long after a person started speaking their caption showed the words (p50 / p90)
 // Naming happens once, when the recording stops: how long that takes is in the `recording.meet-names` event (tookMs).
 //
-//   node eval/latency.js --db ~/.config/WhisperBrain/whisperbrain.sqlite [--json]
+//   node eval/latency.js --db ~/.config/Undertalk/undertalk.sqlite [--json]
 // Real numbers need real calls: record a few meetings on each platform, then run this on the database. Results go in the table
 // at the end of this file's section in eval/README.md.
 const path = require('node:path');
@@ -85,7 +85,7 @@ function latencyReport(db) {
 if (require.main === module) {
   const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
   const file = arg('db', '');
-  if (!file) { console.error('usage: node eval/latency.js --db <path to whisperbrain.sqlite> [--json]\n(the app keeps it in its data folder, e.g. ~/.config/WhisperBrain/ on Linux)'); process.exit(64); }
+  if (!file) { console.error('usage: node eval/latency.js --db <path to undertalk.sqlite> [--json]\n(the app keeps it in its data folder, e.g. ~/.config/Undertalk/ on Linux)'); process.exit(64); }
   const db = new DatabaseSync(path.resolve(file), { readOnly: true });
   const rows = latencyReport(db);
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1));

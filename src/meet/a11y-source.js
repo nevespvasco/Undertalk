@@ -20,15 +20,15 @@ const watchFlags = { linux: (w) => [...(w.apps ? ['--apps', w.apps] : []), ...(w
 function helperSpec(platformId, { roots = [], exists = fs.existsSync } = {}) {
   const find = (rel) => roots.map((r) => path.join(r, rel)).find((p) => exists(p)) || null;
   if (platformId === 'linux') {
-    const file = find('atspi/whisperbrain-atspi') || find('bin/whisperbrain-atspi');
+    const file = find('atspi/undertalk-atspi') || find('bin/undertalk-atspi');
     return file && { os: platformId, file, command: file, args: (mode, o = {}) => ['--interval-ms', String(o.intervalMs || 500), ...(mode === 'dump' ? ['--dump'] : mode === 'windows' ? ['--once'] : []), ...watchFlags.linux(o)] };
   }
   if (platformId === 'darwin') {
-    const file = find('ax/whisperbrain-ax') || find('bin/whisperbrain-ax');
+    const file = find('ax/undertalk-ax') || find('bin/undertalk-ax');
     return file && { os: platformId, file, command: file, args: (mode, o = {}) => (mode === 'permission' ? ['permission'] : [mode === 'dump' ? 'dump' : mode === 'windows' ? 'windows' : 'watch', '--interval-ms', String(o.intervalMs || 500), ...watchFlags.darwin(o)]) };
   }
   if (platformId === 'win32') {
-    const file = find('windows/whisperbrain-uia.ps1') || find('bin/whisperbrain-uia.ps1');
+    const file = find('windows/undertalk-uia.ps1') || find('bin/undertalk-uia.ps1');
     return file && { os: platformId, file, command: 'powershell.exe', args: (mode, o = {}) => ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, '-Mode', mode === 'dump' ? 'dump' : mode === 'windows' ? 'windows' : 'watch', '-IntervalMs', String(o.intervalMs || 500), ...watchFlags.win32(o)] };
   }
   return null;

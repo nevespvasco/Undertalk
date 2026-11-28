@@ -195,7 +195,7 @@ test('approving is claimed once: a double click runs an action one time; a narro
 test('MCP: serves only sources switched on for it, follows imported meetings, and refuses while the app is locked', async (t) => {
   const { app, dataDir } = await boot(t);
   const { mail, priv, pub } = seed(app);
-  const file = path.join(dataDir, 'whisperbrain.sqlite');
+  const file = path.join(dataDir, 'undertalk.sqlite');
   const reader = () => BrainReader.open(file);
   let r = reader();
   t.after(() => r.db.close());
@@ -221,7 +221,7 @@ test('delete everything also forgets sources, mail, the search index and the rec
   const { mail } = seed(app);
   app.aiRuns.record({ lane: 'chat', config: { baseUrl: '' }, messages: [], sources: [mail.id] });
   app.accessLog.add({ sourceId: mail.id, op: 'grant.changed' });
-  const copy = path.join(dataDir, 'whisperbrain.sqlite.before-v99');
+  const copy = path.join(dataDir, 'undertalk.sqlite.before-v99');
   fs.writeFileSync(copy, 'old mail');
   app.account.deleteEverything();
   const count = (tbl) => app.db.prepare(`SELECT COUNT(*) AS n FROM ${tbl}`).get().n;

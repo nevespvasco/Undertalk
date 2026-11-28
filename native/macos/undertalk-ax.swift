@@ -1,8 +1,8 @@
 // Accessibility helper for macOS: reads the page of a browser window (the AX API) and prints it as JSON lines.
-//   whisperbrain-ax watch   [--interval-ms N] [--apps REGEX] [--title REGEX] [--max-nodes N]
-//   whisperbrain-ax dump    [same options]        one snapshot of every matching window, no limit, then exit
-//   whisperbrain-ax windows                       the windows of the browsers (app, title, pid), then exit (never asks for permission)
-//   whisperbrain-ax permission                    asks for the Accessibility permission if it is missing, then exits (0: granted)
+//   undertalk-ax watch   [--interval-ms N] [--apps REGEX] [--title REGEX] [--max-nodes N]
+//   undertalk-ax dump    [same options]        one snapshot of every matching window, no limit, then exit
+//   undertalk-ax windows                       the windows of the browsers (app, title, pid), then exit (never asks for permission)
+//   undertalk-ax permission                    asks for the Accessibility permission if it is missing, then exits (0: granted)
 //
 // The same lines as the Linux helper (native/atspi), so one reader (src/meet/a11y.js) serves every system:
 //   {"event":"hello","helper":"ax","version":1}
@@ -13,7 +13,7 @@
 //
 // Chromium only builds the page's accessibility tree when something asks for it: setting AXManualAccessibility on the
 // application does that (the same switch screen readers use), so the person does not have to start the browser any
-// special way. Build: swiftc -O -o whisperbrain-ax whisperbrain-ax.swift -framework ApplicationServices -framework AppKit
+// special way. Build: swiftc -O -o undertalk-ax undertalk-ax.swift -framework ApplicationServices -framework AppKit
 import AppKit
 import ApplicationServices
 import Foundation

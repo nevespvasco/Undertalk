@@ -39,7 +39,7 @@ child.on('exit', () => {
     console.error(`No meeting window was read (${last ? `${last.event}: ${last.state ?? (last.trusted ? 'trusted' : 'not trusted')}` : 'nothing reported'}).`);
     if (last?.state === 'no-web-tree') console.error('The browser is not exposing the page. Linux: start it with --force-renderer-accessibility, then try again.');
     if (last?.state === 'no-window' || last?.state === 'no-apps') console.error(`Open the ${PLATFORMS.name(platform)} call first (its window title must show the call; for a web client use Chrome, Edge or Brave).`);
-    if (last?.event === 'permission') console.error('macOS: allow Undertalk, listed as WhisperBrain, (or your terminal) in System Settings → Privacy & Security → Accessibility.');
+    if (last?.event === 'permission') console.error('macOS: allow Undertalk (or your terminal) in System Settings → Privacy & Security → Accessibility.');
     process.exit(1);
   }
   const out = arg('redact') ? redactSnapshot(snapshot, { platform, keep: arg('keep') && arg('keep') !== true ? new RegExp(arg('keep'), 'iu') : null }) : snapshot;

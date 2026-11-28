@@ -27,11 +27,11 @@ function dominant(pcm) {
 
 test('captureHelperSpec: found next to the build output or in the packaged app, per OS', () => {
   const has = (set) => (p) => set.includes(p);
-  const mac = captureHelperSpec('darwin', { roots: ['/b', '/r'], exists: has(['/r/bin/whisperbrain-tap']) });
-  assert.deepEqual([mac.command, mac.prefixArgs], ['/r/bin/whisperbrain-tap', []]);
-  assert.equal(captureHelperSpec('darwin', { roots: ['/b'], exists: has(['/b/tap/whisperbrain-tap']) }).file, path.join('/b', 'tap/whisperbrain-tap'));
-  const win = captureHelperSpec('win32', { roots: ['/b'], exists: has([path.join('/b', 'loopback/whisperbrain-loopback.exe')]) });
-  assert.ok(win.command.endsWith('whisperbrain-loopback.exe'));
+  const mac = captureHelperSpec('darwin', { roots: ['/b', '/r'], exists: has(['/r/bin/undertalk-tap']) });
+  assert.deepEqual([mac.command, mac.prefixArgs], ['/r/bin/undertalk-tap', []]);
+  assert.equal(captureHelperSpec('darwin', { roots: ['/b'], exists: has(['/b/tap/undertalk-tap']) }).file, path.join('/b', 'tap/undertalk-tap'));
+  const win = captureHelperSpec('win32', { roots: ['/b'], exists: has([path.join('/b', 'loopback/undertalk-loopback.exe')]) });
+  assert.ok(win.command.endsWith('undertalk-loopback.exe'));
   assert.equal(captureHelperSpec('darwin', { roots: ['/b'], exists: () => false }), null);
   assert.equal(captureHelperSpec('linux', { roots: ['/b'], exists: () => true }), null);
 });

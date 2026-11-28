@@ -118,7 +118,7 @@ test('an existing database is copied before it moves to a newer schema, once, an
   const { DatabaseSync } = require('node:sqlite');
   const { MIGRATIONS } = require('../src/core/db');
   const dir = tmpDir();
-  const file = path.join(dir, 'whisperbrain.sqlite');
+  const file = path.join(dir, 'undertalk.sqlite');
   const old = new DatabaseSync(file);   // a database as the previous version left it
   for (const m of MIGRATIONS.slice(0, -1)) old.exec(m);
   old.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);

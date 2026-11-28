@@ -16,7 +16,7 @@ if (-not (Get-Command cl -ErrorAction SilentlyContinue)) {
 
 Push-Location $out
 try {
-  cl /nologo /EHsc /O2 /W3 (Join-Path $root 'native\windows\whisperbrain-loopback.cpp') ole32.lib mmdevapi.lib /Fe:whisperbrain-loopback.exe
+  cl /nologo /EHsc /O2 /W3 (Join-Path $root 'native\windows\undertalk-loopback.cpp') ole32.lib mmdevapi.lib /Fe:undertalk-loopback.exe
   if ($LASTEXITCODE -ne 0) { throw 'cl failed' }
 } finally { Pop-Location }
-Write-Host "built build\loopback\whisperbrain-loopback.exe"
+Write-Host "built build\loopback\undertalk-loopback.exe"

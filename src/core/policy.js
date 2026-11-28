@@ -1,9 +1,10 @@
 'use strict';
 // Admin policy: a read-only JSON file an organisation puts on a computer to fix some of Undertalk's settings. Nothing here
 // writes to it, and a person cannot change what it fixes. Where it is looked for:
-//   Linux    /etc/whisperbrain/policy.json
-//   macOS    /Library/Application Support/WhisperBrain/policy.json
-//   Windows  %ProgramData%\WhisperBrain\policy.json
+//   Linux    /etc/undertalk/policy.json
+//   macOS    /Library/Application Support/Undertalk/policy.json
+//   Windows  %ProgramData%\Undertalk\policy.json
+// (the same paths with WhisperBrain, the app's name before, are read too)
 // (WB_POLICY_FILE names another file, for testing). Shape:
 //   { "lock": { "voiceprints": false, "meet.learnVoices": false, "retentionDays": 90 }, "requireLocalLlm": true }
 // lock: setting -> the value it has, always. "section.field" reaches inside a settings group. requireLocalLlm: the AI server must
@@ -14,9 +15,10 @@ const path = require('node:path');
 // The system file comes first and wins: WB_POLICY_FILE is only for where there is none (testing), so a person cannot switch an
 // organisation's policy off by pointing the variable somewhere else.
 function policyFiles({ platform = process.platform, env = process.env } = {}) {
-  const system = platform === 'win32' ? path.win32.join(env.ProgramData || 'C:\\ProgramData', 'WhisperBrain', 'policy.json')
-    : platform === 'darwin' ? '/Library/Application Support/WhisperBrain/policy.json' : '/etc/whisperbrain/policy.json';
-  return env.WB_POLICY_FILE ? [system, env.WB_POLICY_FILE] : [system];
+  const at = (name) => (platform === 'win32' ? path.win32.join(env.ProgramData || 'C:\\ProgramData', name, 'policy.json')
+    : platform === 'darwin' ? `/Library/Application Support/${name}/policy.json` : `/etc/${name.toLowerCase()}/policy.json`);
+  const system = [at('Undertalk'), at('WhisperBrain')];   // WhisperBrain: where an organisation put it before the rename
+  return env.WB_POLICY_FILE ? [...system, env.WB_POLICY_FILE] : system;
 }
 
 // the setting a lock path names, if there is one: its default value tells the type

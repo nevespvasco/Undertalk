@@ -433,7 +433,7 @@ function findItems(d, depth = 0) {
 function parseJson(text) {
   let d;
   try { d = JSON.parse(text); } catch { throw userError('This JSON file could not be read — it is not valid JSON (it may be truncated or corrupt).'); }
-  if (d && d.app === 'whisperbrain' && Array.isArray(d.notes)) {
+  if (d && (d.app === 'undertalk' || d.app === 'whisperbrain') && Array.isArray(d.notes)) {   // whisperbrain: before the rename
     const spaces = Object.fromEntries((Array.isArray(d.spaces) ? d.spaces : []).map((s) => [s.id, s.name]));
     return d.notes.filter((n) => n && typeof n === 'object').map((n) => fromWbNote(n, spaces));
   }

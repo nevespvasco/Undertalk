@@ -5,10 +5,10 @@ type, voice) comes from the new site, `undertalk-site` (`DESIGN.md`, "The Listen
 surfaces, near-black ink, black pill for the one main action, and the app's violet only as light (voice, live states,
 focus). Mona Sans for text, Geist Mono for time.
 
-This file lists every place the old name or look lives, what has changed, and what still waits for a decision because
-it can break existing installs, links or integrations.
+This file lists every place the old name or look lived and how each one moved: the look and the visible name in 0.9.0,
+everything else (data folder, secrets, app identity, packages, repository, identifiers) in 0.9.1.
 
-## Phase 1: done (what a person sees, nothing that moves data)
+## Phase 1, 0.9.0: what a person sees, nothing that moves data
 
 | Where | What changed |
 | --- | --- |
@@ -24,92 +24,26 @@ it can break existing installs, links or integrations.
 | `extension/meet/` | The extension's visible name and texts ("Undertalk for meetings"). The pairing protocol is unchanged. |
 | `README.md`, `SECURITY.md`, `docs/*.md` | The product is called Undertalk ("formerly WhisperBrain" in the README). Links to the GitHub repository, file names and identifiers keep their old spelling until they are renamed. |
 
-## Kept on purpose (internal identifiers; renaming them breaks something and nobody sees them)
+## Phase 2, 0.9.1: everything else (decided 2026-11-28: rename the repository right after 0.9.0, migrate the internal names)
 
-| Identifier | Why it stays |
-| --- | --- |
-| `app.setName('WhisperBrain')` in `electron/main.js` | Decides the data folder (`~/.config/WhisperBrain`, `~/Library/Application Support/WhisperBrain`, `%APPDATA%\WhisperBrain`) **and** the key that encrypts saved passwords and tokens (`safeStorage`: the macOS Keychain item "WhisperBrain Safe Storage", the Linux secret store entry). Changing it makes the app start empty and unable to read its own secrets. |
-| `whisperbrain.sqlite`, `whisperbrain.sqlite.before-vN`, `whisperbrain-backup-*` | File names inside the data folder; backups are found and rotated by this prefix. |
-| `app: 'whisperbrain'` in JSON exports and `/meet/hello` | Old exports must still import; the extension recognises the app by it. |
-| `whisperbrain_id` frontmatter in Obsidian/folder exports | Finds the note written for a meeting, and skips the app's own notes when a vault is read back. |
-| `whisperbrain://` meeting links | Already copied into other notes. |
-| Native helpers `whisperbrain-x11`, `-atspi`, `-ax`, `-tap`, `-loopback`, `-uia` | Build, packaging and CI paths; invisible. |
-| `WHISPERBRAIN_DATA`, `WB_*` environment variables | Scripts and CI use them. Later: also accept `UNDERTALK_DATA`. |
-| `/etc/whisperbrain/policy.json` (and macOS/Windows equivalents) | Organisations may have deployed it. Later: read the Undertalk path first, then the old one. |
-| `User-Agent: WhisperBrain`, SMTP HELO `whisperbrain.local`, mail Message-ID domain | Invisible to the person; can move with the next phase. |
+| What | Before | Now | How existing installs get across |
+| --- | --- | --- | --- |
+| Data folder | `<appData>/WhisperBrain` | `<appData>/Undertalk` | `electron/main.js` + `src/core/data-files.js` `moveAppData`: renamed on the first start, unless WhisperBrain is still running from it (its `SingletonLock`, or Windows refusing the rename), in which case that start keeps the old folder. |
+| Saved secrets | sealed under "WhisperBrain Safe Storage" | sealed under "Undertalk Safe Storage" | `electron/legacy-secrets.js`: after the move, the app starts a copy of itself under the old name (flag `--undertalk-open-legacy-secrets`, throwaway profile) that opens the old secrets and hands them back through a pipe; they are sealed again under the new name. Windows needs none of this (the key is in the moved folder). A secret neither name opens is asked for again in Settings. Tested end to end on Linux with libsecret. |
+| Database | `whisperbrain.sqlite` (+ `-wal`, `-shm`, `.before-vN`) | `undertalk.sqlite` | `renameLegacyDb` in `createApp`, so the headless server gets it too. |
+| Server/MCP folder | `~/.local/share/whisperbrain`, `$WHISPERBRAIN_DATA` | `~/.local/share/undertalk`, `$UNDERTALK_DATA` | `serverDataDir`: moved once; the old variable still works. |
+| `appId` | `com.whisperbrain.app` | `com.undertalk.app` | Windows: `nsis.guid` keeps the old install's uninstall key, so the installer replaces WhisperBrain instead of installing next to it (the install folder may keep its old name). macOS: a new app; permissions are granted again and the old app can be deleted (said in the release notes). |
+| `productName`, executable, `.desktop` | WhisperBrain, `whisperbrain` | Undertalk, `undertalk` | — |
+| Installers | `WhisperBrain-*`, `whisperbrain_*.deb` | `Undertalk-*`, `undertalk_*.deb` | electron-updater reads the file name from `latest*.yml`. The `.deb` declares `Replaces/Conflicts/Provides: whisperbrain`. A `.deb` on 0.9.0 or older does not find 0.9.1 by itself (its updater only trusts the old repository's links): it is installed by hand once (release notes). |
+| Repository | `nevespvasco/WhisperBrain` | `nevespvasco/Undertalk` | GitHub redirects the old URLs. `publish.repo`, `deb-update.js` (which also accepts links under the old name), README, SECURITY and the site point at the new one. Never create a new repository called WhisperBrain: it would break the redirects. |
+| Native helpers | `whisperbrain-x11`, `-atspi`, `-ax`, `-tap`, `-loopback`, `-uia` | `undertalk-…` | Shipped inside the app. |
+| Webhooks | `X-WhisperBrain-Event/-Signature` | `X-Undertalk-…` | Both are sent, so receivers made for the old names keep working. |
+| Exports, backups | `app: "whisperbrain"`, `whisperbrain_id`, `whisperbrain-backup-*`, `whisperbrain-<day>.json` | `undertalk…` | Imports, Obsidian exports, folder sources and backup rotation read both. |
+| Browser launchers | `X-WhisperBrain-Accessibility` | `X-Undertalk-Accessibility` | Launchers made before are still recognised (and can be switched off). |
+| Admin policy | `/etc/whisperbrain/policy.json` … | `/etc/undertalk/policy.json` … | Both paths are read, the Undertalk one first. |
+| Meeting links | `whisperbrain://note/…` | `undertalk://note/…` | Only copied as text; nothing opens either yet. |
+| MCP server | `serverInfo.name: whisperbrain` | `undertalk` | The name in a client's config is the person's own. |
+| User-Agent, SMTP HELO, Message-ID host | WhisperBrain, `whisperbrain.local` | Undertalk, `undertalk.local` | — |
 
-## Phase 2: needs a decision (can break installs, updates or links)
-
-### 1. `productName` and `appId` (`electron-builder.yml`), `name` (`package.json`)
-
-What they move:
-
-- **`productName`** ("WhisperBrain"): the macOS `.app` name, the Windows install folder, Start menu and shortcut
-  names, the Linux `.desktop` name, the executable name, the `NS…UsageDescription` texts macOS shows in its
-  permission prompts. It does **not** move the data folder, because `app.setName('WhisperBrain')` fixes that
-  independently.
-- **`appId`** (`com.whisperbrain.app`): the macOS bundle id (Keychain access, granted Microphone/Screen/Accessibility
-  permissions, the auto-update identity) and the Windows uninstall key (how the new installer finds the old one).
-- **`package.json` `name`** (`whisperbrain`): the Debian package name and the `.deb` file name, which the .deb updater
-  (`electron/deb-update.js`) looks for.
-
-Proposed plan:
-
-1. **Change `productName` to "Undertalk" in one release; keep `appId` and `app.setName('WhisperBrain')` as they are.**
-   Data, secrets and the update identity stay where they are. On Windows the installer still finds the old install by
-   `appId` and replaces it (shortcuts get the new name). On macOS Squirrel replaces the bundle in place (the folder
-   may keep the old name until the person reinstalls; harmless). Update the CI smoke steps that look for
-   `WhisperBrain.app` / `WhisperBrain.exe` / `linux-unpacked/whisperbrain` in the same change.
-2. **Leave `appId` as it is for good.** VS Code and many other apps keep an old internal id; nobody sees it. Changing
-   it would reset macOS permissions, install a second copy on Windows next to the old one and break the update path.
-3. **If a clean data folder name is wanted later**: on start, if `…/Undertalk` does not exist and `…/WhisperBrain`
-   does, rename the folder (app closed, single-instance lock held), then `setName('Undertalk')`. Secrets need their
-   own step: read them with the old safeStorage key before the switch and re-encrypt them, or ask the person to sign in
-   again. Not worth doing on its own.
-4. **Debian package name**: keep `whisperbrain` until (if ever) the package is renamed; a renamed package needs
-   `Replaces/Conflicts/Provides: whisperbrain` and a transition release whose updater looks for both names.
-
-### 2. Renaming the GitHub repository (`nevespvasco/WhisperBrain` → `nevespvasco/Undertalk`)
-
-What depends on it: `electron-builder.yml` `publish.repo` (the update feed of the AppImage, macOS and Windows builds),
-`electron/deb-update.js` (`REPO`, used for the API URL **and** to check that a download URL is genuine), README badges
-and links, the site's download links, `SECURITY.md`.
-
-GitHub redirects the old web, git, API and release-download URLs after a rename, as long as no new repository takes
-the old name. electron-updater follows those redirects. **The .deb updater does not:** `pickAsset` refuses any asset
-whose `browser_download_url` does not start with `https://github.com/nevespvasco/WhisperBrain/releases/download/`, and
-after a rename the API returns the new URL. Every .deb install would silently stop updating.
-
-Proposed plan:
-
-1. Release N (still under the old name): `deb-update.js` accepts download URLs from both the old and the new
-   repository name; `publish.repo` stays.
-2. Wait until most installs have release N (a few weeks; the app checks daily).
-3. Rename the repository on GitHub. Never create a new repository called WhisperBrain afterwards (it would break the
-   redirects).
-4. Release N+1: `publish.repo`, `REPO`, README, `SECURITY.md`, badges and the site's links use the new name.
-5. Older .deb installs that skipped release N need one manual download; say so in the release notes.
-
-### 3. Installer file names (`WhisperBrain-Setup-*.exe`, `WhisperBrain-*.dmg`, `WhisperBrain-*.AppImage`, `whisperbrain_*.deb`)
-
-The names come from `productName` (and `nsis/portable.artifactName`, and `name` for the .deb).
-
-- **AppImage, dmg/zip, Windows Setup**: electron-updater reads the file name from `latest*.yml`, so renaming is safe for
-  updates. It changes with `productName` (decision 1); `artifactName` and the release workflow's notes table
-  (`.github/workflows/release.yml`) are updated in the same change, and the site's download links too.
-- **.deb**: the old updater looks for exactly `whisperbrain_<version>_<arch>.deb`. Keep that name (it follows
-  `package.json` `name`, not `productName`), or upload both names for a few releases.
-
-### 4. Smaller things that need a yes
-
-- **MCP server**: `serverInfo.name` is `whisperbrain`, and the docs tell people to add it as `whisperbrain`. The name
-  in a client's config is the person's own; changing `serverInfo.name` to `undertalk` is safe, but the docs change
-  means existing setups and new ones differ. Proposed: change `serverInfo.name` and the docs, keep the script path.
-- **Webhooks**: receivers may check `X-WhisperBrain-Event` / `X-WhisperBrain-Signature`. Proposed: send both
-  `X-Undertalk-*` and `X-WhisperBrain-*` for a few releases, then drop the old ones.
-- **Browser extension**: the visible name is changed. If it is ever published to a store, it gets a new listing
-  anyway.
-- **Export file names** (`whisperbrain-<day>.json`, `.md`, `.zip`): only the name of a downloaded file; can change any
-  time (import reads the content, not the name).
-- **Domain**: `undertalk.app` is planned, not bought; the trademark search is not done. Nothing in the app depends on a
-  domain yet.
+Still under the old name, outside this repository: the Google OAuth client and the Discord application are registered
+as WhisperBrain on Google's and Discord's consoles (the hints say "it may be listed as WhisperBrain"). Rename them there.

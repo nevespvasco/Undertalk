@@ -6,7 +6,7 @@ themselves from this repository's releases. Reports about any of that are welcom
 ## Reporting a vulnerability
 
 Please report it privately through GitHub: **Security → Report a vulnerability** on
-[the repository page](https://github.com/nevespvasco/WhisperBrain/security/advisories/new) (GitHub's private vulnerability
+[the repository page](https://github.com/nevespvasco/Undertalk/security/advisories/new) (GitHub's private vulnerability
 reporting). Do not open a public issue for it.
 
 Useful to include: the version (shown under Settings → Account, or the release tag), the system, what an attacker needs (a message you

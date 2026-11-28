@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const KEEP = 10;
-const PREFIX = 'whisperbrain-backup-';
+const PREFIX = 'undertalk-backup-';
+const LEGACY_PREFIX = 'whisperbrain-backup-';   // made before the app was called Undertalk: still listed and rotated
 const stamp = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
 
 function backupTo(db, dir, { now = new Date(), keep = KEEP } = {}) {
@@ -26,7 +27,7 @@ function backupTo(db, dir, { now = new Date(), keep = KEEP } = {}) {
 // newest first
 function list(dir) {
   try {
-    return fs.readdirSync(dir).filter((f) => f.startsWith(PREFIX) && f.endsWith('.sqlite')).map((f) => ({ file: path.join(dir, f), name: f, at: fs.statSync(path.join(dir, f)).mtimeMs, bytes: fs.statSync(path.join(dir, f)).size })).sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
+    return fs.readdirSync(dir).filter((f) => (f.startsWith(PREFIX) || f.startsWith(LEGACY_PREFIX)) && f.endsWith('.sqlite')).map((f) => ({ file: path.join(dir, f), name: f, at: fs.statSync(path.join(dir, f)).mtimeMs, bytes: fs.statSync(path.join(dir, f)).size })).sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
   } catch { return []; }
 }
 

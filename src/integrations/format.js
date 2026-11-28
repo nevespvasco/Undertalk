@@ -59,7 +59,7 @@ function frontmatterLines(m) {
     ...yamlList('tags', arr(m.tags).map((t) => str(t).replace(/^#/, ''))),
     ...yamlList('topics', m.topics),
     ...(m.source ? [`source: ${yamlEscape(m.source)}`] : []),
-    `whisperbrain_id: ${yamlEscape(str(m.id))}`,
+    `undertalk_id: ${yamlEscape(str(m.id))}`,
     ...(dur ? [`duration_minutes: ${Math.round(dur / 60000)}`] : []),
     '---'];
 }

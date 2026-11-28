@@ -147,7 +147,7 @@ async function handle(reader, msg) {
   const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(-32600, 'Invalid request');
   if (msg.id === undefined) return null;                                         // a notification (e.g. notifications/initialized)
-  if (msg.method === 'initialize') return ok({ protocolVersion: msg.params?.protocolVersion || PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'whisperbrain', version: '1' }, instructions: 'Read-only access to the user\'s own meetings, notes, people and accepted decisions and promises. Nothing from private sources is shared.' });
+  if (msg.method === 'initialize') return ok({ protocolVersion: msg.params?.protocolVersion || PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'undertalk', version: '1' }, instructions: 'Read-only access to the user\'s own meetings, notes, people and accepted decisions and promises. Nothing from private sources is shared.' });
   if (msg.method === 'ping') return ok({});
   if (msg.method === 'tools/list') return ok({ tools: TOOLS });
   if (msg.method === 'tools/call') {

@@ -1,13 +1,13 @@
-// whisperbrain-tap: captures audio for WhisperBrain and writes it to stdout as raw PCM (s16le, 16 kHz, mono).
+// undertalk-tap: captures audio for Undertalk and writes it to stdout as raw PCM (s16le, 16 kHz, mono).
 //
-//   whisperbrain-tap system [--pid N]   the audio of process N and its children (a Core Audio process tap, macOS 14.2+);
-//                                       until N plays anything, and without --pid, everything that plays except WhisperBrain
-//   whisperbrain-tap mic                the microphone through the system's voice processing (echo cancellation)
-//   whisperbrain-tap probe              one line of JSON: what this Mac can do
-//   whisperbrain-tap selftest           converts a synthetic tone and checks the result; needs no audio hardware
+//   undertalk-tap system [--pid N]   the audio of process N and its children (a Core Audio process tap, macOS 14.2+);
+//                                       until N plays anything, and without --pid, everything that plays except Undertalk
+//   undertalk-tap mic                the microphone through the system's voice processing (echo cancellation)
+//   undertalk-tap probe              one line of JSON: what this Mac can do
+//   undertalk-tap selftest           converts a synthetic tone and checks the result; needs no audio hardware
 //
 // Exit codes: 0 stopped normally, 1 failed, 2 could not start (nothing to follow, no permission), 3 the followed process
-// ended. The text on stderr says why. WhisperBrain reads this as it reads pw-record on Linux, and when this program ends
+// ended. The text on stderr says why. Undertalk reads this as it reads pw-record on Linux, and when this program ends
 // on its own while following a process it carries on with the whole output.
 //
 // NOTE: written without access to a Mac. CI builds it and runs `selftest`; the tap itself needs a real machine, the
@@ -118,8 +118,8 @@ final class Tap {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private let queue = DispatchQueue(label: "whisperbrain.tap")
-    private var tapped: Set<AudioObjectID> = []   // the processes the tap was built from; empty = everything except WhisperBrain
+    private let queue = DispatchQueue(label: "undertalk.tap")
+    private var tapped: Set<AudioObjectID> = []   // the processes the tap was built from; empty = everything except Undertalk
 
     // The processes that count as the followed program: itself and everything it started that plays audio. An app's helper
     // processes come and go (Chrome's audio service restarts, Teams starts a renderer for each call), so this is asked again.
@@ -128,7 +128,7 @@ final class Tap {
         return Set(audioProcesses().filter { tree.contains($0.pid) }.map { $0.object })
     }
 
-    // WhisperBrain itself (the program that started this one, and its helpers) is never part of "everything".
+    // Undertalk itself (the program that started this one, and its helpers) is never part of "everything".
     private func ownObjects() -> [AudioObjectID] {
         let mine = processTree(of: getppid()).union([getpid()])
         return audioProcesses().filter { mine.contains($0.pid) }.map { $0.object }
@@ -158,11 +158,11 @@ final class Tap {
         description.isPrivate = true
 
         var status = AudioHardwareCreateProcessTap(description, &tapID)
-        guard status == noErr else { fail("could not create the audio tap (status \(status)): allow WhisperBrain under System Settings > Privacy & Security > Screen & System Audio Recording", code: 2) }
+        guard status == noErr else { fail("could not create the audio tap (status \(status)): allow Undertalk under System Settings > Privacy & Security > Screen & System Audio Recording", code: 2) }
         guard let outputUID = defaultOutputUID() else { fail("no output device", code: 2) }
 
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "WhisperBrain tap",
+            kAudioAggregateDeviceNameKey: "Undertalk tap",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
@@ -281,7 +281,7 @@ case "system", "mic":
         // nothing to follow: refused here (exit 2), not reported as "ended" (exit 3), which is for a process that was running
         if let p = followed, kill(p, 0) != 0, errno == ESRCH { fail("cannot watch process \(p) (not running)", code: 2) }
         if let p = followed {
-            // watched before the tap exists, so an exit in between cannot be missed: WhisperBrain then carries on with the whole output
+            // watched before the tap exists, so an exit in between cannot be missed: Undertalk then carries on with the whole output
             let exitWatch = DispatchSource.makeProcessSource(identifier: p, eventMask: .exit, queue: .main)
             exitWatch.setEventHandler { FileHandle.standardError.write("process \(p) ended\n".data(using: .utf8)!); shutdown(3) }
             exitWatch.resume()
@@ -300,5 +300,5 @@ case "system", "mic":
     }
     dispatchMain()
 default:
-    fail("usage: whisperbrain-tap system [--pid N] | mic | probe | selftest", code: 64)
+    fail("usage: undertalk-tap system [--pid N] | mic | probe | selftest", code: 64)
 }

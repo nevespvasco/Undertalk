@@ -244,7 +244,7 @@ async function printNote(id, tr, q = `transcript=${tr ? 1 : 0}`) {
 }
 
 async function exportMany(ids, { dest, fmt, tr, tx = {} }) {
-  if (dest === 'download') { const name = await postDownload('/api/export', { ids, format: fmt, transcript: tr, ...tx }, 'whisperbrain.zip'); return done(t('Saved {name}', { name })); }
+  if (dest === 'download') { const name = await postDownload('/api/export', { ids, format: fmt, transcript: tr, ...tx }, 'undertalk.zip'); return done(t('Saved {name}', { name })); }
   const all = ids.length ? ids : (await api('GET', '/api/meetings?limit=5000')).map((n) => n.id);
   const body = dest.startsWith('hook:') ? { target: 'webhook', webhookId: dest.slice(5) } : { target: dest };
   const r = await api('POST', '/api/send', { ids: all, ...body, transcript: tr, ...tx });

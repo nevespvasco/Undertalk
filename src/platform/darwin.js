@@ -38,7 +38,7 @@ function micUsersFromAssertions(assertions) {
   return apps;
 }
 
-// The browser windows the accessibility helper lists (`whisperbrain-ax windows`) that are a call, by their titles.
+// The browser windows the accessibility helper lists (`undertalk-ax windows`) that are a call, by their titles.
 function meetingWindowsFromHelper(text) {
   for (const line of String(text || '').split('\n')) {
     if (!line.startsWith('{')) continue;

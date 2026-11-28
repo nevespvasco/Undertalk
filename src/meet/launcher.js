@@ -10,7 +10,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const FLAG = '--force-renderer-accessibility';
-const MARK = 'X-WhisperBrain-Accessibility';
+const MARK = 'X-Undertalk-Accessibility';
+const LEGACY_MARK = 'X-WhisperBrain-Accessibility';   // launchers made before the app was called Undertalk
 const QT_ENV = 'env QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QT_ACCESSIBILITY=1';
 const ZOOM = /^(?:Zoom|zoom|us\.zoom\.Zoom|zoom-us|Zoom[\w.-]*)\.desktop$/;
 const appOf = (file) => (ZOOM.test(file) ? 'zoom' : 'browser');
@@ -38,10 +39,10 @@ function withFlag(text, app = 'browser') {
     return `Exec=${tokens.join(' ')}`;
   });
   const out = lines.join('\n');
-  return out.includes(`${MARK}=`) ? out : out.replace(/^\[Desktop Entry\]\s*$/m, `[Desktop Entry]\n${MARK}=true`);
+  return out.includes(`${MARK}=`) || out.includes(`${LEGACY_MARK}=`) ? out : out.replace(/^\[Desktop Entry\]\s*$/m, `[Desktop Entry]\n${MARK}=true`);
 }
 
-const ours = (text) => new RegExp(`^${MARK}=true\\s*$`, 'm').test(text);
+const ours = (text) => [MARK, LEGACY_MARK].some((m) => new RegExp(`^${m}=true\\s*$`, 'm').test(text));
 const field = (text, key) => new RegExp(`^${key}=(.*)$`, 'm').exec(text)?.[1]?.trim() || '';
 
 // -> [{ file, name, state: 'on' | 'off' | 'foreign', source }]   'foreign': the person's own copy is there, left alone

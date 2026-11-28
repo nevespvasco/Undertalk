@@ -36,7 +36,7 @@ function rig(over = {}) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-test('the updater is set up so that WhisperBrain, not electron-updater, decides when to install', () => {
+test('the updater is set up so that Undertalk, not electron-updater, decides when to install', () => {
   const { updater } = rig();
   assert.equal(updater.autoDownload, true);
   assert.equal(updater.autoInstallOnAppQuit, false);
@@ -131,8 +131,8 @@ test('the setting defaults to on, is a boolean and the UI toggle is wired', () =
 
 test('release plumbing: the config names the repo, and the workflow uploads the files the updater reads', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'electron-builder.yml'), 'utf8');
-  assert.match(cfg, /publish:\n  provider: github\n  owner: nevespvasco\n  repo: WhisperBrain/);
-  assert.match(cfg, /nsis:[\s\S]*artifactName: WhisperBrain-Setup-\$\{version\}\.\$\{ext\}/, 'no spaces: GitHub renames them and latest.yml would point at a missing file');
+  assert.match(cfg, /publish:\n  provider: github\n  owner: nevespvasco\n  repo: Undertalk/);
+  assert.match(cfg, /nsis:[\s\S]*artifactName: Undertalk-Setup-\$\{version\}\.\$\{ext\}/, 'no spaces: GitHub renames them and latest.yml would point at a missing file');
   const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8');
   for (const f of ['dist/latest.yml', 'dist/latest-linux.yml', 'dist/*.exe.blockmap']) assert.ok(wf.includes(f), f);
   assert.ok(!wf.includes('latest-mac'), 'both mac builds write latest-mac.yml: not uploaded while macOS cannot self-update');

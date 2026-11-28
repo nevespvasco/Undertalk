@@ -36,7 +36,7 @@ function validate(config, grant = {}) {
   return { channels: [...new Set(channels)].slice(0, 30), ...(guildId ? { guildId } : {}) };
 }
 const ready = ({ settings }) => !!settings.get('discord').token;
-const headers = (token) => ({ Authorization: `Bot ${token}`, 'User-Agent': 'WhisperBrain (local, read-only)' });
+const headers = (token) => ({ Authorization: `Bot ${token}`, 'User-Agent': 'Undertalk (local, read-only)' });
 
 async function check({ settings, fetchImpl, bases = {}, sleep }) {
   const r = await request(`${bases.discord || BASE}/users/@me`, { service: 'Discord', headers: headers(settings.get('discord').token), fetchImpl, sleep });

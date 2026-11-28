@@ -106,13 +106,13 @@ async function buildSetup({ platform, caps = {}, has = () => Promise.resolve(fal
       'System audio (the other side of the call) needs it.', newEnough ? {} : { text: 'Update macOS.' }));
     items.push(item('permission-mic', 'required', perm(perms.microphone), 'Microphone permission',
       'To record your own voice. macOS asks the first time you record.',
-      perm(perms.microphone) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Microphone → switch Undertalk on (listed as WhisperBrain).' }));
+      perm(perms.microphone) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Microphone → switch Undertalk on.' }));
     items.push(item('permission-system', 'recommended', perm(perms.screen), 'Screen & System Audio Recording permission',
       'To record the other side of the call. macOS asks the first time you record system audio.',
-      perm(perms.screen) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch on Undertalk, listed as WhisperBrain (press + to add it), then reopen the app.' }));
+      perm(perms.screen) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch Undertalk on (press + to add it), then reopen the app.' }));
     items.push(item('permission-accessibility', 'optional', perms.accessibility === true ? 'ok' : perms.accessibility === false ? 'missing' : 'unknown', 'Accessibility permission',
       'For dictation auto-paste and for reading participant names from a meeting window.',
-      perms.accessibility === true ? {} : { text: 'System Settings → Privacy & Security → Accessibility → switch Undertalk on (listed as WhisperBrain).' }));
+      perms.accessibility === true ? {} : { text: 'System Settings → Privacy & Security → Accessibility → switch Undertalk on.' }));
   }
 
   if (platform === 'win32') {

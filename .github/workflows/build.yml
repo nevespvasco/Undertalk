@@ -75,7 +75,7 @@ jobs:
       matrix:
         include:
           - { os: macos-15, run: npm run build:ax && npm run build:tap }
-          - { os: windows-latest, run: 'powershell -NoProfile -ExecutionPolicy Bypass -File native/windows/whisperbrain-uia.ps1 -Mode selftest' }
+          - { os: windows-latest, run: 'powershell -NoProfile -ExecutionPolicy Bypass -File native/windows/undertalk-uia.ps1 -Mode selftest' }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -84,24 +84,24 @@ jobs:
         with: { node-version: 24 }
       - run: ${{ matrix.run }}
       - if: runner.os == 'macOS'
-        run: ./build/ax/whisperbrain-ax windows | head -c 400
+        run: ./build/ax/undertalk-ax windows | head -c 400
       # The capture helpers cannot hear a call on a CI machine (no audio device, no permission), so what is checked here is what
       # does not need one: that they build, that the conversion to 16 kHz mono s16 gives the right samples and pitch (selftest),
       # that they say what they can do (probe), and that asking for a process that does not exist is refused cleanly (exit 2).
       - if: runner.os == 'macOS'
         run: |
-          ./build/tap/whisperbrain-tap selftest
-          ./build/tap/whisperbrain-tap probe
-          ./build/tap/whisperbrain-tap system --pid 999999 || test $? -eq 2
+          ./build/tap/undertalk-tap selftest
+          ./build/tap/undertalk-tap probe
+          ./build/tap/undertalk-tap system --pid 999999 || test $? -eq 2
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           ./scripts/build-loopback.ps1
-          ./build/loopback/whisperbrain-loopback.exe selftest; if ($LASTEXITCODE -ne 0) { throw 'selftest failed' }
-          ./build/loopback/whisperbrain-loopback.exe probe
+          ./build/loopback/undertalk-loopback.exe selftest; if ($LASTEXITCODE -ne 0) { throw 'selftest failed' }
+          ./build/loopback/undertalk-loopback.exe probe
           # the helper must refuse a process that does not exist with exit 2: that is checked here, so a native exit code must not fail the step by itself
           $PSNativeCommandUseErrorActionPreference = $false
-          ./build/loopback/whisperbrain-loopback.exe system --pid 999999
+          ./build/loopback/undertalk-loopback.exe system --pid 999999
           $code = $LASTEXITCODE
           if ($code -ne 2) { throw "expected exit 2, got $code" }
           exit 0
@@ -142,11 +142,11 @@ jobs:
       # The built app must start, serve its UI (meeting assistant included) and open the floating window: WB_SMOKE=1 does that and exits.
       # The sample is passed in: the packaged app does not carry test/.
       - if: runner.os == 'Linux'
-        run: WB_SMOKE=1 WB_SMOKE_MODELS="$PWD/.models" WB_SMOKE_WAV="$PWD/test/fixtures/hello.wav" WB_USER_DATA="$RUNNER_TEMP/wb-smoke" xvfb-run -a dist/linux-unpacked/whisperbrain --no-sandbox --disable-gpu | tee smoke.log && grep -q SMOKE_OK smoke.log
+        run: WB_SMOKE=1 WB_SMOKE_MODELS="$PWD/.models" WB_SMOKE_WAV="$PWD/test/fixtures/hello.wav" WB_USER_DATA="$RUNNER_TEMP/wb-smoke" xvfb-run -a dist/linux-unpacked/undertalk --no-sandbox --disable-gpu | tee smoke.log && grep -q SMOKE_OK smoke.log
       - if: runner.os == 'macOS'
         run: |
-          APP="$(find dist -maxdepth 2 -name 'WhisperBrain.app' | head -1)"
-          WB_SMOKE=1 WB_SMOKE_MODELS="$PWD/.models" WB_SMOKE_WAV="$PWD/test/fixtures/hello.wav" WB_USER_DATA="$RUNNER_TEMP/wb-smoke" "$APP/Contents/MacOS/WhisperBrain" | tee smoke.log
+          APP="$(find dist -maxdepth 2 -name 'Undertalk.app' | head -1)"
+          WB_SMOKE=1 WB_SMOKE_MODELS="$PWD/.models" WB_SMOKE_WAV="$PWD/test/fixtures/hello.wav" WB_USER_DATA="$RUNNER_TEMP/wb-smoke" "$APP/Contents/MacOS/Undertalk" | tee smoke.log
           grep -q SMOKE_OK smoke.log
       # Windows: a GUI program's console output does not reach the step, so the result is read from the app's own log.
       - if: runner.os == 'Windows'
@@ -154,13 +154,13 @@ jobs:
         timeout-minutes: 10
         run: |
           $env:WB_SMOKE = '1'; $env:WB_USER_DATA = "$env:RUNNER_TEMP\wb-smoke"
-          Start-Process -FilePath 'dist\win-unpacked\WhisperBrain.exe' -ArgumentList '--disable-gpu' -Wait
+          Start-Process -FilePath 'dist\win-unpacked\Undertalk.exe' -ArgumentList '--disable-gpu' -Wait
           $log = Get-Content "$env:WB_USER_DATA\logs\app.log" -Raw
           $log
           if ($log -notmatch 'SMOKE_OK') { throw 'smoke test failed' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: whisperbrain-${{ matrix.artifact }}
+          name: undertalk-${{ matrix.artifact }}
           path: |
             dist/*.AppImage
             dist/*.deb

@@ -137,7 +137,7 @@ module.exports = function knowledgeRoutes(add, app, { HttpError, noteOr404, read
     const shown = withTranslation(body);
     const files = ids.map((id) => app.meeting(id, shown)).filter(Boolean).map((m) => ({ name: fileName(m, f.ext), data: f.render(m, { transcript: body.transcript !== false, frontmatter: fmt === 'obsidian', wikilinks: fmt === 'obsidian' }) }));
     if (!files.length) throw new HttpError(400, 'nothing to export');
-    return { raw: zip(files), type: 'application/zip', filename: `whisperbrain-${fmt}-${day}.zip` };
+    return { raw: zip(files), type: 'application/zip', filename: `undertalk-${fmt}-${day}.zip` };
   });
 
   // ---- send to other tools ----

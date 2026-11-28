@@ -737,7 +737,7 @@ function moreMenu(btn, main) {
     { label: n.pinned ? t('Unpin') : t('Pin to top'), icon: 'pin', run: async () => { n.pinned = !n.pinned; await api('PATCH', `/api/notes/${N.id}`, { pinned: n.pinned }); window.dispatchEvent(new Event('wb:refresh')); done(); } },
     { label: t('Generate a title'), icon: 'wand', disabled: !S.state?.llmConfigured, run: async () => { const r = await api('POST', `/api/notes/${N.id}/title`); N.note.title = r.title; $('.title-input', main).value = r.title; window.dispatchEvent(new Event('wb:refresh')); } },
     { label: t('Analyse offline (no AI)'), icon: 'network', run: () => analyse(null, true) },
-    { label: t('Copy link to this meeting'), icon: 'link', run: async () => { await navigator.clipboard.writeText(`whisperbrain://note/${N.id}`); done(t('Copied')); } },
+    { label: t('Copy link to this meeting'), icon: 'link', run: async () => { await navigator.clipboard.writeText(`undertalk://note/${N.id}`); done(t('Copied')); } },
     'sep',
     { label: t('Export & share…'), icon: 'share', run: () => openExport(N.id) },
     { label: t('Download Markdown'), icon: 'download', href: `/api/notes/${N.id}/export?format=md`, download: true },

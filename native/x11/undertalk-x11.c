@@ -1,7 +1,7 @@
 /* X11 helper (global key listener and paste).
- *   whisperbrain-x11 listen        imprime "D|U <keycode> <repeat>" por cada tecla premida/solta (XInput2 raw, global)
- *   whisperbrain-x11 paste [term]  envia Ctrl+V (ou Ctrl+Shift+V com "term") via XTest
- * Compilar: gcc -O2 -o whisperbrain-x11 whisperbrain-x11.c -lX11 -lXi -lXtst */
+ *   undertalk-x11 listen        imprime "D|U <keycode> <repeat>" por cada tecla premida/solta (XInput2 raw, global)
+ *   undertalk-x11 paste [term]  envia Ctrl+V (ou Ctrl+Shift+V com "term") via XTest
+ * Compilar: gcc -O2 -o undertalk-x11 undertalk-x11.c -lX11 -lXi -lXtst */
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
 #include <X11/extensions/XInput2.h>

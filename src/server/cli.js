@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 'use strict';
-// Headless server: `node src/server/cli.js [--port 3787] [--data ~/.local/share/whisperbrain]`
+// Headless server: `node src/server/cli.js [--port 3787] [--data ~/.local/share/undertalk]`
 // Useful for development and for running Undertalk on a box without Electron. Prints a one-time login URL.
-const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('./app');
 const { createServer } = require('./http');
 const { fileSecretBox } = require('../core/secret-box');
+const { serverDataDir } = require('../core/data-files');
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 
 (async () => {
-  const dataDir = arg('data', process.env.WHISPERBRAIN_DATA || path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'whisperbrain'));
+  const dataDir = arg('data', serverDataDir());
   const modelsDir = process.env.WB_MODELS_DIR;
   // No OS keystore here: secrets are sealed with a key file next to the data (readable only by this user). That keeps them
   // out of a copied database, nothing more, and it says so.
