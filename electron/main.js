@@ -13,6 +13,8 @@ const { sameOrigin } = require('./origin');
 const ROOT = path.join(__dirname, '..');
 const SMOKE = process.env.WB_SMOKE === '1';
 
+// The internal name stays WhisperBrain: it decides the data folder and the key that encrypts saved secrets (safeStorage),
+// so renaming it would start the app empty. The visible name is Undertalk. docs/rebrand.md.
 app.setName('WhisperBrain');
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
 if (!app.requestSingleInstanceLock() && !SMOKE) { app.quit(); process.exit(0); }
@@ -131,11 +133,11 @@ function setupUpdates() {
       ask: async (version) => {
         const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, deb ? {
           type: 'info', buttons: ['Install and restart', 'Later'], defaultId: 0, cancelId: 1,
-          message: `WhisperBrain ${version} is ready to install`,
-          detail: 'The new version is downloaded and checked. Installing it asks for your computer password, because it goes into the system\'s packages; then WhisperBrain restarts. Your meetings and settings stay as they are.',
+          message: `Undertalk ${version} is ready to install`,
+          detail: 'The new version is downloaded and checked. Installing it asks for your computer password, because it goes into the system\'s packages; then Undertalk restarts. Your meetings and settings stay as they are.',
         } : {
           type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1,
-          message: `WhisperBrain ${version} is ready`,
+          message: `Undertalk ${version} is ready`,
           detail: 'The update is downloaded. Restart to use it; your meetings and settings stay as they are.',
         });
         return r.response === 0;
@@ -192,7 +194,7 @@ function setupSession() {
 function createWindow(url) {
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 380, minHeight: 520, show: !SMOKE,
-    title: 'WhisperBrain', backgroundColor: '#f5f4fb', icon: resource('build', 'icon.png'),
+    title: 'Undertalk', backgroundColor: '#f5f5f7', icon: resource('build', 'icon.png'),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.removeMenu?.();
@@ -202,7 +204,7 @@ function createWindow(url) {
   win.webContents.on('will-navigate', (e, u) => { if (!ours(u)) { e.preventDefault(); if (/^(https?|obsidian|notion|linear):/i.test(u)) shell.openExternal(u); } });
   win.on('close', (e) => {
     if (quitting) return;
-    if (core?.recording.status().active) { e.preventDefault(); win.hide(); notify('WhisperBrain', 'Still recording in the background. Use the tray icon to reopen or stop.'); }
+    if (core?.recording.status().active) { e.preventDefault(); win.hide(); notify('Undertalk', 'Still recording in the background. Use the tray icon to reopen or stop.'); }
   });
   // If the page process dies (out of memory, GPU trouble), reload it instead of leaving a blank white window.
   // Back off when it keeps dying so a crash on load does not spin.
@@ -252,18 +254,18 @@ function createTray() {
     const img = nativeImage.createFromPath(resource('resources', mac ? 'trayTemplate.png' : 'tray.png'));
     if (mac) img.setTemplateImage(true);
     tray = new Tray(img);
-    tray.setToolTip('WhisperBrain');
+    tray.setToolTip('Undertalk');
     const refresh = () => {
       const rec = core.recording.status().active;
       tray.setContextMenu(Menu.buildFromTemplate([
-        { label: 'Open WhisperBrain', click: showWindow },
-        { label: rec ? 'Stop recording' : 'Start a new recording', click: async () => { try { if (rec) await core.recording.stop(); else { const n = core.notes.create({}); await core.recording.start(n.id); showWindow(); } } catch (e) { notify('WhisperBrain', e.message); } } },
+        { label: 'Open Undertalk', click: showWindow },
+        { label: rec ? 'Stop recording' : 'Start a new recording', click: async () => { try { if (rec) await core.recording.stop(); else { const n = core.notes.create({}); await core.recording.start(n.id); showWindow(); } } catch (e) { notify('Undertalk', e.message); } } },
         { label: 'Toggle dictation', click: () => toggleDictation(), enabled: !!core.settings.get('dictation').enabled },
         ...(updates ? [{ label: 'Check for updates', click: () => updates.check({ byHand: true }) }] : []),
         { type: 'separator' },
         { label: 'Quit', click: () => { quitting = true; app.quit(); } },
       ]));
-      tray.setToolTip(rec ? 'WhisperBrain — recording' : 'WhisperBrain');
+      tray.setToolTip(rec ? 'Undertalk — recording' : 'Undertalk');
     };
     refresh();
     tray.on('click', showWindow);
@@ -283,7 +285,7 @@ function wireEvents() {
     if (e.type === 'meeting.detected') {
       const title = e.data.event?.summary || e.data.title;
       notify('Meeting detected', `${e.data.apps.join(' and ')} ${e.data.apps.length > 1 ? 'are' : 'is'} using your microphone${title ? ` — ${title}` : ''}. Click to take notes.`, () => win?.webContents.executeJavaScript(`location.hash = '#/?detected=1'`).catch(() => {}));
-    } else if (e.type === 'meeting.autostarted') notify('Recording started', 'WhisperBrain is taking notes for this meeting. Tell the others on the call it is being recorded.', () => win?.webContents.executeJavaScript(`location.hash = '#/note/${e.data.noteId}'`).catch(() => {}));
+    } else if (e.type === 'meeting.autostarted') notify('Recording started', 'Undertalk is taking notes for this meeting. Tell the others on the call it is being recorded.', () => win?.webContents.executeJavaScript(`location.hash = '#/note/${e.data.noteId}'`).catch(() => {}));
     else if (e.type === 'meeting.ended' && core.recording.status().active) notify('Meeting ended', 'The call app released the microphone.');
     else if (e.type === 'meeting.starting') notify('Meeting starting', e.data.event.summary, () => win?.webContents.executeJavaScript(`location.hash = '#/'`).catch(() => {}));
     else if (e.type === 'reminder.due') notify('Reminder', e.data.text || `${e.data.more} more things are waiting in your Inbox`, () => win?.webContents.executeJavaScript(`location.hash = '#/inbox'`).catch(() => {}));
@@ -337,7 +339,7 @@ function openAskInApp(noteId) {
 }
 // A picture of the screen under the pointer, without the floating window in it, for "question on screen".
 async function captureScreenQuestion(noteId) {
-  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') throw new Error('Allow WhisperBrain to record the screen (System Settings → Privacy & Security → Screen Recording), then try again.');
+  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') throw new Error('Allow Undertalk (listed as WhisperBrain) to record the screen (System Settings → Privacy & Security → Screen Recording), then try again.');
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const hid = float && !float.isDestroyed() && float.isVisible();
   if (hid) float.hide();
@@ -434,7 +436,7 @@ function showFloat() {
   const b = savedFloatBounds();
   float = new BrowserWindow({
     ...b, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'WhisperBrain recorder',
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'Undertalk recorder',
     webPreferences: { preload: path.join(__dirname, 'widget-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   float.setAlwaysOnTop(true, 'floating');
@@ -534,7 +536,7 @@ function showPrompter() {
   prompter = new BrowserWindow({
     ...prompterBounds(), minWidth: PROMPTER_MIN.width, minHeight: PROMPTER_MIN.height,
     frame: false, transparent: true, resizable: true, minimizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'WhisperBrain teleprompter',
+    skipTaskbar: true, alwaysOnTop: true, focusable: false, hasShadow: false, show: false, title: 'Undertalk teleprompter',
     webPreferences: { preload: path.join(__dirname, 'prompter-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   prompter.setAlwaysOnTop(true, 'floating');
@@ -597,7 +599,7 @@ async function smoke() {
                assistant: await Promise.all(['/views/assistant-panel.js', '/views/briefings.js', '/api/briefings', '/api/settings'].map((u) => fetch(u).then((x) => x.status))), gum: typeof navigator.mediaDevices?.getUserMedia, secure: window.isSecureContext };
     })()`);
     console.log('SMOKE_RESULT ' + JSON.stringify(r));
-    let ok = r.title === 'WhisperBrain' && r.sidebar >= 4 && r.main && r.worklet === 200 && r.widget.every((x) => x === 200) && r.assistant.every((x) => x === 200);
+    let ok = r.title === 'Undertalk' && r.sidebar >= 4 && r.main && r.worklet === 200 && r.widget.every((x) => x === 200) && r.assistant.every((x) => x === 200);
     applyFloat(true); // the floating recorder must open, load its page and have its native bridge
     await new Promise((res) => { const t0 = Date.now(); const poll = () => (float && !float.webContents.isLoading() ? res() : Date.now() - t0 > 8000 ? res() : setTimeout(poll, 100)); poll(); });
     // the pill is drawn after the page asked the server for the settings and the recording: wait for it (up to 5 s), do not race it
@@ -656,4 +658,4 @@ app.on('before-quit', (e) => {
   shutdown().finally(() => app.exit(0));
 });
 
-app.whenReady().then(start).catch((e) => { console.error(e); if (e?.code === 'SCHEMA_TOO_NEW') dialog.showErrorBox('WhisperBrain', e.message); app.exit(1); });
+app.whenReady().then(start).catch((e) => { console.error(e); if (e?.code === 'SCHEMA_TOO_NEW') dialog.showErrorBox('Undertalk', e.message); app.exit(1); });

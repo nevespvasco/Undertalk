@@ -70,7 +70,7 @@ test('a launcher the person made is never overwritten or removed', (t) => {
   fs.mkdirSync(path.dirname(mine), { recursive: true });
   fs.writeFileSync(mine, '[Desktop Entry]\nName=My Brave\nExec=brave --incognito %U\n');
   assert.throws(() => enable('brave-browser.desktop', e), /your own launcher/);
-  assert.throws(() => disable('brave-browser.desktop', e), /not one WhisperBrain made/);
+  assert.throws(() => disable('brave-browser.desktop', e), /not one Undertalk made/);
   assert.match(fs.readFileSync(mine, 'utf8'), /My Brave/);
   assert.throws(() => enable('firefox.desktop', e), /not found/);
 });

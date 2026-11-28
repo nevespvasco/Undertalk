@@ -5,7 +5,7 @@
 
 ## Context
 
-WhisperBrain started as a meeting recorder. Its schema reflects that:
+Undertalk started as a meeting recorder. Its schema reflects that:
 - "note" means "a meeting".
 - People are worked out from name strings on every request (`Knowledge.people()`).
 - Decisions live inside the `notes.insights` JSON blob.
@@ -132,7 +132,7 @@ The uncommitted changes of the voice branch were applied to this branch in a tem
 ## Consequences
 
 - Each step ships on its own and keeps every existing test green.
-- Everything is additive: an older WhisperBrain cannot open the newer database, and the pre-migration copy is how a person goes back.
+- Everything is additive: an older Undertalk cannot open the newer database, and the pre-migration copy is how a person goes back.
 - A few things are computed twice for a while (`people()` from names, and entities) until step 4 switches the readers.
 
 ## Glossary

@@ -35,7 +35,7 @@ class BrainReader {
     this.index = new ChunkIndex({ db, notes: this.notes, items: this.items });
   }
 
-  // While WhisperBrain is locked (src/core/lock.js), nothing is served: the lock screen must not be walked around through MCP.
+  // While Undertalk is locked (src/core/lock.js), nothing is served: the lock screen must not be walked around through MCP.
   // A passphrase is set and the app has not said it is unlocked (it writes lock:state; it starts locked), or has not said so lately:
   // the app writes lock:seen every 30 s, so a crashed app (that never wrote 'locked' on its way out) reads as locked.
   locked() {
@@ -47,7 +47,7 @@ class BrainReader {
   static open(file) {
     const db = new DatabaseSync(file, { readOnly: true });
     const v = db.prepare('PRAGMA user_version').get().user_version;
-    if (v < NEEDS_SCHEMA) { db.close(); throw new Error(`This WhisperBrain database is older than the brain (schema ${v}, needs ${NEEDS_SCHEMA}). Open WhisperBrain once to update it.`); }
+    if (v < NEEDS_SCHEMA) { db.close(); throw new Error(`This Undertalk database is older than the brain (schema ${v}, needs ${NEEDS_SCHEMA}). Open Undertalk once to update it.`); }
     return new BrainReader(db);
   }
 
@@ -128,7 +128,7 @@ class BrainReader {
   }
 
   async call(name, args = {}) {
-    if (this.locked()) throw new Error('WhisperBrain is locked. Unlock it in the app first.');
+    if (this.locked()) throw new Error('Undertalk is locked. Unlock it in the app first.');
     switch (name) {
       case 'search': return this.search(args);
       case 'get_note': return this.getNote(args);

@@ -1,5 +1,5 @@
 'use strict';
-// The OAuth "client" WhisperBrain itself is registered as with each provider, so a person only presses "Sign in" and approves.
+// The OAuth "client" Undertalk itself is registered as with each provider, so a person only presses "Sign in" and approves.
 //
 // These are PUBLIC identifiers in the sense that matter: a desktop app cannot keep a secret (Google's own docs say the "client
 // secret" of a Desktop-app client is not confidential, and the flow is protected by PKCE plus a loopback redirect instead). They
@@ -25,7 +25,7 @@ function fromFile(file) {
   try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; }
 }
 
-// The client for a provider: { clientId, clientSecret } (both '' when WhisperBrain ships none). Read when the app starts, so a
+// The client for a provider: { clientId, clientSecret } (both '' when Undertalk ships none). Read when the app starts, so a
 // file or variable added while developing needs only a restart, not a rebuild. `file` and `env` are for tests.
 // Under `node --test` (which sets NODE_TEST_CONTEXT) the defaults give none, so a developer's local file or variables never change
 // what a test sees; a test that needs a shipped client passes `builtIn`, or `file`/`env` here.

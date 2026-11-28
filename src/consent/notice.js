@@ -9,12 +9,12 @@ const PRESETS = ['general', 'eu', 'us'];
 
 const TEXT = {
   en: {
-    base: 'Heads up: I am recording this meeting with WhisperBrain to take notes. If you would rather I did not, please say so and I will stop.',
+    base: 'Heads up: I am recording this meeting with Undertalk to take notes. If you would rather I did not, please say so and I will stop.',
     eu: 'The recording stays on my computer and I will delete it if you ask.',
     us: 'By staying on the call you agree to be recorded.',
   },
   pt: {
-    base: 'Aviso: estou a gravar esta reunião com o WhisperBrain para tirar notas. Se preferirem que não o faça, digam-me e paro.',
+    base: 'Aviso: estou a gravar esta reunião com o Undertalk para tirar notas. Se preferirem que não o faça, digam-me e paro.',
     eu: 'A gravação fica no meu computador e apago-a se pedirem.',
     us: 'Ao permanecerem na chamada, aceitam ser gravados.',
   },

@@ -89,7 +89,7 @@ class Entities {
     }
   }
 
-  // Link one mail or message to the people it is from and to. Only people WhisperBrain already knows (met in a meeting, or merged by an
+  // Link one mail or message to the people it is from and to. Only people Undertalk already knows (met in a meeting, or merged by an
   // e-mail address): a newsletter or a no-reply sender never makes a person. Idempotent.
   syncItem(itemId) {
     const it = this.db.prepare("SELECT id, kind, meta, occurred_at FROM items WHERE id = ? AND deleted_at IS NULL").get(itemId);

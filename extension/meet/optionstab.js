@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const hostOk = (url) => { try { const h = new URL(url).hostname; return Object.values(self.WB_PLATFORMS).some((p) => p.hosts.some((x) => h === x || h.endsWith('.' + x))); } catch (e) { return false; } };
   function draw(st) {
-    $('tabstate').textContent = st.on ? 'Sending this tab\'s audio to WhisperBrain.' : (st.detail || 'Not capturing.');
+    $('tabstate').textContent = st.on ? 'Sending this tab\'s audio to Undertalk.' : (st.detail || 'Not capturing.');
     $('tabgo').hidden = !!st.on; $('tabstop').hidden = !st.on;
   }
   chrome.runtime.sendMessage({ type: 'tab-audio-status' }, (st) => st && draw(st));

@@ -1,5 +1,5 @@
 // Runs in the extension's offscreen document (a page with no window): it holds the captured tab's audio. The tab is muted while it is
-// captured, so the same audio is played back here (the person still hears the call) and a copy goes to the WhisperBrain app,
+// captured, so the same audio is played back here (the person still hears the call) and a copy goes to the Undertalk app,
 // 16 kHz mono, over the paired loopback door. Chrome lets a tab be captured only after the person pressed the extension's button.
 let ctx = null, stream = null, node = null, sending = 0;
 

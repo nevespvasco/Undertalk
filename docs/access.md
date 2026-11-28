@@ -1,6 +1,6 @@
 # What each source may give (access grants)
 
-When you connect a service or add a folder, WhisperBrain asks what it may do with it. You can change it at any time; narrowing it
+When you connect a service or add a folder, Undertalk asks what it may do with it. You can change it at any time; narrowing it
 forgets what is no longer allowed straight away.
 
 | You choose | What happens |

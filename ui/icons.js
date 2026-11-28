@@ -1,4 +1,4 @@
-// Line icons (24×24, stroke = currentColor). Drawn for WhisperBrain.
+// Line icons (24×24, stroke = currentColor). Drawn for Undertalk.
 const P = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
   video: '<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/>',
@@ -70,7 +70,6 @@ const P = {
   graph: '<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 6-7"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M17 6l3 3M14.5 8.5l2 2"/>',
   webhook: '<path d="M9 16.5a4 4 0 1 1-3.4-6.2"/><path d="M12 7.5a4 4 0 1 1 6.5 3.1"/><path d="M15 17h-6l3-6.5M18.5 13.5a4 4 0 1 1-2.6 7"/>',
-  logo: '<path d="M4 13.5c1.5 0 1.5-3 3-3s1.5 6 3 6 1.5-9 3-9 1.5 7 3 7 1.5-3 3-3h1"/>',
   dot: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
   person: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5v-1a7 7 0 0 1 14 0v1"/>',
   grip: '<circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/>',
@@ -83,3 +82,11 @@ export function icon(name, cls = '') {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || P.dot}</svg>`;
 }
 export const ICONS = Object.keys(P);
+
+// The Undertalk mark: two nested "U" sound arcs around a point of voice (the site's Logo.astro, on its 26-unit box).
+// The arcs take the text colour; the point is the violet of a voice being heard. scripts/make-icons.js draws the app,
+// page and tray icons from these same numbers (test/app-icon.test.js keeps them equal).
+export const MARK = { arcs: ['M5.5 5v11a10.5 10.5 0 0 0 21 0V5', 'M11 5v11a5 5 0 0 0 10 0V5'], point: { cx: 16, cy: 16.5, r: 2.1 } };
+export function logo(cls = '') {
+  return `<svg class="mark ${cls}" viewBox="3 3 26 26" aria-hidden="true">${MARK.arcs.map((d) => `<path d="${d}"/>`).join('')}<circle cx="${MARK.point.cx}" cy="${MARK.point.cy}" r="${MARK.point.r}"/></svg>`;
+}

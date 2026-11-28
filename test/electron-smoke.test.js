@@ -29,7 +29,7 @@ test('electron app starts, serves its UI and the renderer boots', { skip, timeou
   fs.rmSync(userData, { recursive: true, force: true });
   assert.match(out, /SMOKE_OK/, out.slice(-2000));
   const r = JSON.parse(/SMOKE_RESULT (.*)/.exec(out)[1]);
-  assert.equal(r.title, 'WhisperBrain');
+  assert.equal(r.title, 'Undertalk');
   assert.equal(r.secure, true, 'localhost is a secure context, so getUserMedia works');
   assert.equal(r.gum, 'function');
   if (testModels()) assert.match(out, /SMOKE_ASR .*love/i, 'speech recognition works inside Electron');

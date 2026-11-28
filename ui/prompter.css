@@ -6,13 +6,13 @@ body.prompter { margin: 0; user-select: none; -webkit-user-select: none; cursor:
 .tp {
   --tp-size: 34px; --tp-alpha: .85; --tp-flip: 1;
   position: relative; height: 100%; display: flex; flex-direction: column; box-sizing: border-box;
-  border-radius: 16px; overflow: hidden; color: #f4f2fb;
-  background: rgba(14, 13, 22, var(--tp-alpha)); border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 16px; overflow: hidden; color: #f4f4f6;
+  background: rgba(12, 12, 16, var(--tp-alpha)); border: 1px solid rgba(255, 255, 255, .08);
 }
 
 /* The bar appears while the pointer is over the window. */
 .tp-bar { position: absolute; inset: 0 0 auto 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px;
-  background: linear-gradient(rgba(14, 13, 22, .92), rgba(14, 13, 22, .6)); opacity: 0; transition: opacity .15s ease; cursor: grab; }
+  background: linear-gradient(rgba(12, 12, 16, .92), rgba(12, 12, 16, .6)); opacity: 0; transition: opacity .15s ease; cursor: grab; }
 .tp:hover .tp-bar, .tp.show-bar .tp-bar { opacity: 1; }
 .tp-bar:active { cursor: grabbing; }
 .tp-grip { width: 14px; height: 14px; border-radius: 3px; background: radial-gradient(circle, rgba(255,255,255,.45) 1.2px, transparent 1.4px) 0 0 / 5px 5px; flex: none; }
@@ -35,7 +35,7 @@ body.prompter { margin: 0; user-select: none; -webkit-user-select: none; cursor:
 .tp-card.old .tp-q { display: none; }
 .tp-s { transition: color .25s ease, opacity .25s ease; border-radius: .15em; }
 .tp-s.read { color: rgba(244, 242, 251, .42); }
-.tp-s.cur { color: #fff; background: rgba(139, 124, 246, .22); box-shadow: 0 0 0 .08em rgba(139, 124, 246, .22); }
+.tp-s.cur { color: #fff; background: rgba(138, 122, 240, .22); box-shadow: 0 0 0 .08em rgba(138, 122, 240, .22); }
 .tp-s.gap { text-decoration: underline dotted rgba(140, 190, 255, .9); text-underline-offset: .18em; text-decoration-thickness: .06em; }
 .tp-card:not(.done) .tp-s.open::after { content: ''; display: inline-block; width: .08em; height: .9em; margin-left: .08em; vertical-align: -.1em; background: currentColor; animation: tp-caret 1s steps(1) infinite; }
 .tp-card.bullets .tp-s { display: block; }

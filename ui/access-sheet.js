@@ -1,4 +1,4 @@
-// The access sheet: what WhisperBrain may do with a source, asked when it is connected and whenever it is changed (docs/access.md).
+// The access sheet: what Undertalk may do with a source, asked when it is connected and whenever it is changed (docs/access.md).
 // Five choices (nothing / only who and when / a part / everything / read + actions), what the filter is, who may see it (an AI on this
 // computer, ask each time, any AI), live search, the actions allowed, how long a live copy is kept, and an optional end date.
 // openAccessSheet({ provider, current, mode, accounts }) -> Promise<{ grant, config, account } | undefined>
@@ -66,7 +66,7 @@ export async function openAccessSheet({ provider, current = {}, mode = 'connect'
   const radio = (v, text, note) => `<label class="card as-choice" data-choice="${v}" style="padding:10px 12px;display:flex;gap:10px;cursor:pointer;align-items:flex-start"><input type="radio" name="as-level" value="${v}" ${choice === v ? 'checked' : ''} style="margin-top:3px"><div><div class="strong">${t(LEVEL_NAME[v])}</div><div class="small muted">${t(note)}</div></div></label>`;
   const body = `<div class="stack">
     ${accounts.length > 1 || (mode === 'connect' && provider === 'gmail') ? `<div class="field"><label for="as-account">${t('Which Google account')}</label><select id="as-account">${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.email || t('This sign-in'))}</option>`).join('')}${provider === 'gmail' ? `<option value="new">${t('Another Google account…')}</option>` : ''}</select></div>` : ''}
-    <div><div class="strong" style="margin-bottom:6px">${t('What may WhisperBrain do?')}</div><div class="stack tight">
+    <div><div class="strong" style="margin-bottom:6px">${t('What may Undertalk do?')}</div><div class="stack tight">
       ${levels.map((l) => radio(l, LEVEL_NAME[l], l === 'none' ? LEVEL_NOTE.none : P.levels[l])).join('')}
       ${P.actions.length ? radio('actions', LEVEL_NAME.actions, 'Read, and also propose actions. Each one waits for your approval in the Inbox, with its exact text; nothing is ever done by itself.') : ''}
     </div></div>
@@ -94,7 +94,7 @@ export async function openAccessSheet({ provider, current = {}, mode = 'connect'
     ${provider === 'gmail' ? `<div class="banner small" id="as-estimate" hidden>${icon('clock')}<div class="grow" id="as-estimate-text"></div></div><div class="xsmall muted" id="as-google">${t('Google is asked for exactly what this needs and nothing more. Changing it later means signing in again.')}</div>` : ''}
     <div class="small" id="as-msg" style="color:var(--danger)"></div></div>`;
   return modal({
-    title: title || t('What may WhisperBrain do with {name}?', { name: P.name }), wide: true, body,
+    title: title || t('What may Undertalk do with {name}?', { name: P.name }), wide: true, body,
     foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" data-ok>${mode === 'connect' ? t('Continue') : t('Save')}</button>`,
     onMount: (d, close) => {
       const sync = () => {

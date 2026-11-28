@@ -148,7 +148,7 @@ test('google: loopback auth with PKCE, state check, token exchange, id_token ema
 
   const ok = await fetch(`${flow.redirectUri}?code=good-code&state=${encodeURIComponent(q.get('state'))}`);
   assert.equal(ok.status, 200);
-  assert.match(await ok.text(), /Connected — you can close this tab and return to WhisperBrain/);
+  assert.match(await ok.text(), /Connected — you can close this tab and return to Undertalk/);
   const res = await flow.done;
   assert.equal(res.email, 'me@example.com');
   assert.deepEqual(res.calendars.map((c) => [c.id, c.selected]), [['me@example.com', true], ['team', false], ['holidays', false]]);

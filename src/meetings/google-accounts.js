@@ -1,5 +1,5 @@
 'use strict';
-// The Google accounts WhisperBrain reads mail from. The first one is the calendar sign-in (settings.google); more are added only for
+// The Google accounts Undertalk reads mail from. The first one is the calendar sign-in (settings.google); more are added only for
 // mail (settings.mailAccounts), each with its own tokens and the permissions Google really granted it. A Gmail source remembers which
 // account it reads (config.account = 'primary' or the account id), so a work and a personal mailbox are two sources with two grants.
 const crypto = require('node:crypto');

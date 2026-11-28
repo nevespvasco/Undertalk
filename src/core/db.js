@@ -845,12 +845,12 @@ function pruneCopies(file, keep = KEEP_COPIES) {
   for (const c of copies.slice(keep)) { try { fs.rmSync(path.join(dir, c.f), { force: true }); } catch { /* in use: next time */ } }
 }
 
-// A database a newer WhisperBrain moved to a schema this one does not know: opening it would read columns wrongly and write
+// A database a newer Undertalk moved to a schema this one does not know: opening it would read columns wrongly and write
 // rows the newer version does not expect. It is refused (and left as it was) rather than opened.
 function refuseNewer(db, migrations = MIGRATIONS) {
   const { user_version: current } = db.prepare('PRAGMA user_version').get();
   if (current <= migrations.length) return;
-  throw Object.assign(new Error(`This data was made by a newer WhisperBrain (schema ${current}; this version knows up to ${migrations.length}). Install the newer version to open it; nothing was changed.`), { code: 'SCHEMA_TOO_NEW' });
+  throw Object.assign(new Error(`This data was made by a newer Undertalk (schema ${current}; this version knows up to ${migrations.length}). Install the newer version to open it; nothing was changed.`), { code: 'SCHEMA_TOO_NEW' });
 }
 
 // Foreign keys are switched off while migrations run, BEFORE the transaction (inside one the pragma is a no-op): the

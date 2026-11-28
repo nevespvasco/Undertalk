@@ -79,7 +79,7 @@ class FolderConnector {
     return TEXT_EXT.has(ext) || (ext === '.pdf' && !!this.pdfToText);
   }
 
-  // One file → the fields of its item (or null when it must not be indexed: too big, empty, or a note WhisperBrain exported itself).
+  // One file → the fields of its item (or null when it must not be indexed: too big, empty, or a note Undertalk exported itself).
   async read(abs, rel, st, root) {
     const ext = path.extname(abs).toLowerCase();
     const base = path.basename(abs, path.extname(abs));
@@ -98,7 +98,7 @@ class FolderConnector {
     const raw = buf.toString('utf8');
     if (ext === '.txt') return { ...common, kind: 'note', title: base, text: raw, hash: sha(buf) };
     const { data, body } = parseFrontmatter(raw);
-    if (data.whisperbrain_id) return null;                  // a meeting WhisperBrain wrote into the vault: it is already a meeting here
+    if (data.whisperbrain_id) return null;                  // a meeting Undertalk wrote into the vault: it is already a meeting here
     const heading = /^#\s+(.+)$/m.exec(body)?.[1]?.trim();
     const links = [...new Set([...body.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim()))].slice(0, 50);
     const tags = [...new Set([...(Array.isArray(data.tags) ? data.tags : data.tags ? String(data.tags).split(/[,\s]+/) : []), ...[...body.matchAll(/(?:^|\s)#([\p{L}][\p{L}\p{N}_/-]{1,40})/gu)].map((m) => m[1])].map((x) => String(x).replace(/^#/, '')).filter(Boolean))].slice(0, 30);

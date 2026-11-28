@@ -182,7 +182,7 @@ function sourceCoverage(question, ws = {}) {
   const have = all.map((s) => `${s.name || SOURCE_NAMES[s.kind] || s.kind} (${s.items || 0} item${s.items === 1 ? '' : 's'})`);
   const missing = [...new Set(asked.filter((k) => !all.some((s) => s.kind === k)).map((k) => SOURCE_NAMES[k]))];
   return [`Connected sources: ${have.length ? have.join(', ') : 'none besides meetings'}.`,
-    missing.length && `Not connected: ${missing.join(', ')}. If the question needs it, say plainly that it is not connected to WhisperBrain yet and can be added in Integrations; do not pretend to have read it.`].filter(Boolean).join(' ');
+    missing.length && `Not connected: ${missing.join(', ')}. If the question needs it, say plainly that it is not connected to Undertalk yet and can be added in Integrations; do not pretend to have read it.`].filter(Boolean).join(' ');
 }
 
 const LABEL = { note: 'Meeting', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event' };

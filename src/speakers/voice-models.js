@@ -1,5 +1,5 @@
 'use strict';
-// The voice models WhisperBrain knows. A voice print only means something next to prints of the SAME model (different
+// The voice models Undertalk knows. A voice print only means something next to prints of the SAME model (different
 // dimensions, different geometry), so every stored print is tagged with the model that made it, and each model brings
 // what is specific to it: the average voice prints are centred on, and how sure a match has to be.
 //   match.threshold  centred similarity from which a speaker is linked to a saved voice by itself

@@ -10,7 +10,7 @@ const { diarizeOwned } = require('../speakers/owned');
 const { nameFromTranscript } = require('../speakers/transcript-names');
 const { LANGUAGES, isLanguage } = require('../llm/languages');
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 const COOKIE = 'wb_token';
 const { mayPass, isUse } = require('../core/lock');
 const MAX_JSON = 2 * 1024 * 1024;

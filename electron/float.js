@@ -9,7 +9,7 @@ const SIZE = {
 const MARGIN = 16;
 
 // mode: 'off' | 'background' | 'always'. main: { minimized, visible, focused } of the app window, or null if it is gone.
-// 'background' = whenever WhisperBrain is not what the user is looking at (another app in front, or minimised/hidden).
+// 'background' = whenever Undertalk is not what the user is looking at (another app in front, or minimised/hidden).
 function shouldShow({ recording, mode, main }) {
   if (!recording || mode === 'off') return false;
   if (mode === 'always') return true;

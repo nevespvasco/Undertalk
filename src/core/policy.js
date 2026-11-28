@@ -1,5 +1,5 @@
 'use strict';
-// Admin policy: a read-only JSON file an organisation puts on a computer to fix some of WhisperBrain's settings. Nothing here
+// Admin policy: a read-only JSON file an organisation puts on a computer to fix some of Undertalk's settings. Nothing here
 // writes to it, and a person cannot change what it fixes. Where it is looked for:
 //   Linux    /etc/whisperbrain/policy.json
 //   macOS    /Library/Application Support/WhisperBrain/policy.json

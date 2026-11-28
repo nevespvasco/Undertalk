@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { LOGO, segments, render } = require('../scripts/make-icons');
+const { MARK, segments, render, svg } = require('../scripts/make-icons');
 const { ROOT } = require('./helpers');
 
 // the PNG's pixels back (8-bit RGBA, filter 0 rows, as png() writes them)
@@ -17,13 +17,20 @@ function pixels(file) {
   return { size, at: (x, y) => [...raw.subarray(y * (size * 4 + 1) + 1 + x * 4, y * (size * 4 + 1) + 5 + x * 4)] };
 }
 
-test('the app icon draws the same waveform as the logo inside the app, and the page icon too', () => {
+test('the app icon draws the same mark as the logo inside the app, and the page icon too', () => {
   const icons = fs.readFileSync(path.join(ROOT, 'ui/icons.js'), 'utf8');
-  assert.ok(icons.includes(`logo: '<path d="${LOGO}"/>'`), 'scripts/make-icons.js LOGO must be ui/icons.js `logo`');
-  assert.ok(fs.readFileSync(path.join(ROOT, 'ui/icon.svg'), 'utf8').includes(`d="${LOGO}"`), 'ui/icon.svg draws the same line');
-  const segs = segments(LOGO);
-  assert.deepEqual(segs[0].slice(0, 2), [4, 13.5]);
-  assert.deepEqual(segs.at(-1).slice(2), [20, 11.5], 'the path ends where the relative moves add up to (curves, then h1)');
+  const literal = `export const MARK = { arcs: [${MARK.arcs.map((d) => `'${d}'`).join(', ')}], point: { cx: ${MARK.point.cx}, cy: ${MARK.point.cy}, r: ${MARK.point.r} } };`;
+  assert.ok(icons.includes(literal), 'scripts/make-icons.js MARK must be ui/icons.js MARK');
+  assert.equal(fs.readFileSync(path.join(ROOT, 'ui/icon.svg'), 'utf8'), svg(), 'ui/icon.svg is what the script draws now');
+  // each arc is a U: down the left side, round the bottom, up the right side, ending level with where it started
+  for (const d of MARK.arcs) {
+    const segs = segments(d);
+    const [x0, y0] = segs[0], [, , x1, y1] = segs.at(-1);
+    assert.equal(y0, y1);
+    assert.ok(x1 > x0);
+    const bottom = Math.max(...segs.map((q) => q[3]));
+    assert.ok(Math.abs(bottom - (16 + (x1 - x0) / 2)) < 1e-9, 'a half circle under the straight sides');
+  }
 });
 
 test('the committed icons are what the script draws now (run node scripts/make-icons.js after changing it)', () => {
@@ -32,8 +39,9 @@ test('the committed icons are what the script draws now (run node scripts/make-i
   const fresh = render(512);
   for (const [x, y] of [[256, 256], [40, 40], [470, 470], [0, 0], [150, 270]]) assert.deepEqual(icon.at(x, y), [...fresh.subarray((y * 512 + x) * 4, (y * 512 + x) * 4 + 4)], `pixel ${x},${y}`);
   assert.equal(icon.at(0, 0)[3], 0, 'rounded corner is transparent');
-  const [r, g, b] = icon.at(60, 60), [r2, g2, b2] = icon.at(450, 450);
-  assert.ok(b > r && b > g && r > r2 && b > b2, 'lavender, lighter at the top left');
-  assert.deepEqual(icon.at(270, 200).slice(0, 3), [255, 255, 255], 'the white line crosses the middle');
+  assert.deepEqual(icon.at(60, 60), [0x0c, 0x0c, 0x10, 255], 'a near-black square');
+  const [r, g, b] = icon.at(256, 264);
+  assert.ok(b > r && r > g && b > 200, 'a lilac point in the middle');
+  assert.deepEqual(icon.at(128, 160).slice(0, 3), [255, 255, 255], 'the white outer arc on the left');
   assert.equal(pixels(path.join(ROOT, 'resources/tray.png')).size, 22);
 });

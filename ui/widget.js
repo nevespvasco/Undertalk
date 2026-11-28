@@ -106,7 +106,7 @@ function buildShell(want) {
   }
   root.innerHTML = `<section class="card">
     <header data-drag><span class="title"><span class="dot"></span><span class="time"></span><span class="sub"></span></span>
-      <button class="btn sm icon ghost" data-act="open" title="${esc(t('Open WhisperBrain'))}" aria-label="${esc(t('Open WhisperBrain'))}">${icon('external', 'sm')}</button>
+      <button class="btn sm icon ghost" data-act="open" title="${esc(t('Open Undertalk'))}" aria-label="${esc(t('Open Undertalk'))}">${icon('external', 'sm')}</button>
       <button class="btn sm icon ghost" data-act="collapse" title="${esc(t('Minimise'))}" aria-label="${esc(t('Minimise'))}">${icon('chevdown', 'sm')}</button></header>
     <div class="slot-assistant"></div>
     <div class="lines-wrap"><div class="lines" tabindex="0"></div><button type="button" class="jump-latest" hidden title="${esc(t('Back to the live transcript'))}" aria-label="${esc(t('Back to the live transcript'))}">${icon('chevdown', 'sm')}<span>${esc(t('Latest'))}</span></button></div>
@@ -322,7 +322,7 @@ root.addEventListener('click', async (e) => {
     else if (b.dataset.act === 'open') { if (bridge) bridge.openApp(S.rec.noteId || ''); else window.open(`/#/note/${S.rec.noteId || ''}`, '_blank'); }
     else if (b.dataset.act === 'copy-notice') {
       S.consentError = '';
-      try { await copyNotice(); S.noticeCopied = true; } catch { S.consentError = t('Could not copy here. Open WhisperBrain and copy the notice from the recording bar.'); }
+      try { await copyNotice(); S.noticeCopied = true; } catch { S.consentError = t('Could not copy here. Open Undertalk and copy the notice from the recording bar.'); }
       draw();
     }
     else if (b.dataset.act === 'told' || b.dataset.act === 'objected') {
