@@ -31,6 +31,7 @@ const DEFAULTS = {
   micAutoGain: 'auto',          // auto | on | off, same meaning
   speakerDetection: true,       // tell voices apart ("Speaker 1", "Ana"…) with an on-device voice model
   speakerThreshold: null,       // cosine similarity needed to call two utterances the same voice; null = the voice model's own (voice-models.js `same`: 0.6 ResNet34, 0.5 CAM++)
+  speakerSplitLive: true,       // while recording, cut a line where the voice changes inside it (someone answers without a pause), with the speaker-segmentation model; see speakers/turn-split.js
   speakerDiarize: true,         // after a recording, work out who spoke when over the whole meeting (speaker segmentation + global clustering) and relabel word by word
   speakerCountHint: false,       // use the calendar event's attendee list as the expected number of voices on the call when clustering speakers (small meetings only). Off: exactly right it takes AMI 18.1 -> 14.8 and libri-call 24.9 -> 17.9 WDER, one voice off it costs up to 6 points; see eval/README.md
   speakerPipeline: 'owned',     // who-spoke-when after Stop (default 'owned' since 2026-11-26: with CAM++, sherpa's clustering found 13-23 voices for 4, eval/bakeoff-results.md): 'sherpa' (sherpa-onnx's diarization, recomputed at Stop) or 'owned' (WhisperBrain's own pipeline, src/speakers/owned: windows computed while recording, live overlap events, a few seconds at Stop); see eval/README.md

@@ -100,10 +100,10 @@ class AsrWorker extends EventEmitter {
   get running() { return !!this.child; }
 
   // threads: what the caller asked for (the setting); effective: what this worker runs with.
-  start(model, { vadPath, threads, effective = threads, language, speakerModel, embeddings = true, concurrency = 1, hotwordsScore = DEFAULT_SCORE }) {
+  start(model, { vadPath, threads, effective = threads, language, speakerModel, segmentation = null, embeddings = true, splitTurns = true, concurrency = 1, hotwordsScore = DEFAULT_SCORE }) {
     this.stop();
     this.model = model;
-    this.opts = { threads, effective, language, speakerModel };
+    this.opts = { threads, effective, language, speakerModel, segmentation };
     this.hotwordsOn = false;
     this.beamOn = false;
     this.draftOn = false;
@@ -117,7 +117,7 @@ class AsrWorker extends EventEmitter {
     child.send({
       t: 'init', recognizer: recognizerConfig(model, { threads: effective, language }),
       beamRecognizer: model.kind === 'transducer' ? recognizerConfig(model, { threads: effective, language, beam: true, hotwordsScore }) : null,
-      vadPath, speakerModel, embed: embeddings,
+      vadPath, speakerModel, embed: embeddings, segmentation, split: splitTurns,
       embedThreads: Math.max(2, Math.min(4, Math.round(effective / 2))), // the voice model is small; 2-4 threads keep it off the critical path
       vad: { ...VAD_DEFAULTS, maxSpeechDuration: model.maxSegmentSec || MAX_SEGMENT_SEC },
     });
@@ -203,7 +203,7 @@ class AsrWorker extends EventEmitter {
     return Promise.race([p, late]).finally(() => clearTimeout(timer));
   }
   reset(ch) { this.child?.send({ t: 'reset', ch }); }
-  configure(embed) { this.child?.send({ t: 'config', embed }); }
+  configure(embed, split) { this.child?.send({ t: 'config', embed, split }); }
   setHotwords(phrases, keep = false) { return this.request('hotwords', { t: 'hotwords', phrases, keep }); }
   setDraft(config) { const id = this.nextId++; return this.request(`draft:${id}`, { t: 'draft', id, config }); }
   resample(samples, rate) { const id = this.nextId++; return this.request(`rs:${id}`, { t: 'resample', id, pcm: samples, rate }); }
@@ -239,18 +239,22 @@ class AsrEngine extends EventEmitter {
   // speakerModel: path of the voice-embedding model, or () => path|null evaluated at each start(). It is loaded
   //   whenever it is installed, whoever starts the worker, so a caller that does not care about speakers (dictation)
   //   never swaps the worker for one without it.
+  // segmentationModel: path of the speaker-segmentation model, or () => path|null, for the live worker's check of speaker
+  //   changes inside an utterance (../speakers/turn-split.js); none = utterances are never cut live.
   // holdRestart: () => true while the running live worker must not be replaced (a recording is in progress).
   // pools: 'auto' (separate workers when cores and memory allow), 'shared' (one worker for everything) or 'split'
   //   (separate workers whatever the memory). cpus, freeMemMB and idleMs exist for tests.
-  constructor({ speakerModel = null, holdRestart = null, pools = 'auto', cpus = os.availableParallelism(), freeMemMB = () => os.freemem() / 1048576, idleMs = IDLE_MS } = {}) {
+  constructor({ speakerModel = null, segmentationModel = null, holdRestart = null, pools = 'auto', cpus = os.availableParallelism(), freeMemMB = () => os.freemem() / 1048576, idleMs = IDLE_MS } = {}) {
     super();
     this.speakerProvider = typeof speakerModel === 'function' ? speakerModel : () => speakerModel;
+    this.segmentationProvider = typeof segmentationModel === 'function' ? segmentationModel : () => segmentationModel;
     this.holdRestart = holdRestart;
     this.poolsMode = pools;
     this.cpus = cpus;
     this.freeMemMB = freeMemMB;
     this.idleMs = idleMs;
     this.embeddings = true; // whether segments get voice embeddings (the recording decides)
+    this.splitTurns = true; // whether the live worker cuts an utterance where the speaker changes inside it
     this.deferred = null;   // options that arrived while a restart was held; applied by the next start() once released
     this.hotwordTerms = []; // this meeting's vocabulary, applied to the live worker
     this.hotwordScore = DEFAULT_SCORE;
@@ -319,8 +323,9 @@ class AsrEngine extends EventEmitter {
 
   async startLive(model, { vadPath, threads, language, speakerModel, allowRestart }) {
     const live = this.live;
+    const segmentation = this.segmentationProvider() || null;
     if (live.child) {
-      const same = live.model?.id === model.id && live.opts.threads === threads && live.opts.language === language && live.opts.speakerModel === speakerModel;
+      const same = live.model?.id === model.id && live.opts.threads === threads && live.opts.language === language && live.opts.speakerModel === speakerModel && (live.opts.segmentation || null) === segmentation;
       if (same) { this.deferred = null; return live.ready; }
       if (!allowRestart && this.holdRestart?.()) {
         this.deferred = { model: model.id, threads, language, speakerModel };
@@ -331,7 +336,7 @@ class AsrEngine extends EventEmitter {
     this.stopWorker(live);
     this.deferred = null;
     this.plan = this.planFor(model, threads);
-    const ready = live.start(model, { vadPath, threads, effective: this.plan.live.threads, language, speakerModel, embeddings: this.embeddings, hotwordsScore: this.hotwordScore });
+    const ready = live.start(model, { vadPath, threads, effective: this.plan.live.threads, language, speakerModel, segmentation, embeddings: this.embeddings, splitTurns: this.splitTurns, hotwordsScore: this.hotwordScore });
     await ready;
     await this.applyHotwords();
     if (this.draftModel) await this.applyDraft().catch(() => {}); // a restart between recordings (e.g. another model) keeps drafts as asked
@@ -408,11 +413,13 @@ class AsrEngine extends EventEmitter {
   }
   reset(ch) { this.live.reset(ch); }
 
-  // Whether closed segments get a voice embedding. Takes effect on the running workers straight away and survives restarts.
-  configure({ embeddings } = {}) {
-    if (embeddings === undefined) return;
-    this.embeddings = !!embeddings;
-    this.live.configure(this.embeddings);
+  // Whether closed segments get a voice embedding, and whether the live worker cuts an utterance where the speaker changes
+  // inside it. Takes effect on the running workers straight away and survives restarts.
+  configure({ embeddings, splitTurns } = {}) {
+    if (embeddings === undefined && splitTurns === undefined) return;
+    if (embeddings !== undefined) this.embeddings = !!embeddings;
+    if (splitTurns !== undefined) this.splitTurns = !!splitTurns;
+    this.live.configure(this.embeddings, this.splitTurns);
     this.batch.configure(this.embeddings);
   }
 

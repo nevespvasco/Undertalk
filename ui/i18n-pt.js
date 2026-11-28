@@ -1249,6 +1249,8 @@ export const PT = {
   'Open WhisperBrain': 'Abrir o WhisperBrain',
   'Minimise': 'Minimizar',
   'Double-check speakers after recording': 'Rever os interlocutores depois de gravar',
+  'Split a line when someone answers straight away': 'Dividir a linha quando alguém responde logo a seguir',
+  'While recording, a line where a second voice comes in without a pause is cut in two, so each person gets their own line right away instead of after you stop. A very short reply stays in the line until the check after recording.': 'Durante a gravação, uma linha em que entra uma segunda voz sem pausa é dividida em duas, para que cada pessoa tenha logo a sua linha em vez de só depois de parar. Uma resposta muito curta fica na linha até à verificação depois da gravação.',
   'Work out who said what after recording': 'Identificar quem disse o quê depois de gravar',
   'When you stop, WhisperBrain listens to the whole meeting again and decides who spoke each word, including quick turn changes. It takes a little while on long meetings; capture is never slowed down and the audio is deleted right after.': 'Quando para, o WhisperBrain volta a ouvir a reunião inteira e decide quem disse cada palavra, incluindo trocas rápidas de vez. Demora um pouco em reuniões longas; a captura nunca fica mais lenta e o áudio é apagado logo a seguir.',
   'Use the calendar guest list as the number of voices': 'Usar a lista de convidados do calendário como número de vozes',

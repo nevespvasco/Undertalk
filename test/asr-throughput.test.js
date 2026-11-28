@@ -127,10 +127,12 @@ test('engine: embeddings can be switched without a restart and survive one', () 
   const engine = new AsrEngine();
   const child = running(engine);
   engine.configure({ embeddings: false });
-  assert.deepEqual(child.sent, [{ t: 'config', embed: false }]);
+  assert.deepEqual(child.sent, [{ t: 'config', embed: false, split: true }]); // the live worker also hears the turn-split switch
   assert.equal(engine.embeddings, false);
+  engine.configure({ splitTurns: false });
+  assert.deepEqual(child.sent[1], { t: 'config', embed: false, split: false });
   engine.configure({});
-  assert.equal(child.sent.length, 1);
+  assert.equal(child.sent.length, 2);
 });
 
 // ---- the real models ----

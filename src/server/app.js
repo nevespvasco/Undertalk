@@ -92,7 +92,10 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const syncVoiceModel = () => { const vm = byVoiceModelFile(models.speakerPath()); if (vm) speakers.useModel(vm); };
   syncVoiceModel();
   bus.subscribe((e) => { if (e.type === 'model.installed') syncVoiceModel(); });
-  const engine = new AsrEngine({ speakerModel: () => (models.speakerInstalled() ? models.speakerPath() : null) });
+  const engine = new AsrEngine({
+    speakerModel: () => (models.speakerInstalled() ? models.speakerPath() : null),
+    segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null),
+  });
   const plat = platform || createPlatform({ clipboard });
   const llm = new LlmClient(() => settings.get('llm'));
   // One queue in front of the AI server for every feature: the live assistant first, then chat, summaries, translation, background work

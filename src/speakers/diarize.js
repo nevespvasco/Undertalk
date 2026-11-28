@@ -112,6 +112,84 @@ function mapSpeakers(live, turns, { prefix = 's', usedIds = [] } = {}) {
 
 const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+// Where a speaker change may sit inside an utterance. The diarization's turns flicker by 0.2-1 s around a real change, and
+// sometimes with no change at all, and every word follows them: on real calls over half the cuts landed mid-sentence ("My" |
+// "parent profile?", "We can do" | "it next week"). People hand over at a pause or at the end of a sentence, so:
+//   1. each change moves to the best word boundary within SHIFT_MS of where the turns put it (a pause counts up to 800 ms, a
+//      sentence end adds 400 and a comma 150, so a long pause beats punctuation that has none), as long as both parts keep at least one word;
+//   2. a fragment (at most FRAG_WORDS words, or shorter than FRAG_MS) that is not a sentence of its own joins the part it
+//      shares a sentence with, smallest first, until nothing changes. A real one-word reply ("Yeah.") is a sentence and stays.
+//      A sentence is bounded by its punctuation, a pause of PAUSE_MS or more (not every model writes punctuation), or the
+//      edges of the utterance.
+const SHIFT_MS = 700;
+const PAUSE_MS = 300;
+const FRAG_WORDS = 2;
+const FRAG_MS = 800;
+const endsSentence = (w) => /[.?!…]["')\]]*$/.test(String(w || ''));
+const endsClause = (w) => /[,;:—–]["')\]]*$/.test(String(w || ''));
+
+// How good a cut just before word i is (words: [[text, startMs, endMs], ...]). A long pause outweighs punctuation with none.
+function boundaryScore(words, i) {
+  const prev = words[i - 1][0];
+  const gap = Math.max(0, words[i][1] - words[i - 1][2]);
+  return (endsSentence(prev) ? 400 : endsClause(prev) ? 150 : 0) + Math.min(gap, 800);
+}
+
+// words: [[text, startMs, endMs], ...] (any common origin); labels: speaker per word. -> new labels (same length)
+function tidyLabels(words, labels) {
+  const n = words.length;
+  const out = labels.slice();
+  if (n < 2) return out;
+  const runs = () => {
+    const r = [];
+    for (let i = 0; i < n; i++) { if (!r.length || out[i] !== out[r[r.length - 1].from]) r.push({ from: i, to: i }); else r[r.length - 1].to = i; }
+    return r;
+  };
+  const score = (i) => boundaryScore(words, i);
+  // 1. each change moves to the best boundary near it
+  let r = runs();
+  for (let k = 1; k < r.length; k++) {
+    const at = r[k].from;
+    const t = words[at][1];
+    let best = at, bestScore = score(at);
+    for (let i = r[k - 1].from + 1; i <= r[k].to; i++) {
+      if (i === at || Math.abs(words[i][1] - t) > SHIFT_MS) continue;
+      const sc = score(i);
+      if (sc > bestScore) { best = i; bestScore = sc; }
+    }
+    if (best === at) continue;
+    const a = out[r[k - 1].from], b = out[at];
+    for (let i = r[k - 1].from; i <= r[k].to; i++) out[i] = i < best ? a : b;
+    r = runs();
+  }
+  // 2. fragments join the part they share a sentence with
+  const boundary = (i) => endsSentence(words[i - 1][0]) || words[i][1] - words[i - 1][2] >= PAUSE_MS; // a sentence may begin at word i
+  for (let guard = 0; guard < n; guard++) {
+    r = runs();
+    if (r.length < 2) break;
+    let changed = false;
+    // the smallest fragment first: of "The same" | "time." it is "time." that joins, not the other way round
+    const order = r.map((_, k) => k).sort((x, y) => (r[x].to - r[x].from) - (r[y].to - r[y].from) || (words[r[x].to][2] - words[r[x].from][1]) - (words[r[y].to][2] - words[r[y].from][1]));
+    for (const k of order) {
+      if (changed) break;
+      const { from, to } = r[k];
+      if (to - from + 1 > FRAG_WORDS && words[to][2] - words[from][1] >= FRAG_MS) continue;
+      const startsSentence = from === 0 || boundary(from);
+      const closes = to === n - 1 || boundary(to + 1);
+      if (startsSentence && closes) continue;
+      const prev = k > 0 ? r[k - 1] : null, next = k + 1 < r.length ? r[k + 1] : null;
+      let into;
+      if (prev && !startsSentence) into = prev;          // it finishes the sentence before it
+      else if (next && !closes) into = next;             // it starts the sentence after it
+      else into = !prev ? next : !next ? prev : (prev.to - prev.from >= next.to - next.from ? prev : next);
+      for (let i = from; i <= to; i++) out[i] = out[into.from];
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
 // Cut one stored utterance where its words change speaker. seg: { startMs, endMs, text, words: [[word, startMs,
 // endMs], ...] relative to the segment start }; labels: speaker per word. -> [{ startMs, endMs, text, words,
 // speakerId }] (one part when the speaker does not change), or null when the words do not spell the text (then the
@@ -138,7 +216,8 @@ function splitByWords(seg, labels) {
 // replaces the utterance (only utterances that change are listed), plus `words`/`overlapped` counts.
 // exclusive: optional timeline turns with one speaker per moment (the owned pipeline's); when given, each word goes
 // to the speaker that dominates that moment, while `turns` (overlap included) still flag overlapped words.
-function planChannel({ segments, turns, exclusive = null, prefix = 's', usedIds = [], tolerance = 200 }) {
+// tidy: move cuts to pauses and sentence ends and keep fragments with their sentence (tidyLabels); false = cut where the turns say.
+function planChannel({ segments, turns, exclusive = null, prefix = 's', usedIds = [], tolerance = 200, tidy = true }) {
   const { map, born } = mapSpeakers(segments, turns, { prefix, usedIds });
   const changes = [];
   let nWords = 0, overlapped = 0;
@@ -158,7 +237,7 @@ function planChannel({ segments, turns, exclusive = null, prefix = 's', usedIds 
       // a word with no turn near it keeps the label of its neighbours (or the utterance's own)
       const labels = got.map((g) => (g.speaker === null ? null : map.get(g.speaker)));
       for (let i = 0; i < labels.length; i++) if (!labels[i]) labels[i] = labels[i - 1] || labels.find(Boolean) || seg.speakerId;
-      parts = splitByWords(seg, labels);
+      parts = splitByWords(seg, tidy ? tidyLabels(seg.words, labels) : labels);
       if (!parts) parts = [{ ...pick(seg), speakerId: majority(words, labels) || seg.speakerId }];
     } else {
       const cover = new Map();
@@ -206,4 +285,4 @@ function soloStretches(turns, speaker, { maxSec = 30, minSec = 0.5 } = {}) {
   return out;
 }
 
-module.exports = { toTimeline, assignWords, mapSpeakers, splitByWords, planChannel, soloStretches };
+module.exports = { toTimeline, assignWords, mapSpeakers, splitByWords, tidyLabels, boundaryScore, planChannel, soloStretches };

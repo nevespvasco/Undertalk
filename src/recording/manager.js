@@ -111,7 +111,7 @@ class RecordingManager {
     // The voice model is loaded whenever it is installed, so the worker is the same whoever starts it; this recording
     // only decides whether embeddings are computed. Nothing is flowing yet, so it may replace a worker with other options.
     const speakerModel = this.models.speakerInstalled?.() ? this.models.speakerPath() : null;
-    this.engine.configure?.({ embeddings: !!(s.speakerDetection && this.speakers) });
+    this.engine.configure?.({ embeddings: !!(s.speakerDetection && this.speakers), splitTurns: !!(s.speakerDetection && this.speakers && s.speakerSplitLive) });
     await this.engine.start(model, { vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage, speakerModel, allowRestart, role });
     return model;
   }

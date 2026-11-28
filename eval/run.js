@@ -4,7 +4,8 @@
 // pipeline (RecordingManager -> ASR worker -> transcript store -> the after-Stop speaker passes), then scores the
 // stored words and speakers against the reference with WDER, cpWER and tcpWER (metrics.js).
 //
-//   node eval/run.js [--only ami-IS1009a] [--configs online,refine,diarize] [--meeteval path/to/meeteval-wer]
+//   node eval/run.js [--only ami-IS1009a] [--configs online,refine,diarize] [--meeteval path/to/meeteval-wer] [--no-split]
+// (--no-split: lines are not cut live where the voice changes, speakerSplitLive off, as before 2026-11-28)
 //                    [--threshold 0.5] [--window-shift 0.1]   (diarization clustering threshold, segmentation hop)
 //                    [--dump DIR]   (also write each run's final words to DIR/<recording>.<config>.json, for eval/overlap.js)
 //
@@ -59,7 +60,7 @@ async function play(rec, config, engine, models) {
   const notes = new Notes(db, bus), settings = new Settings(db, bus), speakers = new Speakers(db, bus);
   const voiceModel = byVoiceModelFile(models.speakerPath()); // the voice model in use tags and judges the prints (same as the app)
   if (voiceModel) speakers.useModel(voiceModel);
-  settings.update(Object.fromEntries(Object.entries({ asrModel: 'parakeet-tdt-0.6b-v3', echoDedupe: false, speakerCountHint: opt('--attendees', 0) > 0, ...(opt('--same') ? { speakerThreshold: Number(opt('--same')) } : {}), ...config }).filter(([k]) => k in DEFAULTS)));
+  settings.update(Object.fromEntries(Object.entries({ asrModel: 'parakeet-tdt-0.6b-v3', echoDedupe: false, speakerCountHint: opt('--attendees', 0) > 0, ...(opt('--same') ? { speakerThreshold: Number(opt('--same')) } : {}), ...(args.includes('--no-split') ? { speakerSplitLive: false } : {}), ...config }).filter(([k]) => k in DEFAULTS)));
   const spoolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-eval-'));
   const diarization = {};
   if (opt('--threshold')) diarization.threshold = Number(opt('--threshold'));
@@ -144,7 +145,7 @@ const pct = (x) => (x === null || x === undefined ? '  n/a' : typeof x === 'stri
   const bin = opt('--meeteval', null);
   const recs = fs.existsSync(DATA) ? fs.readdirSync(DATA).filter((n) => !only.length || only.includes(n)).sort() : [];
   if (!recs.length) throw new Error('no recordings: run node eval/prepare.js first');
-  const engine = new AsrEngine({ speakerModel: () => (models.speakerInstalled() ? models.speakerPath() : null) });
+  const engine = new AsrEngine({ speakerModel: () => (models.speakerInstalled() ? models.speakerPath() : null), segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null) });
   const results = [];
   try {
     for (const name of recs) {

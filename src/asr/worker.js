@@ -2,7 +2,7 @@
 // ASR worker process. Owns one sherpa-onnx recognizer (plus a VAD per audio channel and, optionally, the voice model),
 // so a slow decode never blocks the main process. The app runs up to three of these (live, batch, dictation; see
 // engine.js). Protocol (all messages are plain objects, Buffers allowed):
-//   parent -> worker  init {recognizer, beamRecognizer, vadPath, speakerModel, embedThreads, embed, vad}   config {embed}
+//   parent -> worker  init {recognizer, beamRecognizer, vadPath, speakerModel, segmentation, embedThreads, embed, split, vad}   config {embed, split}
 //                     audio {ch, pcm}   flush {ch, id}   reset {ch}   hotwords {phrases, keep?}
 //                     transcribe {id, pcm}   resample {id, pcm, rate}   import {id, pcm, concurrency}
 //                     draft {id, config}   (config {recognizer, language, channels} loads the streaming model for live drafts; null drops it)
@@ -12,6 +12,7 @@
 //                     partial {ch, text, startMs}   (draft words of the utterance in progress; text '' = no draft any more)
 //                     draft-set {id, enabled, ms?, error?}   draft-off {reason}   error {message, id?}
 const { wordsOf, confidenceOf, loudestWindow } = require('./segment-info');
+const turns = require('../speakers/turn-split');
 const WINDOW = 512;
 const RATE = 16000;
 
@@ -26,6 +27,14 @@ let embedOn = true; // whether closed segments get a voice embedding (the record
 const MAX_EMBED_SEC = 6; // a voice print needs a few clear seconds, and its cost grows with length
 const MIN_EMBED_SAMPLES = RATE * 0.7; // shorter utterances give unreliable voice embeddings
 const channels = new Map(); // ch -> { vad, buf: Float32Array, fed, tail, draft }
+
+// Speaker changes inside a closed utterance (../speakers/turn-split.js): the VAD only closes an utterance after 0.6 s of
+// silence, so a quick reply would otherwise share the line, and the voice, of the person before. Only on live channels,
+// only while voices are told apart (embedOn) and splitting is on; a model that does not load switches it off quietly.
+let segmentationPath = null;
+let splitOn = true;
+let segmenter = null;     // owned/segmentation.js Segmenter, opened on first use; false once it failed to load
+const SPLIT_CHANNELS = new Set(['mic', 'system']);
 
 // ---- live drafts -------------------------------------------------------------------------------------------------
 // While an utterance is in progress a streaming recognizer (sherpa OnlineRecognizer) writes draft words, sent to the
@@ -105,12 +114,46 @@ function segmentOf(start, samples, r) {
   return { startMs: Math.round((start / RATE) * 1000), endMs: Math.round(((start + samples.length) / RATE) * 1000), text, embedding, words: wordsOf(r), ...confidenceOf(r) };
 }
 
-function drain(ch, c) {
+async function openSegmenter() {
+  if (segmenter !== null) return segmenter || null;
+  try {
+    const { Segmenter } = require('../speakers/owned/segmentation');
+    segmenter = await new Segmenter(segmentationPath, { threads: 1 }).open();
+  } catch (e) {
+    segmenter = false;
+    console.warn(`live speaker-change check off: ${String(e.message || e).split('\n')[0]}`);
+  }
+  return segmenter || null;
+}
+
+// One closed utterance -> the segments to send: itself, or its parts when the speaker changes inside it. Each part has
+// its own text, words, times and voice print, so the parent labels it like any other utterance.
+async function segmentsOf(ch, start, samples, r) {
+  const whole = segmentOf(start, samples, r);
+  if (!whole || !splitOn || !embedOn || !speaker || !segmentationPath || !SPLIT_CHANNELS.has(ch) || !turns.worthChecking(samples.length, whole.words)) return whole ? [whole] : [];
+  try {
+    const seg = await openSegmenter();
+    if (!seg) return [whole];
+    const wins = turns.windowsFor(samples.length);
+    const acts = await seg.run(wins.map((w) => turns.windowAudio(samples, w)));
+    const cuts = turns.cutsAt(whole.words, turns.changePoints(wins, acts), whole.endMs - whole.startMs);
+    const parts = turns.partsOf({ text: whole.text, words: whole.words, totalSamples: samples.length, cuts });
+    if (!parts) return [whole];
+    return parts.map((p) => {
+      const sub = samples.subarray(p.from, p.to);
+      return { startMs: Math.round(((start + p.from) / RATE) * 1000), endMs: Math.round(((start + p.to) / RATE) * 1000), text: p.text, embedding: sub.length >= MIN_EMBED_SAMPLES ? embed(sub) : null, words: p.words, logProbMean: whole.logProbMean, logProbMin: whole.logProbMin };
+    });
+  } catch (e) {
+    console.warn(`live speaker-change check: ${String(e.message || e).split('\n')[0]}`);
+    return [whole];
+  }
+}
+
+async function drain(ch, c) {
   while (!c.vad.isEmpty()) {
     const seg = c.vad.front(false);
     c.vad.pop();
-    const s = segmentOf(seg.start, seg.samples, decode(seg.samples));
-    if (s) send({ t: 'segment', ch, ...s });
+    for (const s of await segmentsOf(ch, seg.start, seg.samples, decode(seg.samples))) send({ t: 'segment', ch, ...s });
     endDraft(ch, c); // the final text (or the lack of one) replaces whatever draft was showing
   }
 }
@@ -175,7 +218,7 @@ function draftFeed(ch, c, samples) {
   }
 }
 
-function feed(ch, samples) {
+async function feed(ch, samples) {
   const c = channel(ch);
   let data = samples;
   if (c.buf.length) { data = new Float32Array(c.buf.length + samples.length); data.set(c.buf); data.set(samples, c.buf.length); }
@@ -183,7 +226,7 @@ function feed(ch, samples) {
   for (; i + WINDOW <= data.length; i += WINDOW) c.vad.acceptWaveform(data.subarray(i, i + WINDOW));
   c.buf = data.slice(i);
   c.fed += samples.length;
-  drain(ch, c);
+  await drain(ch, c);
   if (draft?.channels.has(ch)) {
     c.tail = appendTail(c.tail, samples);
     try { draftStep(ch, c, samples); } catch (e) { draftOff(`draft error: ${e.message}`); }
@@ -258,6 +301,9 @@ async function handle(m) {
       recognizerConfigs = { greedy: m.recognizer, beam: m.beamRecognizer || null };
       recognizer = new sherpa.OfflineRecognizer(m.recognizer);
       embedOn = m.embed !== false;
+      splitOn = m.split !== false;
+      segmentationPath = m.segmentation || null;
+      segmenter = null;
       speaker = m.speakerModel ? new sherpa.SpeakerEmbeddingExtractor({ model: m.speakerModel, numThreads: m.embedThreads || 2, provider: 'cpu', debug: 0 }) : null;
       vadConfig = {
         sileroVad: { model: m.vadPath, threshold: m.vad.threshold, minSilenceDuration: m.vad.minSilenceDuration, minSpeechDuration: m.vad.minSpeechDuration, windowSize: WINDOW, maxSpeechDuration: m.vad.maxSpeechDuration },
@@ -266,7 +312,7 @@ async function handle(m) {
       send({ t: 'ready' });
       break;
     }
-    case 'config': if (m.embed !== undefined) embedOn = !!m.embed; break;
+    case 'config': if (m.embed !== undefined) embedOn = !!m.embed; if (m.split !== undefined) splitOn = !!m.split; break;
     case 'hotwords': { // '' clears them (and returns to greedy search unless keep is set); a model without a beam config ignores them
       const phrases = recognizerConfigs?.beam ? String(m.phrases || '') : '';
       if (phrases) await useDecoding(true);
@@ -277,7 +323,7 @@ async function handle(m) {
     }
     case 'audio': { // acknowledged even when it fails: the parent counts its backlog from these
       const n = m.pcm.length >> 1;
-      try { feed(m.ch, toFloat(alignedCopy(Buffer.from(m.pcm)))); } finally { ack(n); }
+      try { await feed(m.ch, toFloat(alignedCopy(Buffer.from(m.pcm)))); } finally { ack(n); }
       break;
     }
     case 'flush': { // always answered, even when the decode fails (the failure follows as an error): Stop must never wait for nothing
@@ -286,7 +332,7 @@ async function handle(m) {
         if (c) {
           if (c.buf.length) { const pad = new Float32Array(WINDOW); pad.set(c.buf); c.vad.acceptWaveform(pad); c.buf = new Float32Array(0); }
           c.vad.flush();
-          drain(m.ch, c);
+          await drain(m.ch, c);
           endDraft(m.ch, c);
         }
       } finally {
