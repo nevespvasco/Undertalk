@@ -41,11 +41,11 @@ test('noticeText: every preset reads in both languages; EU adds what happens to 
   assert.deepEqual(PRESETS, ['general', 'eu', 'us']);
   const t = (preset, lang) => noticeText({ preset, lang });
   for (const p of PRESETS) for (const l of ['en', 'pt']) assert.ok(t(p, l).length > 40, `${p}/${l}`);
-  assert.match(t('general', 'en'), /recording this meeting with WhisperBrain/);
+  assert.match(t('general', 'en'), /recording this meeting with Undertalk/);
   assert.doesNotMatch(t('general', 'en'), /delete|staying/i);
   assert.match(t('eu', 'en'), /stays on my computer and I will delete it if you ask/);
   assert.match(t('us', 'en'), /By staying on the call you agree to be recorded/);
-  assert.match(t('general', 'pt'), /a gravar esta reunião com o WhisperBrain/);
+  assert.match(t('general', 'pt'), /a gravar esta reunião com o Undertalk/);
   assert.match(t('eu', 'pt'), /apago/);
   assert.match(t('us', 'pt'), /Ao permanecerem na chamada/);
   assert.doesNotMatch(t('us', 'pt'), /recording|staying/);

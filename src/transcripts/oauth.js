@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const AUTH_TIMEOUT_MS = 5 * 60 * 1000;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const page = (title, text) => `<!doctype html><html><head><meta charset="utf-8"><title>WhisperBrain</title></head><body style="font:16px system-ui;display:grid;place-items:center;min-height:100vh;margin:0"><main style="max-width:28rem;text-align:center"><h1>${esc(title)}</h1><p>${esc(text)}</p></main></body></html>`;
+const page = (title, text) => `<!doctype html><html><head><meta charset="utf-8"><title>Undertalk</title></head><body style="font:16px system-ui;display:grid;place-items:center;min-height:100vh;margin:0"><main style="max-width:28rem;text-align:center"><h1>${esc(title)}</h1><p>${esc(text)}</p></main></body></html>`;
 const authError = (m) => Object.assign(new Error(m), { code: 'auth' });
 
 class PkceClient {
@@ -59,16 +59,16 @@ class PkceClient {
     server.on('request', async (req, res) => {
       const u = new URL(req.url, 'http://127.0.0.1');
       if (u.pathname !== '/callback' || finished || busy) return reply(res, 404, 'Not found', 'Nothing here.');
-      if (u.searchParams.get('state') !== state) return reply(res, 400, 'Sign-in not recognised', 'This sign-in does not match the one WhisperBrain started. Please try connecting again.');
+      if (u.searchParams.get('state') !== state) return reply(res, 400, 'Sign-in not recognised', 'This sign-in does not match the one Undertalk started. Please try connecting again.');
       const error = u.searchParams.get('error');
       if (error) { reply(res, 400, `${this.name} not connected`, error === 'access_denied' ? 'Access was declined. You can close this tab.' : `${this.name} returned: ${error}`); return finish(authError(`${this.name} sign-in ${error === 'access_denied' ? 'was cancelled' : `failed: ${error}`}`)); }
       busy = true;
       try {
         const r = await this.postForm({ code: u.searchParams.get('code') || '', client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier });
         if (!r.ok || !r.json.access_token) throw authError(`${this.name} token exchange failed: ${r.json.error_description || r.json.error || `HTTP ${r.status}`}`);
-        if (!r.json.refresh_token) throw authError(`${this.name} did not return a refresh token, so WhisperBrain could not stay connected.`);
+        if (!r.json.refresh_token) throw authError(`${this.name} did not return a refresh token, so Undertalk could not stay connected.`);
         this.saveTokens(r.json);
-        reply(res, 200, 'Connected', 'Connected: you can close this tab and return to WhisperBrain.');
+        reply(res, 200, 'Connected', 'Connected: you can close this tab and return to Undertalk.');
         finish(null, { connected: true });
       } catch (e) { reply(res, 500, `${this.name} not connected`, e.message); finish(e); }
     });

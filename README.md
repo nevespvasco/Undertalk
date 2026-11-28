@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="WhisperBrain: the local-first AI notepad for meetings" width="100%">
+<img src="docs/assets/banner.svg" alt="Undertalk: private meeting notes that never leave your computer" width="100%">
 
 <br>
 
@@ -20,7 +20,7 @@ Then enhance the notes and chat with them using any LLM you choose.
 
 <br>
 
-WhisperBrain is a meeting notepad that keeps everything on your computer. Audio is transcribed on-device with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), notes live in a local SQLite file, and the only text that ever leaves the machine goes to the LLM server **you** configure (Ollama, LM Studio, OpenRouter, or any OpenAI-compatible endpoint).
+Undertalk (formerly WhisperBrain) is a meeting notepad that keeps everything on your computer. Audio is transcribed on-device with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), notes live in a local SQLite file, and the only text that ever leaves the machine goes to the LLM server **you** configure (Ollama, LM Studio, OpenRouter, or any OpenAI-compatible endpoint).
 
 <div align="center">
 
@@ -143,19 +143,19 @@ npm install
 npm start
 ```
 
-On first launch WhisperBrain opens a **Set up WhisperBrain** check that lists what this computer is missing, with the command or the setting that fixes each item (Settings → Setup check opens it again). What it looks for:
+On first launch Undertalk opens a **Set up Undertalk** check that lists what this computer is missing, with the command or the setting that fixes each item (Settings → Setup check opens it again). What it looks for:
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | **Needed to record** | PipeWire (`pw-record`, `pw-dump`) | macOS 13+, Microphone permission | Microphone access for desktop apps |
-| **Recommended** | | Screen & System Audio Recording permission (switch WhisperBrain on under "System Audio Recording Only") | |
+| **Recommended** | | Screen & System Audio Recording permission (switch on Undertalk, listed as WhisperBrain, under "System Audio Recording Only") | |
 | **Optional** | `xclip` or `wl-clipboard` + `wtype` (dictation paste), `x11-utils` + `wmctrl` (window titles) | Accessibility permission (paste, names from the meeting window) | |
 | **All systems** | a speech model (downloaded in the app), an AI server such as Ollama (below), `ffmpeg` to import files other than WAV | | |
 
 Then:
 
 1. **Settings → Audio & transcription**: download a speech model. The 26 MB voice model for speaker recognition comes with it.
-2. **An AI server.** The summary, the chat and the live assistant need one, and WhisperBrain does not ship one. WhisperBrain looks for [Ollama](https://ollama.com) on `127.0.0.1:11434`, so with it the defaults work. Install it, start it and download a model once:
+2. **An AI server.** The summary, the chat and the live assistant need one, and Undertalk does not ship one. Undertalk looks for [Ollama](https://ollama.com) on `127.0.0.1:11434`, so with it the defaults work. Install it, start it and download a model once:
 
    | | Install and start | Then, on every system |
    |---|---|---|
@@ -165,7 +165,7 @@ Then:
 
    Then open **Settings → AI** and press test. Any other OpenAI-compatible server (LM Studio, a hosted API) works too: put its address and key there. The live assistant only talks to a server on this computer unless you allow another one (Settings → Assistant).
 
-   **Ollama's context window.** Ollama runs every model with its own context size (often 4,096 tokens), whatever the model could take, and cuts a longer prompt from the start. WhisperBrain asks Ollama what context the loaded model runs with (`/api/ps`, or a `num_ctx` in the model's parameters) and keeps each prompt within it, less the instructions and room for the reply; a long meeting is then summarised in more parts. For fuller notes and answers, give Ollama a larger context: start it with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve` (or set that variable for the Ollama service), or make a model with `PARAMETER num_ctx 16384` in its Modelfile. A larger context needs more memory. With other servers, and before Ollama has loaded the model, the budget in Settings → AI (24,000 characters) is used as it is.
+   **Ollama's context window.** Ollama runs every model with its own context size (often 4,096 tokens), whatever the model could take, and cuts a longer prompt from the start. Undertalk asks Ollama what context the loaded model runs with (`/api/ps`, or a `num_ctx` in the model's parameters) and keeps each prompt within it, less the instructions and room for the reply; a long meeting is then summarised in more parts. For fuller notes and answers, give Ollama a larger context: start it with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve` (or set that variable for the Ollama service), or make a model with `PARAMETER num_ctx 16384` in its Modelfile. A larger context needs more memory. With other servers, and before Ollama has loaded the model, the budget in Settings → AI (24,000 characters) is used as it is.
 3. Check **Settings → Setup check** whenever something does not work: it tests each item above and shows the fix.
 
 <details>
@@ -217,11 +217,11 @@ flowchart LR
 | **Record** | Mic ("Me") and system audio ("Them") as separate channels, live transcript, levels, pause/resume, echo removal ([details](docs/echo-cancellation.md)) |
 | **Live draft captions** | Optional streaming model shows dimmed draft words while people speak, replaced by the final text ([details](docs/live-draft-captions.md)) |
 | **Who is talking** | Voice prints per utterance, live clustering into *Speaker 1, 2…*, one-click naming with attendee suggestions, "remember this voice" across meetings, per-line reassignment |
-| **Names from the call** | On a Google Meet, Teams, Zoom or Discord call, reads who is on the call and who is speaking from the meeting window (the browser's accessibility tree, or a small browser extension, with a local vision model as a last resort; the Teams and Zoom desktop apps through the accessibility tree). Puts the right name on each voice, uses the people on the call as the number of voices, joins and splits voices where the names say so, and remembers voices named beyond doubt. The extension can also record only the call's browser tab as the "Them" channel, and after a Teams, Zoom or Meet recording WhisperBrain can offer the platform's own transcript. **None of the platforms' selectors has met a real call yet** (they are tested on simulated pages), so names may be missing until they are checked. See [docs/meeting-names.md](docs/meeting-names.md) |
+| **Names from the call** | On a Google Meet, Teams, Zoom or Discord call, reads who is on the call and who is speaking from the meeting window (the browser's accessibility tree, or a small browser extension, with a local vision model as a last resort; the Teams and Zoom desktop apps through the accessibility tree). Puts the right name on each voice, uses the people on the call as the number of voices, joins and splits voices where the names say so, and remembers voices named beyond doubt. The extension can also record only the call's browser tab as the "Them" channel, and after a Teams, Zoom or Meet recording Undertalk can offer the platform's own transcript. **None of the platforms' selectors has met a real call yet** (they are tested on simulated pages), so names may be missing until they are checked. See [docs/meeting-names.md](docs/meeting-names.md) |
 | **Discord without a bot** | Connects to your running Discord app over its local RPC to see who is in your voice channel and who is speaking, so voices get Discord names and the number of voices is known, with no bot to add to a server. Accounts are kept as people (`discord:<id>`). When the bot is in the same call, the bot is used instead. Not yet checked on a real call ([docs/discord-rpc.md](docs/discord-rpc.md)) |
 | **Speaker double-check** | When you press Stop, the recording is analysed again for **pitch and timbre** (MFCC voice colour, brightness) on top of the voice model: misjudged utterances are re-assigned, two people the voice model merged are split, one person it cut in two is rejoined, and pitch is kept so a saved voice is never matched to a clearly different voice. Runs only after capture ends, so live transcription is never slowed down |
 | **Discord bot** | A bot in your Discord voice channel hears every person on their own audio stream (a computer only plays one mixed sound), so overlapping speech is kept and each line carries the person's Discord name. Handles Discord's end-to-end encrypted calls (DAVE). Falls back to normal system audio when you are not in a call |
-| **Floating recorder** | While recording and WhisperBrain is minimised, hidden or behind another window, a small always-on-top icon (pulsing dot, timer, level) floats in the corner. Click it to read the live transcript with names, pause or stop, or jump back to the note; drag it anywhere |
+| **Floating recorder** | While recording and Undertalk is minimised, hidden or behind another window, a small always-on-top icon (pulsing dot, timer, level) floats in the corner. Click it to read the live transcript with names, pause or stop, or jump back to the note; drag it anywhere |
 | **Recognise meetings** | Notices Zoom, Teams, Meet (in a browser tab), Slack, Discord… using the microphone, reads meeting window titles on X11, matches the calendar event by time and meeting link. Then: ask, record automatically, or nothing; auto-stop when the call ends |
 | **Dictation** | A global shortcut records, transcribes and pastes into the focused app |
 
@@ -262,7 +262,7 @@ flowchart LR
 | **Other tools** | A read-only MCP server so Claude Code, Claude Desktop and others can ask your brain; nothing from a private source, nothing you did not accept ([docs/mcp.md](docs/mcp.md)) |
 | **Background work** | What follows a recording (names, summary, topics) survives closing the app, with an Activity page and a log of every AI call and whether it left this computer. The database is copied before an update changes it |
 | **Organise** | Spaces, coloured tags, pinning, bulk select (export, tag, move, delete), internal / external meetings from attendee domains, and a "From outside" view that keeps imported material apart from your own recordings |
-| **Import** | Audio and video (transcribed on-device); VTT/SRT (Zoom, Teams, Meet), TXT (Otter-style and others), Markdown with frontmatter, JSON (WhisperBrain, Whisper, AssemblyAI, Deepgram), DOCX, HTML, CSV; pasted text; drag and drop anywhere; Notion pages, Obsidian notes and Linear issues |
+| **Import** | Audio and video (transcribed on-device); VTT/SRT (Zoom, Teams, Meet), TXT (Otter-style and others), Markdown with frontmatter, JSON (Undertalk, Whisper, AssemblyAI, Deepgram), DOCX, HTML, CSV; pasted text; drag and drop anywhere; Notion pages, Obsidian notes and Linear issues |
 | **Export & share** | Markdown, PDF, HTML, plain text, Obsidian Markdown (YAML + `[[links]]`), JSON, SRT, WebVTT; copy as rich text; email; print; bulk ZIP |
 | **Integrations** | Notion (pages into a page or database), Obsidian (vault folder, updated in place), Linear (an issue with the summary, or one per action item, with assignee matching), signed webhooks (Zapier, Make, n8n, your server); optional auto-export after enhancing. Setup: [docs/integrations.md](docs/integrations.md) |
 | **App** | Light and dark, English and Portuguese, responsive from phone width to wide desktop, a four-door menu (Today, Ask, Library, Setup) with the Record button always on it, a compact mode, keyboard shortcuts, an Activity page for background work. Local account, data overview, backups, saved voices, danger zone |
@@ -321,6 +321,6 @@ Tests that need a model or a device skip themselves when it is missing. [docs/te
 
 ## Acknowledgements
 
-WhisperBrain is an independent implementation. It contains no code, text, images or branding from any other meeting-notes product. The speech models are the public [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) releases (NVIDIA Parakeet, OpenAI Whisper, Silero VAD, WeSpeaker), under their own licences.
+Undertalk is an independent implementation. It contains no code, text, images or branding from any other meeting-notes product. The speech models are the public [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) releases (NVIDIA Parakeet, OpenAI Whisper, Silero VAD, WeSpeaker), under their own licences.
 
 The two short audio clips in `test/fixtures/` are sample recordings shipped with the public sherpa-onnx model releases (Apache-2.0), resampled to 16 kHz mono.

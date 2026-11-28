@@ -1,5 +1,5 @@
 name: release
-# Installers for every system, published as a GitHub Release so WhisperBrain can be installed on other computers.
+# Installers for every system, published as a GitHub Release so Undertalk can be installed on other computers.
 # Push a tag (git tag v0.2.0 && git push origin v0.2.0) or run it by hand with an existing tag to publish.
 # The builds are unsigned (no Apple or Windows signing secrets yet): macOS and Windows warn on first start, see the notes.
 #
@@ -154,6 +154,7 @@ jobs:
           Windows (installer) and Linux (AppImage and `.deb`) check for new versions by themselves and ask before restarting (the `.deb` installs through apt and asks for your password); the `latest*.yml` and `.blockmap` files and the `.deb` checksums GitHub shows for this release are what they read, do not delete them. macOS builds are updated by installing the new file.
           Speech models are downloaded on first use from Settings → Audio & transcription. Checksums: `SHA256SUMS.txt`.
           Linux is tested on real hardware; the macOS and Windows builds start and pass the smoke test on CI, but have not been tried on a real call yet.
+          WhisperBrain is now called **Undertalk**: same app, same meetings and settings, nothing to move. The installer files keep the old name for now.
           NOTES
           if [ "$ALL_BUILT" != "true" ]; then
             printf '\n> **Draft:** at least one system failed to build (see the workflow run). Re-run the failed jobs; the draft is published when every system has built.\n' >> notes.md
@@ -165,7 +166,7 @@ jobs:
             gh release upload "$TAG" out/* --clobber
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" out/* --draft --verify-tag --title "WhisperBrain ${TAG#v}" --notes-file notes.md
+            gh release create "$TAG" out/* --draft --verify-tag --title "Undertalk ${TAG#v}" --notes-file notes.md
           fi
           if [ "$ALL_BUILT" = "true" ]; then
             gh release edit "$TAG" --draft=false

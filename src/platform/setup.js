@@ -1,5 +1,5 @@
 'use strict';
-// "Is this computer ready?": what WhisperBrain needs from the operating system beyond its own files, and how to get it.
+// "Is this computer ready?": what Undertalk needs from the operating system beyond its own files, and how to get it.
 // buildSetup() is pure (every probe is passed in) so each operating system's list is unit-tested from here; the app only
 // supplies the real probes (which, permissions).
 const { spawn } = require('node:child_process');
@@ -106,13 +106,13 @@ async function buildSetup({ platform, caps = {}, has = () => Promise.resolve(fal
       'System audio (the other side of the call) needs it.', newEnough ? {} : { text: 'Update macOS.' }));
     items.push(item('permission-mic', 'required', perm(perms.microphone), 'Microphone permission',
       'To record your own voice. macOS asks the first time you record.',
-      perm(perms.microphone) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Microphone → switch WhisperBrain on.' }));
+      perm(perms.microphone) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Microphone → switch Undertalk on (listed as WhisperBrain).' }));
     items.push(item('permission-system', 'recommended', perm(perms.screen), 'Screen & System Audio Recording permission',
       'To record the other side of the call. macOS asks the first time you record system audio.',
-      perm(perms.screen) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch WhisperBrain on (press + to add it), then reopen the app.' }));
+      perm(perms.screen) === 'ok' ? {} : { text: 'System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch on Undertalk, listed as WhisperBrain (press + to add it), then reopen the app.' }));
     items.push(item('permission-accessibility', 'optional', perms.accessibility === true ? 'ok' : perms.accessibility === false ? 'missing' : 'unknown', 'Accessibility permission',
       'For dictation auto-paste and for reading participant names from a meeting window.',
-      perms.accessibility === true ? {} : { text: 'System Settings → Privacy & Security → Accessibility → switch WhisperBrain on.' }));
+      perms.accessibility === true ? {} : { text: 'System Settings → Privacy & Security → Accessibility → switch Undertalk on (listed as WhisperBrain).' }));
   }
 
   if (platform === 'win32') {

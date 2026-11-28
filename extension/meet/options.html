@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>WhisperBrain for meetings</title>
+<html lang="en"><head><meta charset="utf-8"><title>Undertalk for meetings</title>
 <style>
   :root { color-scheme: light dark; --fg: #1d1b2b; --bg: #f7f5ff; --muted: #6b6785; --card: #fff; --line: #ddd8f0; --ok: #1b7f4d; --bad: #c0392b; --accent: #5b4bd5; }
   @media (prefers-color-scheme: dark) { :root { --fg: #ece9ff; --bg: #17151f; --muted: #a9a4c4; --card: #211e2e; --line: #353147; --ok: #5ed39b; --bad: #ff8a7a; --accent: #9c8cff; } }
@@ -18,18 +18,18 @@
   small { color: var(--muted); display: block; margin-top: 6px; }
 </style></head>
 <body><main>
-  <h1>WhisperBrain for meetings</h1>
-  <p>Tells the WhisperBrain app on this computer who is on your call and who is speaking. Nothing leaves this computer.</p>
+  <h1>Undertalk for meetings</h1>
+  <p>Tells the Undertalk app on this computer who is on your call and who is speaking. Nothing leaves this computer.</p>
   <div class="card">
     <div>Status: <span id="status">checking…</span></div>
     <label for="code" style="margin-top:12px">Pairing code</label>
     <input id="code" autocomplete="off" spellcheck="false" placeholder="wb1.47631.…">
-    <small>In WhisperBrain: Settings → Meetings → Browser extension → Copy pairing code.</small>
+    <small>In Undertalk: Settings → Meetings → Browser extension → Copy pairing code.</small>
     <button id="save">Pair</button>
   </div>
   <div class="card" id="tabcard">
     <label>This tab's audio</label>
-    <div id="tabstate" class="muted">Open this popup on the call's tab while WhisperBrain is recording.</div>
+    <div id="tabstate" class="muted">Open this popup on the call's tab while Undertalk is recording.</div>
     <small>Records only this tab as the other people's voices: music, notifications and other calls on this computer stay out. You keep hearing the call. Chrome only allows this when you press the button.</small>
     <button id="tabgo">Record only this tab's audio</button> <button id="tabstop" class="quiet" hidden>Stop</button>
   </div>

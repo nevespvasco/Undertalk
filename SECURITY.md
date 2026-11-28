@@ -1,6 +1,6 @@
 # Security
 
-WhisperBrain records meetings and reads mail, chat and calendars on your computer, and its Windows and AppImage builds update
+Undertalk records meetings and reads mail, chat and calendars on your computer, and its Windows and AppImage builds update
 themselves from this repository's releases. Reports about any of that are welcome.
 
 ## Reporting a vulnerability

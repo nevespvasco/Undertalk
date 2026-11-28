@@ -1,6 +1,6 @@
 # Integrations
 
-How to connect WhisperBrain to calendars and other tools.
+How to connect Undertalk to calendars and other tools.
 
 - **Google Calendar**: Integrations → Google Calendar. Either sign in (create a *Desktop app* OAuth client in Google Cloud with the Calendar API enabled; paste its client ID and secret) or paste the calendar's *secret address in iCal format*.
 - **Notion**: create an internal integration at notion.so/my-integrations, share the target page or database with it, paste the secret, pick the page.

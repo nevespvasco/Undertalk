@@ -78,7 +78,7 @@ test('a database made by a newer WhisperBrain is refused, and left as it was', (
   const newer = new DatabaseSync(file);
   newer.exec(`CREATE TABLE notes (id TEXT); PRAGMA user_version = ${MIGRATIONS.length + 3}`);
   newer.close();
-  assert.throws(() => open(file), (e) => e.code === 'SCHEMA_TOO_NEW' && /newer WhisperBrain/.test(e.message));
+  assert.throws(() => open(file), (e) => e.code === 'SCHEMA_TOO_NEW' && /newer Undertalk/.test(e.message));
   const back = new DatabaseSync(file, { readOnly: true });
   assert.equal(back.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length + 3);
   back.close();

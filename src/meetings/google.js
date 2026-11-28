@@ -25,7 +25,7 @@ function idTokenEmail(idToken) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 function page(title, text) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WhisperBrain</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Undertalk</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f7f7f5;color:#222}
 main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.3rem}@media(prefers-color-scheme:dark){body{background:#1c1c1c;color:#eee}}</style></head>
 <body><main><h1>${esc(title)}</h1><p>${esc(text)}</p></main></body></html>`;
@@ -79,7 +79,7 @@ class GoogleCalendar {
     this.windows = new Map();   // calendar id -> what is known of its window (calendarItems)
   }
 
-  // The person's own client (Settings) wins; otherwise the one WhisperBrain ships with (src/core/oauth-clients.js), so a plain "Sign in" works.
+  // The person's own client (Settings) wins; otherwise the one Undertalk ships with (src/core/oauth-clients.js), so a plain "Sign in" works.
   config() {
     const c = { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0, email: '', calendars: [], ...(this.getConfig() || {}) };
     if (!c.clientId && this.builtIn.clientId) { c.clientId = this.builtIn.clientId; c.clientSecret = this.builtIn.clientSecret || ''; }
@@ -128,7 +128,7 @@ class GoogleCalendar {
     server.on('request', async (req, res) => {
       const u = new URL(req.url, 'http://127.0.0.1');
       if (u.pathname !== '/callback' || finished || busy) return reply(res, 404, 'Not found', 'Nothing here.');
-      if (u.searchParams.get('state') !== state) return reply(res, 400, 'Sign-in not recognised', 'This sign-in link does not match the one WhisperBrain started. Please try connecting again.');
+      if (u.searchParams.get('state') !== state) return reply(res, 400, 'Sign-in not recognised', 'This sign-in link does not match the one Undertalk started. Please try connecting again.');
       const error = u.searchParams.get('error');
       if (error) {
         reply(res, 400, 'Google Calendar not connected', error === 'access_denied' ? 'Access was declined. You can close this tab.' : `Google returned: ${error}`);
@@ -138,13 +138,13 @@ class GoogleCalendar {
       try {
         const r = await this.postForm(this.tokenUrl, { code: u.searchParams.get('code') || '', client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier });
         if (!r.ok || !r.json.access_token) throw authError(`Google token exchange failed: ${r.json.error_description || r.json.error || `HTTP ${r.status}`}`);
-        if (!r.json.refresh_token) throw authError('Google did not return a refresh token; remove WhisperBrain from your Google account permissions and try again.');
+        if (!r.json.refresh_token) throw authError('Google did not return a refresh token; remove Undertalk (it may be listed as WhisperBrain) from your Google account permissions and try again.');
         const granted = String(r.json.scope || '').split(/\s+/).filter(Boolean);                       // what Google REALLY granted (the person may untick boxes)
         const email = idTokenEmail(r.json.id_token);
         this.saveTokens(r.json);
         this.saveConfig({ email, gmail: granted.some((x) => GMAIL_SCOPES.has(x)), scopes: granted.filter((x) => GMAIL_SCOPES.has(x)), needsReconnect: false });
         const calendars = calendar ? await this.listCalendars().catch(() => this.config().calendars) : [];   // connected even if listing hiccups
-        reply(res, 200, 'Connected', 'Connected — you can close this tab and return to WhisperBrain.');
+        reply(res, 200, 'Connected', 'Connected — you can close this tab and return to Undertalk.');
         finish(null, { email, calendars });
       } catch (e) {
         reply(res, 500, 'Google Calendar not connected', e.message);

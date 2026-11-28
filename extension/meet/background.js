@@ -1,4 +1,4 @@
-// Passes what the Meet page shows to the WhisperBrain app, on this computer only (127.0.0.1). The pairing code from the
+// Passes what the Meet page shows to the Undertalk app, on this computer only (127.0.0.1). The pairing code from the
 // app (wb1.<port>.<secret>) says where and with what secret; without it nothing is sent.
 const MAX_AGE_MS = 15000;   // a highlight older than this is no use to anybody
 let state = { connected: false, paired: false, detail: 'not set up', recording: false };
@@ -15,7 +15,7 @@ function show(next) {
   state = { ...state, ...next };
   chrome.action.setBadgeText({ text: state.connected ? '' : '!' });
   chrome.action.setBadgeBackgroundColor({ color: '#c0392b' });
-  chrome.action.setTitle({ title: 'WhisperBrain: ' + state.detail });
+  chrome.action.setTitle({ title: 'Undertalk: ' + state.detail });
 }
 
 async function call(path, init) {
@@ -29,7 +29,7 @@ async function call(path, init) {
     if (r.status === 401) { show({ connected: false, paired: false, detail: 'the pairing code is not valid any more' }); return null; }
     return r.ok ? await r.json() : null;
   } catch (e) {
-    show({ connected: false, paired: true, detail: 'the WhisperBrain app is not running' });
+    show({ connected: false, paired: true, detail: 'the Undertalk app is not running' });
     return null;
   }
 }
@@ -64,7 +64,7 @@ async function startTabAudio(tabId) {
   const p = await pairing();
   if (!p) throw new Error('paste the pairing code first');
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
-  if (!(await hasOffscreen())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA'], justification: 'Keeps playing the call tab while sending its audio to the WhisperBrain app on this computer.' });
+  if (!(await hasOffscreen())) await chrome.offscreen.createDocument({ url: 'offscreen.html', reasons: ['USER_MEDIA'], justification: 'Keeps playing the call tab while sending its audio to the Undertalk app on this computer.' });
   const r = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'start', streamId, base: p.base, token: p.token });
   if (!r || !r.ok) throw new Error((r && r.error) || 'the browser would not capture the tab');
   tabAudio = { on: true, tabId, detail: 'sending this tab\'s audio' };

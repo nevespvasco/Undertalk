@@ -5,7 +5,7 @@ import { S, api, t, esc, icon, fail, done, switchEl } from '../lib.js';
 
 const SOURCES = [
   ['a11y', 'The browser, read directly', 'Reads the Meet page through the system\'s accessibility interface. Nothing to install in the browser.'],
-  ['extension', 'Browser extension', 'A small extension for Chrome, Edge or Brave that tells WhisperBrain who is speaking.'],
+  ['extension', 'Browser extension', 'A small extension for Chrome, Edge or Brave that tells Undertalk who is speaking.'],
   ['rpc', 'Discord app (local connection)', 'Asks the Discord app on this computer which call you are in, who is in it and who speaks. Nobody joins the call.'],
   ['vision', 'A look at the window', 'Last resort: sends a picture of the meeting window to your AI model.'],
 ];
@@ -41,8 +41,8 @@ async function osNotes(st) {
       ${list.length ? `<div class="list mt-s">${list.map((b) => `<div class="li"><div class="main-t"><div class="t">${esc(b.name)}</div><div class="s">${b.app === 'zoom' ? (b.state === 'on' ? t('Started with Qt accessibility on (not measured: Zoom may still show nothing)') : b.state === 'foreign' ? t('You have your own launcher: start Zoom with QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1') : t('Normal launcher (Zoom is a Qt app: its window is only readable with Qt accessibility on, which has not been measured yet)')) : b.state === 'on' ? t('Started with accessibility on') : b.state === 'foreign' ? t('You have your own launcher: add --force-renderer-accessibility to it') : t('Normal launcher')}</div></div><div class="side">${b.state === 'foreign' ? '' : b.state === 'on' ? `<button class="btn xs" data-meet="browser-off" data-file="${esc(b.file)}">${t('Switch off')}</button>` : `<button class="btn xs primary" data-meet="browser-on" data-file="${esc(b.file)}">${t('Switch on')}</button>`}</div></div>`).join('')}</div>` : `<div class="small muted mt-s">${t('No supported browser launcher was found.')}</div>`}
       <div class="xsmall muted mt-s">${t('A browser started from a terminal, or one that is already open, is not affected until it is restarted from this launcher. The browser keeps a little more in memory while this is on.')}</div>`;
   }
-  if (st.platform === 'darwin') return `<div class="small">${t('macOS asks once, the first time you record a meeting: allow WhisperBrain under System Settings → Privacy & Security → Accessibility. Without it WhisperBrain cannot see the meeting window and falls back to the other sources.')}</div>`;
-  if (st.platform === 'win32') return `<div class="small">${t('Nothing to set up: Windows lets WhisperBrain read the browser\'s page as soon as it asks.')}</div>`;
+  if (st.platform === 'darwin') return `<div class="small">${t('macOS asks once, the first time you record a meeting: allow Undertalk (listed as WhisperBrain) under System Settings → Privacy & Security → Accessibility. Without it Undertalk cannot see the meeting window and falls back to the other sources.')}</div>`;
+  if (st.platform === 'win32') return `<div class="small">${t('Nothing to set up: Windows lets Undertalk read the browser\'s page as soon as it asks.')}</div>`;
   return '';
 }
 
@@ -52,8 +52,8 @@ export async function render() {
   const os = st.platform;
   const pairing = m.extension && st.extension.listening ? await api('GET', '/api/meet/pairing').catch(() => null) : null;
   return `<section class="panel" id="meet-panel"><div class="panel-head"><h3>${t('Names from the meeting window')}</h3></div>
-    <div class="small muted">${t('The call\'s window shows who is speaking. WhisperBrain uses that to put the right name on each voice, and the people on the call to know how many voices to expect. Everything stays on this computer.')}</div>
-    ${toggle('meet-enabled', m.enabled, t('Name the voices from the meeting window'), t('Google Meet, Teams, Zoom and Discord in Chrome, Edge or Brave (only Google Meet is described from real pages so far; the others have not been checked on a real call). Names you type yourself are never replaced, and a voice WhisperBrain already knows keeps its name.'))}
+    <div class="small muted">${t('The call\'s window shows who is speaking. Undertalk uses that to put the right name on each voice, and the people on the call to know how many voices to expect. Everything stays on this computer.')}</div>
+    ${toggle('meet-enabled', m.enabled, t('Name the voices from the meeting window'), t('Google Meet, Teams, Zoom and Discord in Chrome, Edge or Brave (only Google Meet is described from real pages so far; the others have not been checked on a real call). Names you type yourself are never replaced, and a voice Undertalk already knows keeps its name.'))}
     ${m.enabled ? `
       ${toggle('meet-headcount', m.headcount, t('Use the people on the call as the number of voices'), t('A call of up to 6 other people. Better than the calendar guest list: it says who actually joined.'))}
       ${toggle('meet-refine', m.refine, t('Let the names fix the voices'), t('Joins one person who was heard as two voices, and splits two people who were heard as one, when the names say so clearly.'))}

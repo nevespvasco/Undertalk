@@ -1,4 +1,4 @@
-// The call's tab as audio for the WhisperBrain app: 16 kHz, 16-bit, mono, in chunks of about half a second. Pure (no browser APIs), so
+// The call's tab as audio for the Undertalk app: 16 kHz, 16-bit, mono, in chunks of about half a second. Pure (no browser APIs), so
 // it can be tested outside a browser; the offscreen document feeds it what the tab's audio graph produces.
 (function (root, factory) {
   const api = factory();

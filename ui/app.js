@@ -1,4 +1,5 @@
 import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel } from './lib.js';
+import { logo } from './icons.js';
 import { setLang } from './i18n.js';
 import { events, ApiError } from './api.js';
 import { translateChip, translateMenu } from './translate-chip.js';
@@ -137,7 +138,7 @@ export function renderSidebar() {
   const collapsed = !!S.settings?.sidebarCollapsed;
   sidebar.innerHTML = `
     <nav class="rail" aria-label="${t('Main sections')}">
-      <a class="rail-logo logo" href="#/" title="WhisperBrain" aria-label="WhisperBrain">${icon('logo')}</a>
+      <a class="rail-logo" href="#/" title="Undertalk" aria-label="Undertalk">${logo()}</a>
       ${DOORS.map((d) => `<a class="door" href="${d.href}" ${d.id === open.id ? 'aria-current="page"' : ''} title="${esc(t(d.hint))}">${icon(d.icon)}<span>${esc(t(d.label))}</span></a>`).join('')}
       <span class="rail-spacer"></span>
       <button class="door rec-door${rec ? ' live' : ''}" data-act="${rec ? 'rec-open' : 'record'}" title="${esc(rec ? t('Go to the meeting being recorded') : t('Start recording a meeting'))}"><span class="rec-bubble">${rec ? '<span class="dot-rec"></span>' : icon('mic')}</span><span>${rec ? t('Recording') : t('Record')}</span></button>
@@ -342,7 +343,7 @@ function showLock() {
   const el = document.createElement('div');
   el.id = 'lockscreen';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Locked'));
-  el.innerHTML = `<form class="lock-card"><span class="logo">${icon('logo')}</span><h1>WhisperBrain</h1><p class="muted">${t('Locked. Enter your passphrase.')}</p>
+  el.innerHTML = `<form class="lock-card"><span class="lock-mark">${logo()}</span><h1 class="wordmark">undertalk</h1><p class="muted">${t('Locked. Enter your passphrase.')}</p>
     <input type="password" id="lock-pass" autocomplete="current-password" aria-label="${t('Passphrase')}" autofocus><div class="small lock-err" id="lock-err" role="alert"></div>
     <button class="btn primary" type="submit">${icon('lock', 'sm')} ${t('Unlock')}</button></form>`;
   document.body.append(el);

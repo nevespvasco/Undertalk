@@ -1,4 +1,4 @@
-// Connect WhisperBrain to Google Calendar, Notion, Linear, Obsidian and webhooks. Tokens stay on this device.
+// Connect Undertalk to Google Calendar, Notion, Linear, Obsidian and webhooks. Tokens stay on this device.
 import { S, $, $$, api, t, esc, icon, fail, done, toast, modal, debounce, switchEl, field, confirmDialog, go } from '../lib.js';
 import { openImport } from './transfer.js';
 
@@ -22,7 +22,7 @@ export async function render(main, { alive = () => true } = {}) {
     <div class="cols-2">
       ${card('google', '#4285f4', 'calendar', 'Google Calendar', g.connected ? `${t('Connected')} · ${g.email || ''}` : t('See meetings, get reminded, recognise and record them'), g.connected, `
         ${g.connected ? `<div class="stack tight">${(g.calendars || []).length ? `<div class="xsmall muted strong">${t('Calendars to use')}</div><div class="picklist" style="max-height:200px">${g.calendars.map((c) => `<label><input type="checkbox" class="cbx" data-gcal="${esc(c.id)}" ${c.selected ? 'checked' : ''}><span class="dot" style="width:10px;height:10px;border-radius:50%;background:${esc(c.color || '#888')}"></span><span class="grow ellipsis">${esc(c.summary)}</span>${c.primary ? `<span class="badge">${t('primary')}</span>` : ''}</label>`).join('')}</div>` : ''}
-          <div class="field"><label for="g-detail">${t('What WhisperBrain sees of each event')}</label><select id="g-detail"><option value="full" ${(S.settings.google.calendarDetail || 'full') === 'full' ? 'selected' : ''}>${t('Everything: title, people, notes and join links')}</option><option value="busy" ${S.settings.google.calendarDetail === 'busy' ? 'selected' : ''}>${t('Only when I am busy')}</option></select><div class="hint">${t('“Only when I am busy” hides titles, people and links. Meetings can then no longer be recognised by their invitation.')}</div></div>
+          <div class="field"><label for="g-detail">${t('What Undertalk sees of each event')}</label><select id="g-detail"><option value="full" ${(S.settings.google.calendarDetail || 'full') === 'full' ? 'selected' : ''}>${t('Everything: title, people, notes and join links')}</option><option value="busy" ${S.settings.google.calendarDetail === 'busy' ? 'selected' : ''}>${t('Only when I am busy')}</option></select><div class="hint">${t('“Only when I am busy” hides titles, people and links. Meetings can then no longer be recognised by their invitation.')}</div></div>
           <div class="row"><button class="btn sm" data-act="g-refresh">${icon('refresh', 'sm')} ${t('Refresh list')}</button><button class="btn sm danger-outline" data-act="g-disconnect">${t('Disconnect')}</button></div></div>` : `
         <div class="seg-ctl full" role="tablist"><button type="button" role="tab" data-gmode="oauth" aria-selected="true">${t('Sign in with Google')}</button><button type="button" role="tab" data-gmode="ical" aria-selected="false">${t('Secret iCal link')}</button></div>
         <div data-gpane="oauth" class="stack">
@@ -61,7 +61,7 @@ export async function render(main, { alive = () => true } = {}) {
         <div class="row"><button class="btn primary" data-act="o-save">${t('Save & test')}</button>${ints.obsidian.configured ? `<button class="btn" data-act="import-obsidian">${icon('download', 'sm')} ${t('Import notes')}</button><button class="btn" data-act="o-all">${icon('upload', 'sm')} ${t('Export all meetings')}</button>` : ''}<span class="small" id="o-status"></span></div>`)}
 
       ${card('discord-rpc', '#5865f2', 'users', t('Discord, without a bot'), ints.discordRpc.configured ? (ints.discordRpc.enabled ? rpcLabel(ints.discordRpc) : t('Set up — switched off')) : t('Know who is in your Discord call and who speaks, with nobody joining'), ints.discordRpc.configured && ints.discordRpc.enabled, `
-        <div class="small muted">${t('The Discord app on this computer tells WhisperBrain which voice call you are in, who is in it and when each person speaks. No bot joins and nobody else sees anything. It gives no audio per person: voices are still told apart from the recording, and these names are put on them afterwards.')}</div>
+        <div class="small muted">${t('The Discord app on this computer tells Undertalk which voice call you are in, who is in it and when each person speaks. No bot joins and nobody else sees anything. It gives no audio per person: voices are still told apart from the recording, and these names are put on them afterwards.')}</div>
         <ol class="steps"><li>${t('Open the')} <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">${t('Discord Developer Portal')}</a> → <b>New Application</b> (your own; you are its tester).</li><li>${t('OAuth2 → Redirects → add')} <code>http://localhost</code>. ${t('Copy the Client ID and the Client Secret below.')}</li><li>${t('Switch it on, save, then press Authorise and accept in the Discord app (Discord must be running).')}</li></ol>
         ${field('r-id', t('Client ID'), `<input id="r-id" value="${esc(ints.discordRpc.clientId)}" inputmode="numeric" placeholder="123456789012345678" autocomplete="off">`)}
         ${field('r-secret', t('Client secret'), `<input id="r-secret" type="password" value="${ints.discordRpc.configured ? MASK : ''}" autocomplete="off">`)}
@@ -90,7 +90,7 @@ export async function render(main, { alive = () => true } = {}) {
       ${tsrc.map((x) => transcriptCard(x, s)).join('')}
 
       ${card('files', '#10b981', 'upload', t('Files'), t('Audio, video, transcripts (VTT, SRT, TXT, JSON), documents (Markdown, DOCX, HTML, CSV)'), true, `
-        <div class="small muted">${t('Zoom, Teams and Meet transcript exports, Otter and other tools’ text exports, Whisper/AssemblyAI/Deepgram JSON and WhisperBrain backups are recognised with their speakers. Imported meetings are kept apart under “From outside”.')}</div>
+        <div class="small muted">${t('Zoom, Teams and Meet transcript exports, Otter and other tools’ text exports, Whisper/AssemblyAI/Deepgram JSON and Undertalk backups are recognised with their speakers. Imported meetings are kept apart under “From outside”.')}</div>
         <div class="row"><button class="btn primary" data-act="import-files">${icon('upload', 'sm')} ${t('Import files')}</button></div>`)}
     </div></div>`;
   bind(main, ints);

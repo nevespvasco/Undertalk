@@ -83,7 +83,7 @@ function disable(file, { home, env, read = (f) => fs.readFileSync(f, 'utf8'), re
   const f = path.join(dirs({ home, env }).user, file);
   let text;
   try { text = read(f); } catch { return false; }
-  if (!ours(text)) throw new Error('that launcher is not one WhisperBrain made');
+  if (!ours(text)) throw new Error('that launcher is not one Undertalk made');
   remove(f);
   return true;
 }

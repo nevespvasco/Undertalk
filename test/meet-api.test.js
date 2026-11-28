@@ -58,7 +58,7 @@ test('api: the browser launchers can be switched on and off (the module is a sta
   app.meet.launcher = {
     browsers: () => Object.entries(state).map(([file, s]) => ({ file, name: 'Google Chrome', state: s })),
     enable: (f) => { if (!(f in state)) throw new Error('that browser was not found'); state[f] = 'on'; return { file: f, state: 'on' }; },
-    disable: (f) => { if (state[f] !== 'on') throw new Error('that launcher is not one WhisperBrain made'); state[f] = 'off'; return true; },
+    disable: (f) => { if (state[f] !== 'on') throw new Error('that launcher is not one Undertalk made'); state[f] = 'off'; return true; },
   };
   assert.deepEqual((await (await call('GET', '/api/meet/browsers')).json()).map((b) => b.state), ['off']);
   assert.equal((await call('POST', '/api/meet/browsers/google-chrome.desktop/enable')).status, 200);

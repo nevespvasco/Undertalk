@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Headless server: `node src/server/cli.js [--port 3787] [--data ~/.local/share/whisperbrain]`
-// Useful for development and for running WhisperBrain on a box without Electron. Prints a one-time login URL.
+// Useful for development and for running Undertalk on a box without Electron. Prints a one-time login URL.
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('./app');
@@ -20,7 +20,7 @@ const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return
   console.warn(`Note: API keys are sealed with ${path.join(dataDir, 'secret.key')}. Anyone who can read that file and the database can read them; keep both private.`);
   const srv = createServer(app, { uiDir: path.join(__dirname, '..', '..', 'ui') });
   const { port, token } = await srv.listen(Number(arg('port', 3787)));
-  console.log(`WhisperBrain server on http://127.0.0.1:${port}`);
+  console.log(`Undertalk server on http://127.0.0.1:${port}`);
   console.log(`Open: http://127.0.0.1:${port}/?token=${token}`);
   const stop = async () => { await srv.close(); app.close(); await app.settled; process.exit(0); };
   process.on('SIGINT', stop);

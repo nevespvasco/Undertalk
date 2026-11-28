@@ -449,7 +449,7 @@ function parseJson(text) {
   if (items) { out.cues = cuesFromItems(items).filter((c) => clean(c.text)); if (out.cues.length) return [out]; }
   const plain = [meta.transcript, meta.text, meta.results?.channels?.[0]?.alternatives?.[0]?.transcript].find((v) => typeof v === 'string' && v.trim());
   if (plain) return parseText(decodeEntities(plain)).map((m) => ({ ...m, title: m.title || out.title, date: m.date ?? out.date, attendees: [...out.attendees, ...m.attendees], format: 'json' }));
-  throw userError('Unrecognised JSON: expected a WhisperBrain backup or a transcript with segments, utterances or results.');
+  throw userError('Unrecognised JSON: expected an Undertalk backup or a transcript with segments, utterances or results.');
 }
 
 // ---------- CSV ----------

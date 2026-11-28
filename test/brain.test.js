@@ -417,7 +417,7 @@ test('more actions, same gate: a webhook with the exact payload, and a note writ
   assert.equal(fs.existsSync(path.join(vault, 'Promises')), false, 'proposing writes nothing');
   assert.equal((await app.actions.approve(o.id)).state, 'done');
   const text = fs.readFileSync(path.join(vault, o.args.relPath), 'utf8');
-  assert.match(text, /^---\nsource: WhisperBrain\nkind: commitment\nowner: Ana\ndue: by Friday\n---\n\n# Send the Orion budget to Rui\n\n> I will send the Orion budget to Rui by Friday\n$/);
+  assert.match(text, /^---\nsource: Undertalk\nkind: commitment\nowner: Ana\ndue: by Friday\n---\n\n# Send the Orion budget to Rui\n\n> I will send the Orion budget to Rui by Friday\n$/);
   const again = await app.actions.approve(app.actions.propose('obsidian.note', { assertion: a }).id);
   assert.equal(again.state, 'failed', 'an existing file is never overwritten');
   assert.match(again.error, /EEXIST/);

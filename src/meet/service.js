@@ -70,7 +70,7 @@ class MeetService {
   // Pictures of the call go to an AI server on this computer, or elsewhere only when the person allowed it (meet.visionRemote)
   visionAllowed() { return isThisComputer(this.settings.get('llm')?.baseUrl) || !!this.settings.get('meet').visionRemote; }
 
-  // Linux browsers that need to be started with accessibility on, and whether WhisperBrain has done that for them
+  // Linux browsers that need to be started with accessibility on, and whether Undertalk has done that for them
   browsers() { return this.platformId === 'linux' ? this.launcher.browsers() : []; }
   enableBrowser(file) { return this.launcher.enable(file); }
   disableBrowser(file) { return this.launcher.disable(file); }

@@ -37,7 +37,7 @@ function createUpdates({ updater, enabled, busy, ask, notify, restart, log = () 
   let stopped = false;
 
   updater.autoDownload = true;
-  updater.autoInstallOnAppQuit = false; // WhisperBrain shuts down in its own way (recording, database): install only through restart()
+  updater.autoInstallOnAppQuit = false; // Undertalk shuts down in its own way (recording, database): install only through restart()
   updater.allowPrerelease = false;
   updater.allowDowngrade = false;
   updater.logger = { info: (m) => log('info', m), warn: (m) => log('warn', m), error: () => {}, debug: () => {} };
@@ -54,13 +54,13 @@ function createUpdates({ updater, enabled, busy, ask, notify, restart, log = () 
 
   updater.on('update-available', (info) => log('info', `update ${info?.version} found, downloading`));
   updater.on('update-not-available', () => {
-    if (manual) notify('WhisperBrain is up to date', 'You have the latest version.');
+    if (manual) notify('Undertalk is up to date', 'You have the latest version.');
     manual = false;
   });
   updater.on('update-downloaded', (info) => {
     ready = info?.version || 'new';
     manual = false;
-    if (busy()) notify('Update ready', `WhisperBrain ${ready} is downloaded. It will ask to restart when your recording ends.`);
+    if (busy()) notify('Update ready', `Undertalk ${ready} is downloaded. It will ask to restart when your recording ends.`);
     offer();
   });
   updater.on('error', (e) => { // electron-updater emits this and also rejects checkForUpdates(): reported here, once

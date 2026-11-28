@@ -69,7 +69,7 @@ test('static UI is served with a CSP', async (t) => {
   const r = await s.call('GET', '/');
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
-  assert.match(await r.text(), /<title>WhisperBrain/);
+  assert.match(await r.text(), /<title>Undertalk/);
   assert.equal((await s.call('GET', '/app.js')).status, 200);
 });
 
@@ -302,7 +302,7 @@ test('speakers: a line can be moved to a Discord person, and one speaker can be 
 
 test('recording notice: text follows the language and preset (or the query), and a note remembers what was said', async (t) => {
   const s = await boot(t);
-  assert.match((await s.json('GET', '/api/consent/notice')).text, /recording this meeting with WhisperBrain/);
+  assert.match((await s.json('GET', '/api/consent/notice')).text, /recording this meeting with Undertalk/);
   await s.json('PUT', '/api/settings', { consentPreset: 'eu', language: 'pt' });
   assert.match((await s.json('GET', '/api/consent/notice')).text, /apago/, 'defaults come from the settings');
   assert.match((await s.json('GET', '/api/consent/notice?lang=en&preset=us')).text, /By staying on the call/, 'the query wins');

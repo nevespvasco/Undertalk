@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// WhisperBrain as an MCP server (read-only). Add it to an MCP client, for example in Claude Desktop's config:
+// Undertalk as an MCP server (read-only). Add it to an MCP client, for example in Claude Desktop's config:
 //   { "mcpServers": { "whisperbrain": { "command": "node", "args": ["/path/to/whisperbrain/scripts/mcp-server.js"] } } }
 // or:  claude mcp add whisperbrain -- node /path/to/whisperbrain/scripts/mcp-server.js
 // --data <folder> to point at another data folder (default: the app's own).

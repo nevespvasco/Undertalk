@@ -1,5 +1,5 @@
 'use strict';
-// pyannote segmentation-3.0, run by WhisperBrain itself (onnxruntime-node) instead of inside sherpa-onnx's
+// pyannote segmentation-3.0, run by Undertalk itself (onnxruntime-node) instead of inside sherpa-onnx's
 // OfflineSpeakerDiarization, so the frame-level speaker activity is ours: it feeds window embeddings cached while
 // recording, global clustering at Stop, overlap regions and exclusive word assignment (see pipeline.js).
 //

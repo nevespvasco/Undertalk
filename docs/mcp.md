@@ -1,4 +1,4 @@
-# WhisperBrain as an MCP server
+# Undertalk as an MCP server
 
 Other tools (Claude Code, Claude Desktop, Cursor, a launcher) can ask your brain a question. The server is **read-only**: it opens the database in read-only mode, so it cannot change anything, and it never shares anything from a source you marked **private** (the one on the other end may be a remote model). Promises and decisions are shared only once **you accepted** them.
 
@@ -12,7 +12,7 @@ Claude Desktop (`claude_desktop_config.json`):
 { "mcpServers": { "whisperbrain": { "command": "node", "args": ["/path/to/whisperbrain/scripts/mcp-server.js"] } } }
 ```
 
-`--data <folder>` points at another data folder (default: the app's own). WhisperBrain must have been opened once on this version, so that the database is up to date.
+`--data <folder>` points at another data folder (default: the app's own). Undertalk must have been opened once on this version, so that the database is up to date.
 
 | Tool | What it does |
 |---|---|

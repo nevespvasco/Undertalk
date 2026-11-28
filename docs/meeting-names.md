@@ -1,8 +1,8 @@
 # Names from the meeting window
 
-On a call, the computer only plays one mixed sound, so WhisperBrain can tell the voices apart but not know *who* they are. The call's own window knows: Google Meet shows who is on the call and highlights who is speaking. WhisperBrain reads that, on this computer, and uses it for three things:
+On a call, the computer only plays one mixed sound, so Undertalk can tell the voices apart but not know *who* they are. The call's own window knows: Google Meet shows who is on the call and highlights who is speaking. Undertalk reads that, on this computer, and uses it for three things:
 
-1. **Names.** Each voice takes the name that was highlighted while it spoke. A name you typed yourself is never replaced, and a voice WhisperBrain matched to a saved person keeps that person.
+1. **Names.** Each voice takes the name that was highlighted while it spoke. A name you typed yourself is never replaced, and a voice Undertalk matched to a saved person keeps that person.
 2. **The number of voices.** The people on the call (up to 6 others) are the number of voices to expect, which makes the speaker clustering much more accurate than the calendar guest list: it says who actually joined.
 3. **Better voices.** Where the names say so clearly, one person who was heard as two voices is joined, and two people heard as one are split. A voice named beyond doubt is remembered, so the next meeting knows it with no help.
 
@@ -34,7 +34,7 @@ Sources are tried in no particular order and use the same messages (`src/meet/pr
 A small native helper per system prints the page of the browser window as a list of nodes, and one reader in Node (`src/meet/a11y.js`) turns that into people and who is speaking, using selectors kept in a data file (`src/meet/selectors/meet.json`).
 
 - **Linux (AT-SPI).** Chromium-based browsers only put the page in the accessibility tree when started with `--force-renderer-accessibility` (measured: no environment variable, bus setting or repeated reading does it). Settings has a switch per browser that adds the flag to *your own copy* of its launcher (`~/.local/share/applications`); removing it puts everything back. Restart the browser from that launcher once. A browser launched from a terminal is not affected.
-- **macOS (AX).** The helper asks the browser to build the page's tree (`AXManualAccessibility`, what screen readers do), so the browser needs no special start. It needs the **Accessibility** permission: System Settings → Privacy & Security → Accessibility. A recording never raises that prompt (the watching helper restarts with each one and would nag); if the list does not offer WhisperBrain, add `WhisperBrain.app/Contents/Resources/bin/whisperbrain-ax` with the + button. It also lists browser windows, which is how a Meet call is noticed on macOS (where the microphone cannot be watched).
+- **macOS (AX).** The helper asks the browser to build the page's tree (`AXManualAccessibility`, what screen readers do), so the browser needs no special start. It needs the **Accessibility** permission: System Settings → Privacy & Security → Accessibility. A recording never raises that prompt (the watching helper restarts with each one and would nag); if the list does not offer Undertalk (listed as WhisperBrain), add `WhisperBrain.app/Contents/Resources/bin/whisperbrain-ax` with the + button. It also lists browser windows, which is how a Meet call is noticed on macOS (where the microphone cannot be watched).
 - **Windows (UI Automation).** Chromium builds the page's tree as soon as a UI Automation client asks, so nothing has to be switched on. The helper is a PowerShell script with C# inside, compiled when it starts by the .NET Framework that Windows already has.
 
 The helper runs only while a recording does.
@@ -63,7 +63,7 @@ A roster made only of the visible tiles says so (`partial`): it names people but
 
 ### A look at the window (last resort)
 
-If neither of the above is connected, and you switched it on, WhisperBrain takes a picture of the meeting window every couple of seconds and asks your AI model (Settings → AI) who is speaking. The picture goes where your LLM setting points, so use a model that runs on this computer and can see pictures. It runs only while a recording does, and skips pictures that did not change. macOS asks for the Screen Recording permission.
+If neither of the above is connected, and you switched it on, Undertalk takes a picture of the meeting window every couple of seconds and asks your AI model (Settings → AI) who is speaking. The picture goes where your LLM setting points, so use a model that runs on this computer and can see pictures. It runs only while a recording does, and skips pictures that did not change. macOS asks for the Screen Recording permission.
 
 ## When names do not appear
 
@@ -98,7 +98,7 @@ CI compiles the macOS helper and loads the Windows one on every push (`native` j
 
 For calls held in a browser tab, the extension can send **only that tab's audio** as the "Them" channel: other tabs, music, notifications and a second call in another app stay out. A browser is one process for all its tabs, which is why the computer's output (or one browser process) cannot do this.
 
-1. Pair the extension (above), start a recording in WhisperBrain, open the call's tab.
+1. Pair the extension (above), start a recording in Undertalk, open the call's tab.
 2. Click the extension's button on that tab and press *Record only this tab's audio*. Chrome only allows capturing a tab after a user action, so it cannot be automatic.
 3. The extension captures the tab in an offscreen document and **keeps playing it** (a captured tab is otherwise muted), and sends 16 kHz mono audio to the app over the paired loopback door (`POST /meet/audio`, refused unless paired and a recording is on).
 

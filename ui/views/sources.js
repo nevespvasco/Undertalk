@@ -1,4 +1,4 @@
-// Sources: where WhisperBrain reads from besides the recorder: folders and Obsidian vaults. The files stay where they are
+// Sources: where Undertalk reads from besides the recorder: folders and Obsidian vaults. The files stay where they are
 // ("read in place"): only the path, a fingerprint and the text, so the notes can be found, are kept. Lives under the Setup door.
 import { S, $, api, t, esc, icon, fail, done, debounce, empty, confirmDialog, fmtDate, modal } from '../lib.js';
 import { openAccessSheet, grantSummary, connectGoogle } from '../access-sheet.js';
@@ -38,7 +38,7 @@ export async function render(main, { alive = () => true } = {}) {
     const vault = S.settings?.obsidian?.vaultPath;
     const vaultTaken = vault && folders.some((s) => s.config.path === vault);
     main.innerHTML = `<div class="page">
-      <div class="page-head"><div><h1>${t('Folders & vaults')}</h1><div class="sub">${t('Where WhisperBrain reads from, besides what you record. Your files stay exactly where they are: only their path, a fingerprint and the text (so you can search them) are kept here. Nothing is ever written to them.')}</div></div></div>
+      <div class="page-head"><div><h1>${t('Folders & vaults')}</h1><div class="sub">${t('Where Undertalk reads from, besides what you record. Your files stay exactly where they are: only their path, a fingerprint and the text (so you can search them) are kept here. Nothing is ever written to them.')}</div></div></div>
       <section class="panel mb">
         <div class="panel-head"><h3>${icon('folder')} ${t('Add notes from this computer')}</h3></div>
         ${vault && !vaultTaken ? `<div class="banner mb">${icon('book')}<div class="grow"><b>${t('Your Obsidian vault')}</b><div class="small muted">${esc(vault)}</div></div><button class="btn sm primary" data-act="use-vault">${t('Read its notes')}</button></div>` : ''}
@@ -50,7 +50,7 @@ export async function render(main, { alive = () => true } = {}) {
         </div>
         ${draft.check?.ok ? `<div class="small mt-s" style="color:var(--ok)">${icon('ok', 'sm')} ${t('{n} notes and files can be read here.', { n: draft.check.files })}${draft.check.isVault && draft.flavour !== 'obsidian' ? ` ${t('This looks like an Obsidian vault.')}` : ''}</div>` : ''}
         ${draft.error ? `<div class="small mt-s" style="color:var(--danger)">${icon('alert', 'sm')} ${esc(draft.error)}</div>` : ''}
-        <div class="xsmall muted mt-s">${t('Markdown, text and PDF files are read. Folders named like .obsidian or .git are skipped, and so are meetings that WhisperBrain itself wrote into the vault.')}</div>
+        <div class="xsmall muted mt-s">${t('Markdown, text and PDF files are read. Folders named like .obsidian or .git are skipped, and so are meetings that Undertalk itself wrote into the vault.')}</div>
       </section>
       <section class="panel mb"><div class="panel-head"><h3>${icon('plug')} ${t('Connect a service')}</h3></div>
         <div class="small muted" style="margin-bottom:10px">${t('Mail and chat are private by default: only an AI on this computer may ever read them. For each one you choose what may be read and what it may propose to do; the keys stay on this computer.')}</div>
@@ -190,7 +190,7 @@ export async function render(main, { alive = () => true } = {}) {
       } else if (b.dataset.act === 'mbox-add') {
         const path = $('#mbox-path', main).value.trim(), msg = $('#mbox-msg', main);
         if (!path) return;
-        const r = await openAccessSheet({ provider: 'mbox', mode: 'connect', accounts: [], title: t('What may WhisperBrain do with this file?') });
+        const r = await openAccessSheet({ provider: 'mbox', mode: 'connect', accounts: [], title: t('What may Undertalk do with this file?') });
         if (!r) return;
         msg.style.color = ''; msg.textContent = t('Reading…');
         try { const out = await api('POST', '/api/sources/mbox', { path, name: path.split('/').pop(), grant: r.grant }); msg.style.color = 'var(--ok)'; msg.textContent = t('{n} conversations imported.', { n: out.threads }); window.dispatchEvent(new Event('wb:refresh')); setTimeout(() => draw().catch(() => {}), 800); }

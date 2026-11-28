@@ -231,7 +231,7 @@ class DiscordRpc extends EventEmitter {
       }
       this.saveTokens({ accessToken: '', refreshToken: '' });
     }
-    this.set('not-authorised', 'Authorise WhisperBrain in the Discord app (Settings → Integrations → Discord).');
+    this.set('not-authorised', 'Authorise Undertalk (it may be listed as WhisperBrain) in the Discord app (Settings → Integrations → Discord).');
   }
 
   // The person presses "Authorise" in Settings; Discord shows a prompt in its own window, and answers when they accept.

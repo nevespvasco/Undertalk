@@ -1,4 +1,4 @@
-// "Is this computer ready?": what WhisperBrain needs from the operating system (PipeWire on Linux, permissions on macOS and
+// "Is this computer ready?": what Undertalk needs from the operating system (PipeWire on Linux, permissions on macOS and
 // Windows, ffmpeg…), with the command or the setting that fixes each one. Shown once on the first launch, and any time from
 // Settings → Setup check. The list comes from GET /api/setup (src/platform/setup.js), so each system only sees its own.
 import { S, api, t, esc, icon, modal, done, fail } from '../lib.js';
@@ -33,7 +33,7 @@ export async function openSetup() {
   try { r = await api('GET', '/api/setup'); } catch (e) { return fail(e); }
   const seen = () => { if (!S.settings.setupSeen) api('PUT', '/api/settings', { setupSeen: true }).then((s) => { S.settings = s; }).catch(() => {}); };
   await modal({
-    title: t('Set up WhisperBrain'), wide: true, cls: 'setup-dlg',
+    title: t('Set up Undertalk'), wide: true, cls: 'setup-dlg',
     body: `<div id="su-body">${bodyHtml(r)}</div>`,
     foot: `<button class="btn" data-su-again>${icon('refresh', 'sm')} ${t('Check again')}</button><span class="spacer"></span><button class="btn primary" data-close>${t('Done')}</button>`,
     onMount: (d) => {
