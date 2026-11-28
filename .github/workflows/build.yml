@@ -1,6 +1,6 @@
 name: build
 on:
-  push: { branches: [main] }
+  push: { branches: [main, develop] }
   pull_request:
   workflow_dispatch:
     inputs:
