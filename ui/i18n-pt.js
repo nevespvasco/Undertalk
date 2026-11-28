@@ -1109,7 +1109,7 @@ export const PT = {
   'Theme': 'Tema',
   'Updates': 'Atualizações',
   'Look for new versions': 'Procurar novas versões',
-  'Checks the project\'s GitHub releases every few hours and downloads a new version in the background; it asks before restarting. Works for the Windows installer and the Linux AppImage. Nothing else is sent.': 'Verifica as versões publicadas no GitHub de poucas em poucas horas e descarrega a nova em segundo plano; pergunta antes de reiniciar. Funciona no instalador do Windows e no AppImage do Linux. Não é enviado mais nada.',
+  'Checks the project\'s GitHub releases every few hours and downloads a new version in the background; it asks before restarting. Works for the Windows installer, the Linux AppImage and the .deb (installing a .deb asks for your computer password). Nothing else is sent.': 'Verifica as versões publicadas no GitHub de poucas em poucas horas e descarrega a nova em segundo plano; pergunta antes de reiniciar. Funciona no instalador do Windows, no AppImage e no .deb do Linux (instalar um .deb pede a password do computador). Não é enviado mais nada.',
   'Then': 'Depois',
   'There is no cloud account: everything stays on this computer.': 'Não há conta na nuvem: tudo fica neste computador.',
   'This week': 'Esta semana',

@@ -1,8 +1,9 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
-const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, session, desktopCapturer, shell, clipboard, nativeImage, systemPreferences, ipcMain, screen, safeStorage, dialog } = require('electron');
+const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, session, desktopCapturer, shell, clipboard, nativeImage, systemPreferences, ipcMain, screen, safeStorage, dialog, net } = require('electron');
 const { supported: updatesSupported, createUpdates, relaunchOptions } = require('./updates');
+const { createDebUpdater, installedFromDeb } = require('./deb-update');
 const { electronSecretBox } = require('../src/core/secret-box');
 const { SIZE, shouldShow, placeWithin, defaultBounds, expandedSize } = require('./float');
 const { planHotkeys } = require('../src/assistant/hotkeys');
@@ -62,7 +63,7 @@ let assistantKeys = [];      // accelerators registered for the meeting assistan
 let assistantKeysFailed = ''; // what was last reported as unavailable (settings change often: say it once)
 let origin = '';
 const ours = (u) => sameOrigin(u, origin); // scheme, host and port of our own UI (electron/origin.js)
-let updates = null;          // automatic updates (Windows installer, Linux AppImage); null where they do not apply
+let updates = null;          // automatic updates (Windows installer, Linux AppImage and .deb); null where they do not apply
 
 // The OS clipboard as the platform adapters expect it (sync read/write of text).
 const hostClipboard = { read: () => clipboard.readText(), write: (t) => clipboard.writeText(t) };
@@ -111,18 +112,28 @@ async function start() {
   registerAssistantKeys();
 }
 
-// New versions come from the GitHub Releases of this project. See electron/updates.js for where this applies.
+// New versions come from the GitHub Releases of this project. See electron/updates.js for where this applies, and
+// electron/deb-update.js for the .deb, which is installed through apt with the system's password dialog.
 function setupUpdates() {
-  if (SMOKE || !updatesSupported({ platform: process.platform, packaged: app.isPackaged, env: process.env })) return;
+  if (SMOKE) return;
+  const self = updatesSupported({ platform: process.platform, packaged: app.isPackaged, env: process.env });
+  const deb = !self && installedFromDeb({ platform: process.platform, packaged: app.isPackaged, env: process.env, execPath: process.execPath });
+  if (!self && !deb) return;
   try {
-    const { autoUpdater } = require('electron-updater');
+    const updater = deb
+      ? createDebUpdater({ dir: path.join(app.getPath('userData'), 'updates'), currentVersion: app.getVersion(), fetchImpl: (u, o) => net.fetch(u, o) })
+      : require('electron-updater').autoUpdater;
     updates = createUpdates({
-      updater: autoUpdater,
+      updater,
       enabled: () => core.settings.get('checkUpdates') !== false,
       busy: () => !!core.recording.status().active,
       notify,
       ask: async (version) => {
-        const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
+        const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, deb ? {
+          type: 'info', buttons: ['Install and restart', 'Later'], defaultId: 0, cancelId: 1,
+          message: `WhisperBrain ${version} is ready to install`,
+          detail: 'The new version is downloaded and checked. Installing it asks for your computer password, because it goes into the system\'s packages; then WhisperBrain restarts. Your meetings and settings stay as they are.',
+        } : {
           type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1,
           message: `WhisperBrain ${version} is ready`,
           detail: 'The update is downloaded. Restart to use it; your meetings and settings stay as they are.',
@@ -130,12 +141,27 @@ function setupUpdates() {
         return r.response === 0;
       },
       restart: async () => {
+        if (deb) {
+          // Installed while the app still runs, so a closed password dialog or a failed install leaves it as it was.
+          const r = await updater.install();
+          if (!r.ok) {
+            console.warn(`updates: .deb install ${r.reason}${r.detail ? `: ${r.detail}` : ''}`);
+            if (r.reason === 'no-pkexec') { notify('Install the update yourself', 'This system has no password dialog for installing (pkexec). Open the downloaded file to install it.'); shell.showItemInFolder(r.file); }
+            else if (r.reason === 'failed') notify('The update could not be installed', 'apt reported an error. It will be offered again later; the log has the details.');
+            return; // 'cancelled': asked again at the next check
+          }
+          shuttingDown = true;
+          await shutdown();
+          app.relaunch(); // the binary at the same path is now the new version
+          app.exit(0);
+          return;
+        }
         shuttingDown = true; // shutdown() runs here, once; the before-quit handler then lets the quit through
         await shutdown();
         // Windows: the installer waits for this process to end and starts the new version. Linux: replace the AppImage, then relaunch it ourselves.
         const again = relaunchOptions({ platform: process.platform, env: process.env });
         if (again) app.relaunch(again);
-        autoUpdater.quitAndInstall(false, process.platform === 'win32');
+        updater.quitAndInstall(false, process.platform === 'win32');
       },
       log: (level, m) => console[level === 'info' ? 'log' : level](`updates: ${m}`),
     });

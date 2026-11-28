@@ -177,7 +177,7 @@ const SECTION = {
       ${row(t('Start page'), t('What you see when you open the app.'), `<select id="set-start"><option value="home" ${s.startPage !== 'meetings' ? 'selected' : ''}>${t('Home')}</option><option value="meetings" ${s.startPage === 'meetings' ? 'selected' : ''}>${t('Meetings')}</option></select>`)}
       ${tog('set-collapsed', s.sidebarCollapsed, t('Compact sidebar'), t('Only the four doors on the left; the list next to them is hidden.'))}</section>
       <section class="panel"><div class="panel-head"><h3>${t('Updates')}</h3></div>
-      ${tog('set-updates', s.checkUpdates !== false, t('Look for new versions'), t('Checks the project\'s GitHub releases every few hours and downloads a new version in the background; it asks before restarting. Works for the Windows installer and the Linux AppImage. Nothing else is sent.'))}</section>`;
+      ${tog('set-updates', s.checkUpdates !== false, t('Look for new versions'), t('Checks the project\'s GitHub releases every few hours and downloads a new version in the background; it asks before restarting. Works for the Windows installer, the Linux AppImage and the .deb (installing a .deb asks for your computer password). Nothing else is sent.'))}</section>`;
   },
   async meetings() {
     const s = S.settings;

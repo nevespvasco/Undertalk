@@ -75,6 +75,12 @@ validation off for the native speech engine, microphone, audio input, Apple even
   entry (its default with the legacy AppImage toolset).
 - Update relaunch (`electron/updates.js` `relaunchOptions`): the new AppImage is started through the same launcher, with no
   arguments, so it makes the same decision instead of being forced off.
+- `.deb` updates (`electron/deb-update.js`): the app never writes into `/opt` itself. A copy counts as installed from the `.deb`
+  when `/var/lib/dpkg/info/whisperbrain.list` lists the running binary. It reads the latest release from the GitHub API,
+  downloads `whisperbrain_<version>_<arch>.deb` into `<userData>/updates` (mode 0700), refuses it unless its SHA-256 equals the
+  `digest` GitHub lists for that asset, and installs it with `pkexec apt-get install -y` while the app still runs (closing the
+  password dialog changes nothing). Only after apt succeeds does the app shut down and relaunch the binary at the same path.
+  No `pkexec` (rare): the app shows the downloaded file so it can be opened in the software installer.
 - `npm start` (`scripts/start.js`) still passes `--no-sandbox` on Linux: the dev copy of Electron in `node_modules` has no
   setuid helper. That is a development run only.
 
