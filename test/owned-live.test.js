@@ -45,8 +45,13 @@ function rig(t, { settings = {}, modelsOverride = models, voiceModel = null } = 
   st.update({ speakerPipeline: 'owned', speakerDiarize: true, speakerRefine: false, ...settings });
   const engine = new AsrEngine();
   const spoolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-live-'));
-  t.after(() => { engine.stop(); fs.rmSync(spoolDir, { recursive: true, force: true }); });
   const mgr = new RecordingManager({ notes, engine, models: modelsOverride, settings: st, platform: { capture: { mic: 'renderer', system: 'renderer' } }, bus, speakers, spoolDir });
+  // a failed assertion before Stop must not leave the live diarizer's process running: the file would never end
+  t.after(() => {
+    for (const live of Object.values(mgr.active?.live || {})) live.stop();
+    engine.stop();
+    fs.rmSync(spoolDir, { recursive: true, force: true });
+  });
   return { db, bus, notes, speakers, mgr };
 }
 

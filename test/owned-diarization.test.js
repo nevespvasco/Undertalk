@@ -159,8 +159,14 @@ test('real voices, owned pipeline: windows computed while recording, two people 
   settings.update({ speakerPipeline: 'owned', speakerDiarize: true, speakerRefine: false });
   const engine = new AsrEngine();
   const spoolDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-owned-'));
-  t.after(() => { engine.stop(); fs.rmSync(spoolDir, { recursive: true, force: true }); });
   const mgr = new RecordingManager({ notes, engine, models, settings, platform: { capture: { mic: 'renderer', system: 'renderer' } }, bus, speakers, spoolDir });
+  // a failed assertion before Stop must not leave the live diarizer's process running: it would keep this file (and the
+  // whole suite) waiting forever
+  t.after(() => {
+    for (const live of Object.values(mgr.active?.live || {})) live.stop();
+    engine.stop();
+    fs.rmSync(spoolDir, { recursive: true, force: true });
+  });
   const n = notes.create({});
   await mgr.start(n.id, { mic: false });
   const wav = (p) => wavToPcm16(fs.readFileSync(p));
