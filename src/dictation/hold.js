@@ -4,9 +4,11 @@
 const { HoldKey } = require('./keys');
 
 class HoldController {
-  // dictation: { start(), stop(), cancel() }. codes: { key: [keycode...], mods: [[keycode...], ...] } (a modifier group is satisfied by any of its keys).
-  constructor({ dictation, codes, onError = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { dictation, codes, onError, now, setTimer, clearTimer });
+  // dictation: { start(), stop(), cancel() }. codes: { key: [keycode...], mods: [[keycode...], ...], cancel: [keycode...] } (a modifier
+  // group is satisfied by any of its keys; `cancel`, Esc, drops what is being dictated: nothing is typed).
+  // mode 'toggle': the same key listener, but each press of the shortcut starts or stops (nothing happens on release).
+  constructor({ dictation, codes, mode = 'hold', onError = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { dictation, codes, mode, onError, now, setTimer, clearTimer });
     this.hk = new HoldKey();
     this.down = new Set();
     this.timer = null;
@@ -19,12 +21,20 @@ class HoldController {
   onKey({ down, code, repeat = false }) {
     const t = this.now();
     if (down) {
+      if ((this.codes.cancel || []).includes(code)) {
+        if (this.dictation.state === 'listening' || this.hk.listening) { this.dictation.cancel(); this.hk.reset(); this.arm(); }
+        return;
+      }
       if (repeat || this.down.has(code)) return;
       this.down.add(code);
-      if (this.codes.key.includes(code) && this.modsDown()) this.act(this.hk.down(t));
+      if (this.codes.key.includes(code) && this.modsDown()) {
+        if (this.mode === 'toggle') { this.dictation.toggle().catch((e) => this.onError(e)); return; }
+        this.act(this.hk.down(t));
+      }
     } else {
       const wasHeld = this.keyDown() && this.modsDown();
       this.down.delete(code);
+      if (this.mode === 'toggle') return;
       // let go of the key, or of a modifier it needed, while it counted as held
       if (wasHeld && !(this.keyDown() && this.modsDown())) this.act(this.hk.up(t));
     }

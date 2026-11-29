@@ -2042,8 +2042,6 @@ export const PT = {
   'No action items yet.': 'Ainda não há ações a tomar.',
   'You can keep using the app meanwhile.': 'Entretanto, pode continuar a usar a app.',
   'Nothing linked yet.': 'Ainda nada associado.',
-  'Type as I speak': 'Escrever enquanto falo',
-  'Each phrase is typed where your cursor is as soon as you pause, while you keep talking. Off: everything is typed at once when you stop.': 'Cada frase é escrita onde está o cursor assim que faz uma pausa, enquanto continua a falar. Desligado: tudo é escrito de uma vez quando para.',
   // settings, grouped and searchable
   'Search settings…': 'Pesquisar definições…',
   'Privacy & automation': 'Privacidade e automação',
@@ -2052,4 +2050,13 @@ export const PT = {
   'Open folder': 'Abrir pasta',
   'Version': 'Versão',
   'None downloaded yet': 'Nenhum descarregado ainda',
+  // dictation: when the words are typed
+  'Type the words': 'Escrever as palavras',
+  'At each pause': 'A cada pausa',
+  'As I speak': 'Enquanto falo',
+  'When I stop': 'Quando paro',
+  'At each pause: every phrase is typed as soon as you pause, read with all of its context. The most accurate.': 'A cada pausa: cada frase é escrita assim que faz uma pausa, lida com todo o seu contexto. A mais precisa.',
+  'As I speak: words are typed while you are still talking. Fastest to appear, but a word already typed is not corrected.': 'Enquanto falo: as palavras são escritas enquanto ainda está a falar. É a que aparece mais depressa, mas uma palavra já escrita não é corrigida.',
+  'When I stop: everything is typed at once when you let go.': 'Quando paro: tudo é escrito de uma vez quando larga a tecla.',
+  'In every case the indicator shows what is being heard while you talk.': 'Em todos os casos, o indicador mostra o que está a ser ouvido enquanto fala.',
 };

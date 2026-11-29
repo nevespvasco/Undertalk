@@ -1,32 +1,39 @@
 'use strict';
-// Cuts dictated speech into phrases as it comes in, so each one can be transcribed and typed while the person keeps
-// talking (instead of everything at the end). Input: 16 kHz mono 16-bit PCM in any chunk size. A phrase ends at a pause
-// after some speech; a long stretch with no pause is cut at a short dip, or at a hard limit. Loudness is measured in 30 ms
-// frames against a noise floor that follows the room, so a fan or a quiet mic does not count as speech.
+// Cuts dictated speech into phrases as it comes in, so each one can be transcribed while the person keeps talking and
+// letting go of the key leaves only the last one to read. Input: 16 kHz mono 16-bit PCM in any chunk size.
+//
+// Nothing is ever thrown away: every sample goes into one phrase or the next. Loudness (30 ms frames against a noise floor
+// that follows the room) only decides WHERE to cut, at a pause after some speech, so a wrong guess about what is speech
+// (a quiet microphone, a noisy room) can move a cut but cannot lose words. A long stretch with no pause is cut at a short
+// dip, or at a hard limit; a long stretch with no speech at all is cut too, so speech never starts right before a limit.
 
 const RATE = 16000;
 const FRAME = 480;                 // 30 ms
 const FRAME_BYTES = FRAME * 2;
+const FRAME_MS = (FRAME / RATE) * 1000;
 
 class PhraseCutter {
-  constructor({ pauseMs = 550, minSpeechMs = 300, softMaxMs = 9000, shortPauseMs = 200, hardMaxMs = 18000, keepMs = 240 } = {}) {
-    Object.assign(this, { pauseMs, minSpeechMs, softMaxMs, shortPauseMs, hardMaxMs, keepMs });
-    this.buf = Buffer.alloc(0);    // audio since the last cut
+  constructor({ pauseMs = 500, minSpeechMs = 300, softMaxMs = 9000, shortPauseMs = 200, hardMaxMs = 18000 } = {}) {
+    Object.assign(this, { pauseMs, minSpeechMs, softMaxMs, shortPauseMs, hardMaxMs });
+    this.frames = [];              // audio since the last cut, as 30 ms frames
+    this.bytes = 0;
+    this.seq = 0;                  // which phrase is open: goes up at every cut
     this.pending = Buffer.alloc(0); // bytes not yet a whole frame
     this.floor = null;             // noise floor (RMS)
     this.speechMs = 0;             // speech heard since the last cut
     this.quietMs = 0;              // silence right now
     this.started = false;          // speech has begun in this phrase
+    this.level = 0;                // loudness of the last frame (RMS), for a meter
   }
 
-  // Feed audio; returns the phrases completed by it (Buffers of PCM), usually none or one.
+  // Feed audio; returns the phrases completed by it (Buffers of PCM, each with .seq), usually none or one.
   push(chunk) {
     const out = [];
     this.pending = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
     let off = 0;
     for (; off + FRAME_BYTES <= this.pending.length; off += FRAME_BYTES) {
-      const frame = this.pending.subarray(off, off + FRAME_BYTES);
-      this.buf = this.buf.length ? Buffer.concat([this.buf, frame]) : Buffer.from(frame);
+      const frame = Buffer.from(this.pending.subarray(off, off + FRAME_BYTES));
+      this.frames.push(frame); this.bytes += frame.length;
       const cut = this.frame(rms(frame));
       if (cut) out.push(cut);
     }
@@ -35,19 +42,14 @@ class PhraseCutter {
   }
 
   frame(level) {
-    const ms = (FRAME / RATE) * 1000;
+    this.level = level;
     if (this.floor === null) this.floor = Math.min(level, 200);   // the person may start talking at once: never start the floor at speech level
     const speech = level > Math.max(this.floor * 3, 250);
     // the floor follows quiet frames quickly and loud ones very slowly (a long phrase must not become the "floor")
     this.floor = speech ? this.floor * 0.9998 + level * 0.0002 : this.floor * 0.95 + level * 0.05;
-    if (speech) { this.started = true; this.speechMs += ms; this.quietMs = 0; } else this.quietMs += ms;
-    if (!this.started) {
-      // nothing said yet: keep only a little lead-in, so a long silence before speaking is not sent to the recognizer
-      const keep = Math.round((this.keepMs / 1000) * RATE) * 2;
-      if (this.buf.length > keep) this.buf = this.buf.subarray(this.buf.length - keep);
-      return null;
-    }
-    const lenMs = (this.buf.length / 2 / RATE) * 1000;
+    if (speech) { this.started = true; this.speechMs += FRAME_MS; this.quietMs = 0; } else this.quietMs += FRAME_MS;
+    const lenMs = (this.bytes / 2 / RATE) * 1000;
+    if (!this.started) return lenMs >= this.softMaxMs ? this.cut() : null;   // a long quiet stretch: closed while nothing is being said
     const enough = this.speechMs >= this.minSpeechMs;
     if (enough && this.quietMs >= this.pauseMs) return this.cut();
     if (enough && lenMs >= this.softMaxMs && this.quietMs >= this.shortPauseMs) return this.cut();
@@ -56,18 +58,25 @@ class PhraseCutter {
   }
 
   cut() {
-    const out = this.buf;
-    this.buf = Buffer.alloc(0);
+    const out = Buffer.concat(this.frames);
+    out.seq = this.seq;
+    out.speechMs = this.speechMs;
+    this.frames = []; this.bytes = 0; this.seq++;
     this.speechMs = 0; this.quietMs = 0; this.started = false;
     return out;
   }
 
-  // What is left when the person stops: the last phrase, or null if nothing was said in it.
+  // The phrase being said right now, so far (null before any speech in it): what is read while the person talks.
+  snapshot() { return this.started ? Buffer.concat(this.frames) : null; }
+
+  // What is left when the person stops: everything since the last cut (null only when there is no audio at all).
   flush() {
-    const rest = this.pending.length ? Buffer.concat([this.buf, this.pending]) : this.buf;
-    const said = this.started && this.speechMs >= 120;
-    this.buf = Buffer.alloc(0); this.pending = Buffer.alloc(0); this.speechMs = 0; this.quietMs = 0; this.started = false;
-    return said ? rest : null;
+    const rest = Buffer.concat([...this.frames, this.pending]);
+    rest.seq = this.seq;
+    rest.speechMs = this.speechMs;
+    this.frames = []; this.bytes = 0; this.seq++;
+    this.pending = Buffer.alloc(0); this.speechMs = 0; this.quietMs = 0; this.started = false;
+    return rest.length ? rest : null;
   }
 }
 

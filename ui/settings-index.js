@@ -89,7 +89,7 @@ export const SETTINGS_INDEX = [
   {"sec":"dictation","title":"Global shortcut","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"How the shortcut works","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"Paste into the focused app","panel":"Dictation","kind":"row"},
-  {"sec":"dictation","title":"Type as I speak","panel":"Dictation","kind":"row"},
+  {"sec":"dictation","title":"Type the words","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"Keep what I dictate","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"How you speak","kind":"panel"},
   {"sec":"dictation","title":"My words and names","panel":"How you speak","kind":"field"},

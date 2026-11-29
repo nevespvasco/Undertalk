@@ -88,7 +88,7 @@ const DEFAULTS = {
     autoPaste: true,
     mode: 'hold',               // hold: keep the key down to dictate, double-tap to keep listening (a lone press listens until the next); toggle: press to start, press to stop
     history: true,              // keep what was dictated (Dictations in the app)
-    live: true,                 // type each phrase where the cursor is as soon as the person pauses, while they keep talking
+    typing: 'phrases',          // when the words reach the focused app: 'phrases' at each pause, 'words' while still talking, 'end' when the person stops
     words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
   userName: '',
@@ -200,6 +200,8 @@ function validate(key, value) {
     if (key === 'google' && !['full', 'busy'].includes(merged.calendarDetail)) throw new Error('google.calendarDetail must be full or busy');
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
+      if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');
+      delete merged.live;   // the earlier on/off form of `typing`
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
     }

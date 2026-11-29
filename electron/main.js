@@ -11,7 +11,7 @@ const { shouldShowPrompter, defaultPrompterBounds, restorePrompterBounds, MIN: P
 const { sameOrigin } = require('./origin');
 const { FLAG: SECRETS_HELPER, PENDING: SECRETS_PENDING, runHelper: runSecretsHelper, openWithHelper, resealLegacySecrets } = require('./legacy-secrets');
 const { moveAppData, renameLegacyDb, DB_FILE } = require('../src/core/data-files');
-const { toKeysyms } = require('../src/dictation/accelerator');
+const { toKeysyms, modMask } = require('../src/dictation/accelerator');
 const { HoldController } = require('../src/dictation/hold');
 
 const ROOT = path.join(__dirname, '..');
@@ -81,7 +81,7 @@ const ours = (u) => sameOrigin(u, origin); // scheme, host and port of our own U
 let updates = null;          // automatic updates (Windows installer, Linux AppImage and .deb); null where they do not apply
 
 // The OS clipboard as the platform adapters expect it (sync read/write of text).
-const hostClipboard = { read: () => clipboard.readText(), write: (t) => clipboard.writeText(t) };
+const hostClipboard = { read: () => clipboard.readText(), write: (t) => { clipboard.writeText(t); return true; } };
 
 function resource(...p) { return path.join(app.isPackaged ? process.resourcesPath : ROOT, ...p); }
 
@@ -143,6 +143,8 @@ async function start() {
   wireFloat();
   wirePrompter();
   registerHotkey().catch((e) => notify('Dictation', e.message));
+  core.dictation.on('level', (v) => pillCall(`pill.level(${Number(v).toFixed(3)})`));
+  setTimeout(prepareDictation, 2500);   // once the app itself is up
   registerAssistantKeys();
 }
 
@@ -322,8 +324,9 @@ function wireEvents() {
     else if (e.type === 'meeting.starting') notify('Meeting starting', e.data.event.summary, () => win?.webContents.executeJavaScript(`location.hash = '#/'`).catch(() => {}));
     else if (e.type === 'reminder.due') notify('Reminder', e.data.text || `${e.data.more} more things are waiting in your Inbox`, () => win?.webContents.executeJavaScript(`location.hash = '#/inbox'`).catch(() => {}));
     else if (e.type === 'dictation.state') updatePill(e.data.state);
+    else if (e.type === 'dictation.partial') pillCall(`pill.text(${JSON.stringify(String(e.data.text || '').slice(-400))})`);
     else if (e.type === 'dictation.result' && e.data.paste && !e.data.paste.ok && e.data.text) notify('Dictation copied', e.data.paste.reason || 'The text is on your clipboard.');
-    else if (e.type === 'settings') { registerHotkey().catch((err) => notify('Dictation', err.message)); registerAssistantKeys(); updateFloat(); applyPrompter(); }
+    else if (e.type === 'settings') { registerHotkey().catch((err) => notify('Dictation', err.message)); registerAssistantKeys(); updateFloat(); applyPrompter(); if (e.data.keys?.includes('dictation')) prepareDictation(); }
     else if (e.type === 'recording.started' || e.type === 'recording.finalizing') { updateFloat(); applyPrompter(); }
     else if (e.type === 'recording.stopped') { floatKeepUntil = Date.now() + 4500; updateFloat(); setTimeout(updateFloat, 4700); prompterHidden = null; applyPrompter(); }
     else if (e.type === 'assistant.state') applyPrompter();
@@ -352,20 +355,24 @@ async function registerHotkey() {
   if (registeredHotkey) { globalShortcut.unregister(registeredHotkey); registeredHotkey = null; }
   stopHold();
   if (!signature) return;
-  let onPress = toggleDictation;
-  if (cfg.mode === 'hold' && core.platform.keys) {
+  // Linux X11: the shortcut belongs to the key helper in both modes (hold to talk, or press to start and press to stop). A
+  // global shortcut registered by Electron keeps the whole keyboard for as long as the key is down, so text typed for the
+  // person meanwhile (Ctrl+V) never reached their window; the helper takes the key and gives the keyboard straight back.
+  if (core.platform.keys) {
     const keysyms = toKeysyms(cfg.hotkey);
-    const names = keysyms ? [keysyms.key, ...keysyms.mods.flat()] : [];
+    const names = keysyms ? [keysyms.key, ...keysyms.mods.flat(), 'Escape'] : [];
     const codes = keysyms ? await core.platform.keys.codes(names) : null;
     if (run !== hotkeyRun) return;   // the settings changed again while the helper answered
     if (codes && codes.every((c) => c > 0)) {
       const mods = []; let at = 1;
       for (const g of keysyms.mods) { mods.push(codes.slice(at, at + g.length)); at += g.length; }
-      const controller = new HoldController({ dictation: core.dictation, codes: { key: [codes[0]], mods }, onError: (e) => notify('Dictation', e.message) });
-      hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev)) };
-      onPress = () => {};
-    } else notify('Dictation', `Hold-to-talk cannot use ${cfg.hotkey}; press once to start and again to stop.`);
+      const controller = new HoldController({ dictation: core.dictation, mode: cfg.mode === 'hold' ? 'hold' : 'toggle', codes: { key: [codes[0]], mods, cancel: [codes.at(-1)] }, onError: (e) => notify('Dictation', e.message) });
+      hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev), { grab: { code: codes[0], mask: modMask(keysyms) } }) };
+      return;
+    }
+    if (cfg.mode === 'hold') notify('Dictation', `Hold-to-talk cannot use ${cfg.hotkey}; press once to start and again to stop.`);
   }
+  const onPress = toggleDictation;
   try {
     if (globalShortcut.register(cfg.hotkey, onPress)) registeredHotkey = cfg.hotkey;
     else { stopHold(); notify('Dictation', `Could not register ${cfg.hotkey}. Another app (or this desktop session) may own it.`); }
@@ -442,18 +449,43 @@ function registerAssistantKeys() {
   assistantKeysFailed = report;
 }
 
+// The dictation indicator (electron/pill.html): one small window, made once and kept hidden, so it is on screen the moment
+// the key goes down. It never takes the focus and clicks go through it. It shows on the screen the pointer is on.
+const PILL = { width: 560, height: 84 };
+let pillLoaded = false;
+let pillHide = null;
+function pillCall(js) { if (pill && pillLoaded && !pill.isDestroyed()) pill.webContents.executeJavaScript(js, true).catch(() => {}); }
+function ensurePill() {
+  if (pill && !pill.isDestroyed()) return pill;
+  pillLoaded = false;
+  pill = new BrowserWindow({ ...PILL, show: false, frame: false, transparent: true, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false, hasShadow: false, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  pill.setAlwaysOnTop(true, 'screen-saver');
+  pill.setIgnoreMouseEvents(true);
+  pill.webContents.once('did-finish-load', () => { pillLoaded = true; });
+  pill.on('closed', () => { pill = null; pillLoaded = false; });
+  pill.loadFile(path.join(__dirname, 'pill.html')).catch(() => {});
+  return pill;
+}
 function updatePill(state) {
-  if (state === 'idle') { pill?.destroy(); pill = null; return; }
-  const text = state === 'listening' ? '● Listening… press the shortcut to finish' : 'Transcribing…';
-  const html = `<body style="margin:0;font:600 13px system-ui;color:#fff;background:${state === 'listening' ? '#c93c3c' : '#1f7a6d'};border-radius:999px;display:flex;align-items:center;justify-content:center;height:100vh">${text}</body>`;
-  if (!pill) {
-    const { screen } = require('electron');
-    const wa = screen.getPrimaryDisplay().workArea;
-    pill = new BrowserWindow({ width: 300, height: 36, x: Math.round(wa.x + wa.width / 2 - 150), y: wa.y + 14, frame: false, transparent: true, alwaysOnTop: true, focusable: false, skipTaskbar: true, resizable: false, hasShadow: true, show: false, webPreferences: { sandbox: true } });
-    pill.setIgnoreMouseEvents(true);
-    pill.once('ready-to-show', () => pill?.showInactive());
+  clearTimeout(pillHide);
+  if (state === 'idle') {
+    pillCall(`pill.state('idle')`);
+    pillHide = setTimeout(() => { if (pill && !pill.isDestroyed()) pill.hide(); }, 240);   // after it has faded out
+    return;
   }
-  pill.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  const w = ensurePill();
+  if (state === 'listening') {
+    const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    w.setBounds({ x: Math.round(wa.x + (wa.width - PILL.width) / 2), y: wa.y + wa.height - PILL.height - 28, ...PILL });
+  }
+  const say = () => { pillCall(`pill.state(${JSON.stringify(state)})`); if (!w.isDestroyed() && !w.isVisible()) w.showInactive(); };
+  if (pillLoaded) say(); else w.webContents.once('did-finish-load', say);
+}
+// Ready before the first dictation: the indicator window, and the speech engine (it takes a second or two to load).
+function prepareDictation() {
+  if (!core.settings.get('dictation').enabled) return;
+  ensurePill();
+  core.dictation.warm().catch(() => { /* no model yet, or it could not load: said when dictating */ });
 }
 
 // ---- floating recorder: a small always-on-top pill while recording and the app is out of sight ----

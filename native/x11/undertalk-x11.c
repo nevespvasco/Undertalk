@@ -1,5 +1,10 @@
 /* X11 helper (global key listener and paste).
- *   undertalk-x11 listen        imprime "D|U <keycode> <repeat>" por cada tecla premida/solta (XInput2 raw, global)
+ *   undertalk-x11 listen [grab <keycode> <modmask>] [xtest]
+ *                               imprime "D|U <keycode> <repeat>" por cada tecla premida/solta (XInput2 raw, global).
+ *                               With "grab", that key (with those modifiers) is also taken as a global shortcut, so the
+ *                               focused app never sees it, and the keyboard is given back at once on every press: other
+ *                               keys (the paste of text typed while the key is held) still reach the focused window.
+ *                               "xtest" also reports faked keys (tests).
  *   undertalk-x11 paste [term]  envia Ctrl+V (ou Ctrl+Shift+V com "term") via XTest
  *   undertalk-x11 keycode <keysym>...  imprime o keycode de cada keysym (0 = desconhecido), um por linha
  *   undertalk-x11 fake <keysym> down|up  simula uma tecla (para testes)
@@ -10,13 +15,27 @@
 #include <X11/extensions/XTest.h>
 #include <X11/keysym.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-static int listen_mode(Display *d) {
+/* A shortcut another program already owns cannot be grabbed (BadAccess): the listener carries on without swallowing it. */
+static int quiet_errors(Display *d, XErrorEvent *e) { (void)d; fprintf(stderr, "x error %d (request %d)\n", e->error_code, e->request_code); return 0; }
+
+/* Auto-repeat of one key: off while the shortcut is held (each repeat would take the keyboard again for a moment), back to
+ * the default when it is let go. */
+static void key_repeat(Display *d, int keycode, int on) {
+  XKeyboardControl c;
+  c.key = keycode;
+  c.auto_repeat_mode = on ? AutoRepeatModeDefault : AutoRepeatModeOff;
+  XChangeKeyboardControl(d, KBKey | KBAutoRepeatMode, &c);
+  XFlush(d);
+}
+
+static int listen_mode(Display *d, int grab_code, unsigned grab_mods, int with_xtest) {
   int op, ev, err;
   if (!XQueryExtension(d, "XInputExtension", &op, &ev, &err)) { fprintf(stderr, "sem XInput\n"); return 2; }
-  int major = 2, minor = 0;
+  int major = 2, minor = 1;   /* 2.1: raw events reach us whoever holds a grab */
   if (XIQueryVersion(d, &major, &minor) != Success) { fprintf(stderr, "XInput2 indisponivel\n"); return 2; }
   unsigned char mask[XIMaskLen(XI_LASTEVENT)];
   memset(mask, 0, sizeof mask);
@@ -31,14 +50,26 @@ static int listen_mode(Display *d) {
   XIDeviceInfo *devs = XIQueryDevice(d, XIAllDevices, &ndev);
   for (int i = 0; i < ndev; i++) if (devs[i].use == XISlaveKeyboard && strstr(devs[i].name, "XTEST")) xtest = devs[i].deviceid;
   if (devs) XIFreeDeviceInfo(devs);
+  if (with_xtest) xtest = -1;
+  if (grab_code > 0) {
+    /* the shortcut with and without Caps Lock and Num Lock, as a global shortcut does */
+    static const unsigned locks[] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
+    XSetErrorHandler(quiet_errors);
+    for (int i = 0; i < 4; i++) XGrabKey(d, grab_code, grab_mods | locks[i], DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
+    key_repeat(d, grab_code, 1);   /* in case an earlier run was stopped while the key was down */
+  }
   setvbuf(stdout, NULL, _IOLBF, 0);
   for (;;) {
     XEvent e;
     XNextEvent(d, &e);
+    /* our shortcut was pressed (or repeats while held): the press is ours, the keyboard goes straight back, so what is typed
+     * for the person meanwhile lands in the window they are in */
+    if (e.type == KeyPress) { XUngrabKeyboard(d, CurrentTime); key_repeat(d, grab_code, 0); continue; }
     if (e.xcookie.type != GenericEvent || e.xcookie.extension != op || !XGetEventData(d, &e.xcookie)) continue;
     if (e.xcookie.evtype == XI_RawKeyPress || e.xcookie.evtype == XI_RawKeyRelease) {
       XIRawEvent *r = (XIRawEvent *)e.xcookie.data;
       if (r->sourceid == xtest) { XFreeEventData(d, &e.xcookie); continue; }
+      if (grab_code > 0 && r->detail == grab_code && e.xcookie.evtype == XI_RawKeyRelease) key_repeat(d, grab_code, 1);
       printf("%c %d %d\n", e.xcookie.evtype == XI_RawKeyPress ? 'D' : 'U', r->detail, (r->flags & XIKeyRepeat) ? 1 : 0);
       fflush(stdout);
     }
@@ -102,7 +133,12 @@ int main(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "uso: %s listen|paste [term]|keycode <keysym>...|fake <keysym> down|up\n", argv[0]); return 1; }
   Display *d = XOpenDisplay(NULL);
   if (!d) { fprintf(stderr, "sem DISPLAY X11\n"); return 3; }
-  int rc = !strcmp(argv[1], "listen") ? listen_mode(d)
+  int grab_code = 0, with_xtest = 0; unsigned grab_mods = 0;
+  if (!strcmp(argv[1], "listen")) for (int i = 2; i < argc; i++) {
+    if (!strcmp(argv[i], "grab") && i + 2 < argc) { grab_code = atoi(argv[i + 1]); grab_mods = (unsigned)atoi(argv[i + 2]); i += 2; }
+    else if (!strcmp(argv[i], "xtest")) with_xtest = 1;
+  }
+  int rc = !strcmp(argv[1], "listen") ? listen_mode(d, grab_code, grab_mods, with_xtest)
          : !strcmp(argv[1], "paste")  ? paste_mode(d, argc > 2 && !strcmp(argv[2], "term"))
          : !strcmp(argv[1], "keycode") ? keycode_mode(d, argc, argv)
          : !strcmp(argv[1], "fake") && argc > 3 ? fake_mode(d, argv[2], argv[3])

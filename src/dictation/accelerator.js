@@ -29,4 +29,8 @@ function toKeysyms(accelerator) {
   return key ? { mods, key } : null;
 }
 
-module.exports = { toKeysyms };
+// The X11 modifier mask of those modifiers (Shift 1, Control 4, Alt = Mod1 8, Super = Mod4 64), for grabbing the shortcut.
+const MASK = { Shift_L: 1, Control_L: 4, Alt_L: 8, Super_L: 64 };
+const modMask = (keysyms) => (keysyms?.mods || []).reduce((m, g) => m | (MASK[g[0]] || 0), 0);
+
+module.exports = { toKeysyms, modMask };
