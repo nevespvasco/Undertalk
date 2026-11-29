@@ -30,9 +30,13 @@ class LlmScheduler {
   // Default: 1 for a server on this computer (Ollama has one slot; a second request only queues inside it,
   // out of our control), 2 for a remote one.
   // onRun: called after every AI request with { lane, config, messages, charsOut, ms, ok, error } (the ledger, src/audit/ai-runs.js)
-  constructor(llm, { concurrency, onRun = null } = {}) {
+  // modelFor(task): a model name for a quick task, or null for the person's own model (src/llm/advice.js decides which tasks and
+  // which model). It is never asked for while the live assistant holds the queue: its answers must not wait for a second model to
+  // be loaded, so everything runs on the main model then.
+  constructor(llm, { concurrency, onRun = null, modelFor = null } = {}) {
     this.llm = llm;
     this.onRun = onRun;
+    this.modelFor = modelFor;
     this.concurrency = concurrency ?? (() => (isLocalUrl(llm.getConfig()?.baseUrl) ? 1 : 2));
     this.running = 0;
     this.active = new Set();   // the jobs holding a slot
@@ -77,8 +81,12 @@ class LlmScheduler {
     // whole: the consumer collects the whole reply (complete()), so being pre-empted after some text throws code 'preempted' for
     // complete() to start over; a plain stream instead stops being pre-emptible once it has handed text on.
     async function* attempt(messages, { signal, key, sources = null, task = '', live = false, preemptible = PREEMPTIBLE.has(priority) && !live, onStart, ...opts }, whole) {
+      // a quick task may run on a quick model; decided once per call, dropped for good if that model turns out not to exist
+      let quick = null;
+      if (task && scheduler.modelFor && !opts.model) { try { quick = scheduler.modelFor(task) || null; } catch { quick = null; } }
       for (let requeue = false; ; requeue = true) {
         const slot = await scheduler.acquire(priority, { signal, key, preemptible, live, requeue });
+        if (quick && scheduler.isHeld()) quick = null;   // the live assistant is working: the main model, already loaded
         try { onStart?.(); } catch { /* a caller's hook never breaks the request */ }
         // the ledger: where the request goes, read now (the settings may change before it ends), and the model the client resolved
         const config = llm.getConfig() || {};
@@ -86,7 +94,7 @@ class LlmScheduler {
         const t0 = Date.now();
         let charsOut = 0, ok = true, error = null, code = '', again = false;
         try {
-          for await (const d of llm.stream(messages, { ...opts, signal: slot.signal, onModel: (m) => { model = m; } })) {
+          for await (const d of llm.stream(messages, { ...opts, ...(quick ? { model: quick } : {}), signal: slot.signal, onModel: (m) => { model = m; } })) {
             if (!charsOut && !whole) {
               if (slot.preempted) throw abortError('Paused for the live assistant.', 'preempted');   // a chunk already on its way: not shown, asked again
               slot.pin();
@@ -97,10 +105,15 @@ class LlmScheduler {
         } catch (e) {
           ok = false; error = e?.message || String(e);
           code = slot.preempted && !signal?.aborted ? 'preempted' : e?.code || (e?.name === 'AbortError' || signal?.aborted ? 'aborted' : 'error');
-          if (!slot.preempted || signal?.aborted) throw e;
-          error = 'Paused for the live assistant; asked again.';
-          if (charsOut) throw abortError(error, 'preempted');   // only reached by complete(): it starts over
-          again = true;
+          if (quick && e?.status === 404 && !charsOut && !slot.preempted && !signal?.aborted) {
+            // the server does not have the quick model (removed, or never pulled): once, on the main model instead, and not again
+            quick = null; code = 'quick-missing'; error = 'The quick model was not found; asked again on the main model.'; again = true;
+          } else {
+            if (!slot.preempted || signal?.aborted) throw e;
+            error = 'Paused for the live assistant; asked again.';
+            if (charsOut) throw abortError(error, 'preempted');   // only reached by complete(): it starts over
+            again = true;
+          }
         } finally {
           slot.release();
           if (scheduler.onRun) { try { scheduler.onRun({ lane: priority, config: { baseUrl: config.baseUrl, model }, messages, charsOut, ms: Date.now() - t0, ok, error, sources, task, code }); } catch { /* a ledger problem never breaks an AI call */ } }

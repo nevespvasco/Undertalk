@@ -74,6 +74,7 @@ const DEFAULTS = {
     baseUrl: 'http://127.0.0.1:11434/v1',
     apiKey: '',
     model: '',
+    quickModel: 'auto',         // the model for small quick tasks (titles, term cards, rules, ordering excerpts): 'auto' (the adviser's pick, src/llm/advice.js), '' (the main model for everything) or a model name
     temperature: 0.2,
     contextChars: 24000,        // transcript budget per request before map-reduce kicks in
   },
@@ -201,6 +202,8 @@ function validate(key, value) {
       if (typeof merged[k] !== typeof def[k]) throw new Error(`${key}.${k} must be a ${typeof def[k]}`);
     }
     if (key === 'google' && !['full', 'busy'].includes(merged.calendarDetail)) throw new Error('google.calendarDetail must be full or busy');
+    // corrected, not refused (the same reasoning as for dictation below): a model name is plain text, 'auto' or '' otherwise
+    if (key === 'llm' && (typeof merged.quickModel !== 'string' || !/^(|[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119})$/.test(merged.quickModel))) merged.quickModel = 'auto';
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');

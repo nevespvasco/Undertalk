@@ -12,6 +12,7 @@ const { Settings } = require('../core/settings');
 const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
 const { speechAdvice, modelFor } = require('../asr/choice');
+const { llmAdvice, quickFor } = require('../llm/advice');
 const { Benchmark } = require('../asr/benchmark');
 const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
@@ -108,7 +109,16 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // One queue in front of the AI server for every feature: the live assistant first, then chat, summaries, translation, background work
   const aiRuns = new AiRuns(conn);
   const accessLog = new AccessLog(conn);
-  const scheduler = new LlmScheduler(llm, { onRun: (r) => aiRuns.record(r) });   // every AI call is noted (never its text): the egress log
+  // The model for the small quick tasks (src/llm/advice.js): what the person chose, or what the adviser last worked out from the
+  // server (looked at in the background: a request never waits for it, and until it is known every task uses the main model).
+  let llmMemo = null;   // { at, value }
+  const quickModelFor = (task) => {
+    const q = settings.get('llm').quickModel;
+    if (q === '') return null;
+    if (q && q !== 'auto') return quickFor(task, { quick: { pick: q } });
+    return quickFor(task, llmMemo?.value);
+  };
+  const scheduler = new LlmScheduler(llm, { onRun: (r) => aiRuns.record(r), modelFor: quickModelFor });   // every AI call is noted (never its text): the egress log
   const knowledge = new Knowledge({ db: conn, notes, settings, bus });
   const briefings = new Briefings({ db: conn, bus });
   const ai = new AiService({ notes, templates, settings, llm: scheduler, bus, knowledge });   // its own lanes: summary, background, chat
@@ -146,6 +156,19 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // "Measure on this computer": only on request, never while recording or dictating, and it stops if one of them starts.
   const benchmark = new Benchmark({ models, bus, isBusy: () => !!recording.status().active || dictation.state !== 'idle' });
   bus.subscribe((e) => { if (e.type === 'recording.started' || (e.type === 'dictation.state' && e.data?.state !== 'idle')) benchmark.interrupt(); });
+  // What the adviser says about the text models. It looks at the server (Ollama's list of models), so the answer is kept for a
+  // minute; `fresh` looks again (the person pressed a button, or the AI settings changed).
+  const refreshLlmAdvice = async ({ fresh = false } = {}) => {
+    if (!fresh && llmMemo && Date.now() - llmMemo.at < 60000) return llmMemo.value;
+    const s = settings.all(), cfg = s.llm;
+    const ollama = LlmClient.isOllama(cfg), local = isThisComputer(cfg.baseUrl);
+    const list = ollama && local ? await llm.describeModels().catch(() => null) : null;
+    const value = llmAdvice({ server: { ollama, local }, main: cfg.model, models: list, stats: aiRuns.stats(30), settings: s });
+    value.models = (list || []).filter((m) => !m.embedding).map(({ name, sizeMB }) => ({ name, sizeMB }));
+    llmMemo = { at: Date.now(), value };
+    return value;
+  };
+  bus.subscribe((e) => { if (e.type === 'settings' && (e.data.keys.includes('llm') || e.data.keys.includes('modelChoice'))) { llmMemo = null; refreshLlmAdvice({ fresh: true }).catch(() => {}); } });
   const dictationModel = () => modelFor('dictation', { resolve: (id) => models.resolve(id), settings: settings.all(), advice: advice() });
   const dictation = new Dictation({ platform: plat, engine, models, settings, bus, history: dictationHistory, fixes: dictationFixes, chooser: dictationModel, vocabulary: () => dictationTerms({ settings, knowledge, speakers, fixes: dictationFixes }) });
   const account = new Account({ db: conn, notes, settings, speakers, models, dataDir, bus, knowledge, semantic });
@@ -429,14 +452,14 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const rpcKey = () => { const c = settings.get('discordRpc'); return `${c.enabled}|${c.clientId}|${c.clientSecret}`; };
   let rpcSeen = '';
   const syncRpc = () => { if (rpcKey() === rpcSeen) return; rpcSeen = rpcKey(); discordRpc.start(); };
-  if (detect) ready.then(() => { detector.start(); warmDiscord(); meet.sync(); meet.watch(bus); discordRpcSource.start(); syncRpc(); }).catch(() => {});
+  if (detect) ready.then(() => { detector.start(); refreshLlmAdvice().catch(() => {}); warmDiscord(); meet.sync(); meet.watch(bus); discordRpcSource.start(); syncRpc(); }).catch(() => {});
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discordRpc')) syncRpc(); });
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('meet')) meet.sync(); });
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
     version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
-    knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark,
+    knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
     meeting: (id, opts) => toMeeting({ notes, knowledge, speakers, settings, translator }, id, opts),

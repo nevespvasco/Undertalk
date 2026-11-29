@@ -404,6 +404,8 @@ function createRoutes(app) {
 
   // models
   add('GET', '/api/models', async () => app.models.list());
+  // Which model each feature uses and why: speech (from this computer) and the small quick text tasks (from the server).
+  add('GET', '/api/advice', async () => ({ speech: app.speechAdvice(), llm: await app.llmAdvice() }));
   add('POST', '/api/models/:id/install', async ({ params }) => {
     if (!app.models.catalog.some((m) => m.id === params.id)) throw new HttpError(404, 'unknown model');
     app.models.install(params.id).catch((e) => app.bus.publish('model.error', { id: params.id, message: e.message }));

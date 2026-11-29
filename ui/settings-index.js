@@ -50,6 +50,8 @@ export const SETTINGS_INDEX = [
   {"sec":"audio","title":"Recognise names and terms from the meeting","panel":"Speech model","kind":"row"},
   {"sec":"audio","title":"Show draft words while people speak","panel":"Speech model","kind":"row"},
   {"sec":"audio","title":"Which model","panel":"Speech model","kind":"row"},
+  {"sec":"models","title":"Text AI","kind":"panel"},
+  {"sec":"models","title":"Quick tasks","panel":"Text AI","kind":"row"},
   {"sec":"models","title":"Models & performance","kind":"panel"},
   {"sec":"models","title":"When models are chosen","panel":"Models & performance","kind":"row"},
   {"sec":"models","title":"Speech recognition","kind":"panel"},
