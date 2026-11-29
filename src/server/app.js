@@ -19,6 +19,9 @@ const { AiService } = require('../llm/service');
 const { Calendar } = require('../meetings/calendar');
 const { MeetingDetector } = require('../meetings/detector');
 const { Dictation } = require('../dictation/dictation');
+const { DictationHistory } = require('../dictation/history');
+const { FixStore } = require('../dictation/fixes');
+const { dictationTerms } = require('../dictation/vocabulary');
 const { createPlatform } = require('../platform');
 const { Speakers } = require('../speakers/store');
 const { Account } = require('../core/account');
@@ -121,7 +124,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const googleAccounts = new GoogleAccounts({ settings, primary: google, options: connectorOptions.google || {} });   // the calendar sign-in and any further mailboxes
   const calendar = new Calendar({ settings, bus, google });
   const detector = new MeetingDetector({ platform: plat, calendar, bus, settings, recording, notes, signals: meet.hub });
-  const dictation = new Dictation({ platform: plat, engine, models, settings, bus });
+  const dictationFixes = new FixStore({ db: conn, bus });
+  const dictationHistory = new DictationHistory({ db: conn, bus, fixes: dictationFixes });
+  const dictation = new Dictation({ platform: plat, engine, models, settings, bus, history: dictationHistory, fixes: dictationFixes, vocabulary: () => dictationTerms({ settings, knowledge, speakers, fixes: dictationFixes }) });
   const account = new Account({ db: conn, notes, settings, speakers, models, dataDir, bus, knowledge, semantic });
 
   // May the AI read a transcript to name voices? (the setting, for 'auto' an AI server on this computer, and what the meeting's source allows)
@@ -259,7 +264,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
   // Ask AI reaches the whole workspace, not only meetings (src/llm/workspace.js)
-  ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar };
+  ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar, dictations: dictationHistory };
   const supersession = new Supersession({ db: conn, assertions });
   // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
   let SERVICE_HANDLERS = {};
@@ -409,7 +414,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
@@ -446,7 +451,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
         speakerModelMB: (models.speakerUpToDate() ? 0 : models.speaker.sizeMB) + (models.segmentationInstalled() ? 0 : models.segmentation.sizeMB),
         speakerModelUpgrade: models.speakerInstalled() && !models.speakerUpToDate(),   // only the voice model before the current one is installed
         llmConfigured: !!settings.get('llm').baseUrl,
-        stats: { ...notes.stats(), ...knowledge.stats(), documents: items.count(), inbox: inbox.counts().total },
+        stats: { ...notes.stats(), ...knowledge.stats(), documents: items.count(), inbox: inbox.counts().total, dictations: dictationHistory.count() },
         sources: notes.sourceCounts(),
         detector: typeof detector.status === 'function' ? detector.status() : null,
         pdf: !!renderPdf,

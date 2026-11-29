@@ -312,12 +312,27 @@ const SECTION = {
   },
   async dictation() {
     const d = S.settings.dictation;
-    return `<section class="panel"><div class="panel-head"><h3>${t('Dictation')}</h3></div><p class="hint" style="margin-top:0">${t('Press the shortcut anywhere to start, press again to stop. The text is typed where your cursor is.')}</p>
+    const fixes = await api('GET', '/api/dictation/fixes').catch(() => []);
+    const holdKey = S.state?.dictation?.holdKey;
+    const mode = d.mode === 'hold' && holdKey ? 'hold' : d.mode === 'hold' ? 'hold-unsupported' : 'toggle';
+    return `<section class="panel"><div class="panel-head"><h3>${t('Dictation')}</h3><a class="btn xs" href="#/dictations">${icon('waves', 'sm')} ${t('Everything you dictated')}</a></div>
+      <p class="hint" style="margin-top:0">${t('Hold the shortcut anywhere and speak: the text is typed where your cursor is when you let go. Tap it twice to keep listening without holding, and press once more to stop.')}</p>
       ${tog('dict-on', d.enabled, t('Enable dictation'), '')}
       ${row(t('Global shortcut'), 'e.g. CommandOrControl+Shift+Space', `<input id="dict-key" value="${esc(d.hotkey)}">`)}
+      ${row(t('How the shortcut works'), '', `<select id="dict-mode"><option value="hold" ${d.mode === 'hold' ? 'selected' : ''}>${t('Hold to talk, double-tap to keep listening')}</option><option value="toggle" ${d.mode === 'toggle' ? 'selected' : ''}>${t('Press to start, press again to stop')}</option></select>`)}
+      ${mode === 'hold-unsupported' ? `<div class="banner warn small">${t('Holding the key needs the Linux X11 helper. On this computer the shortcut works as: press to start, press again to stop.')}</div>` : ''}
       ${tog('dict-paste', d.autoPaste, t('Paste into the focused app'), t('Otherwise the text is copied.'))}
+      ${tog('dict-history', d.history !== false, t('Keep what I dictate'), t('Saved on this computer in Dictations, where you can search and fix it.'))}
       <div class="row mt-s"><button class="btn primary" data-act="dict-save">${t('Save')}</button><button class="btn" data-act="dict-try">${icon('mic', 'sm')} ${t('Try it')}</button><span id="dict-result" class="small"></span></div>
-      ${S.state?.capabilities?.paste === false ? `<div class="banner warn small mt-s">${(S.state.capabilities.notes || []).map(esc).join('<br>') || t('Auto-paste is not available here; text is copied instead.')}</div>` : ''}</section>`;
+      ${S.state?.capabilities?.paste === false ? `<div class="banner warn small mt-s">${(S.state.capabilities.notes || []).map(esc).join('<br>') || t('Auto-paste is not available here; text is copied instead.')}</div>` : ''}</section>
+    <section class="panel"><div class="panel-head"><h3>${t('How you speak')}</h3></div>
+      <p class="hint" style="margin-top:0">${t('Words and names you use, so the speech model listens for them. Your glossary, your name and your saved voices are used too.')}</p>
+      <div class="field"><label for="dict-words">${t('My words and names')}</label><textarea id="dict-words" rows="4" placeholder="${t('One per line: WhisperBrain, Kubernetes, Ana Silva…')}">${esc((d.words || []).join('\n'))}</textarea></div>
+      <div class="row"><button class="btn primary" data-act="dict-words-save">${t('Save words')}</button><span id="dict-words-result" class="small"></span></div></section>
+    <section class="panel"><div class="panel-head"><h3>${t('Corrections it learned')}</h3><span class="badge">${fixes.length}</span></div>
+      <p class="hint" style="margin-top:0">${t('When you fix a dictation in Dictations, the app remembers what it heard and what you meant, and fixes it next time. A change to a different word is used after you make it twice.')}</p>
+      ${fixes.length ? `<div class="list">${fixes.map((f) => `<div class="li"><div class="main-t"><span class="muted">${esc(f.from)}</span> → <b>${esc(f.to)}</b>${f.active ? '' : ` <span class="badge" title="${t('Waiting for the same fix a second time')}">${t('waiting')}</span>`}${f.source === 'manual' ? ` <span class="badge">${t('by hand')}</span>` : ''}</div><div class="small faint">${f.hits ? t('used {n} times', { n: f.hits }) : ''}</div><button class="btn ghost icon xs" data-fix-del="${f.id}" aria-label="${t('Delete')}" title="${t('Delete')}">${icon('trash', 'sm')}</button></div>`).join('')}</div>` : `<p class="small muted">${t('Nothing yet.')}</p>`}
+      <div class="row mt-s" style="flex-wrap:wrap"><input id="fix-from" placeholder="${t('What it hears')}" style="flex:1;min-width:140px"><span>→</span><input id="fix-to" placeholder="${t('What you mean')}" style="flex:1;min-width:140px"><button class="btn" data-act="fix-add">${icon('plus', 'sm')} ${t('Add')}</button></div></section>`;
   },
   async shortcuts() {
     const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl';
@@ -374,6 +389,7 @@ function bind(main, sec, body) {
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
       else if (b.dataset.act === 'exp-more') openExport([]);
       else if (b.dataset.act === 'speaker-install') { b.disabled = true; await api('POST', '/api/speaker-model/install'); done(t('Downloading…')); }
+      else if (b.dataset.fixDel) { await api('DELETE', `/api/dictation/fixes/${b.dataset.fixDel}`); rerender(); }
       else if (b.dataset.voiceRename) { const n = await promptDialog(t('Rename'), b.dataset.name); if (n) { await api('PATCH', `/api/voices/${b.dataset.voiceRename}`, { name: n }); rerender(); } }
       else if (b.dataset.voiceDel) { if (await confirmDialog(t('Forget this voice? Past transcripts keep the name you gave.'), { ok: t('Forget') })) { await api('DELETE', `/api/voices/${b.dataset.voiceDel}`); rerender(); } }
       else if (b.dataset.dz) await danger(b.dataset.dz, rerender);
@@ -396,7 +412,9 @@ function bind(main, sec, body) {
       else if (b.dataset.act === 'llm-save') { await save({ llm: llmForm() }); $('#llm-result').textContent = '✓'; S.state = await api('GET', '/api/state'); }
       else if (b.dataset.act === 'llm-list') { await save({ llm: llmForm() }); const r = await api('GET', '/api/llm/models'); $('#llm-models').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join(''); $('#llm-result').textContent = t('{n} models', { n: r.models.length }); if (!$('#llm-model').value && r.models[0]) $('#llm-model').value = r.models[0]; }
       else if (b.dataset.act === 'llm-test') { await save({ llm: llmForm() }); $('#llm-result').textContent = '…'; const r = await api('POST', '/api/llm/test'); $('#llm-result').textContent = r.ok ? `✓ ${r.model}` : `✗ ${r.error}`; S.state = await api('GET', '/api/state'); }
-      else if (b.dataset.act === 'dict-save') { await save({ dictation: { enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), autoPaste: $('#dict-paste').checked } }); $('#dict-result').textContent = '✓'; }
+      else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
+      else if (b.dataset.act === 'dict-words-save') { await save({ dictation: { ...S.settings.dictation, words: $('#dict-words').value.split('\n') } }); $('#dict-words-result').textContent = '✓'; }
+      else if (b.dataset.act === 'fix-add') { await api('POST', '/api/dictation/fixes', { from: $('#fix-from').value, to: $('#fix-to').value }); rerender(); }
       else if (b.dataset.act === 'dict-try') {
         // starting the microphone takes a moment: say so at once, then show what it is doing and offer to stop
         b.disabled = true; $('#dict-result').textContent = t('Starting…');

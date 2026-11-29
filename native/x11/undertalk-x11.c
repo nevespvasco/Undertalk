@@ -1,6 +1,8 @@
 /* X11 helper (global key listener and paste).
  *   undertalk-x11 listen        imprime "D|U <keycode> <repeat>" por cada tecla premida/solta (XInput2 raw, global)
  *   undertalk-x11 paste [term]  envia Ctrl+V (ou Ctrl+Shift+V com "term") via XTest
+ *   undertalk-x11 keycode <keysym>...  imprime o keycode de cada keysym (0 = desconhecido), um por linha
+ *   undertalk-x11 fake <keysym> down|up  simula uma tecla (para testes)
  * Compilar: gcc -O2 -o undertalk-x11 undertalk-x11.c -lX11 -lXi -lXtst */
 #include <X11/Xlib.h>
 #include <X11/XKBlib.h>
@@ -55,12 +57,31 @@ static int paste_mode(Display *d, int term) {
   return 0;
 }
 
+static int keycode_mode(Display *d, int argc, char **argv) {
+  for (int i = 2; i < argc; i++) {
+    KeySym s = XStringToKeysym(argv[i]);
+    printf("%d\n", s == NoSymbol ? 0 : (int)XKeysymToKeycode(d, s));
+  }
+  return 0;
+}
+
+static int fake_mode(Display *d, const char *name, const char *dir) {
+  int a, b, c, dd;
+  if (!XTestQueryExtension(d, &a, &b, &c, &dd)) { fprintf(stderr, "sem XTest\n"); return 2; }
+  KeySym s = XStringToKeysym(name);
+  if (s == NoSymbol) return 1;
+  key(d, s, !strcmp(dir, "down") ? True : False);
+  return 0;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 2) { fprintf(stderr, "uso: %s listen|paste [term]\n", argv[0]); return 1; }
+  if (argc < 2) { fprintf(stderr, "uso: %s listen|paste [term]|keycode <keysym>...|fake <keysym> down|up\n", argv[0]); return 1; }
   Display *d = XOpenDisplay(NULL);
   if (!d) { fprintf(stderr, "sem DISPLAY X11\n"); return 3; }
   int rc = !strcmp(argv[1], "listen") ? listen_mode(d)
          : !strcmp(argv[1], "paste")  ? paste_mode(d, argc > 2 && !strcmp(argv[2], "term"))
+         : !strcmp(argv[1], "keycode") ? keycode_mode(d, argc, argv)
+         : !strcmp(argv[1], "fake") && argc > 3 ? fake_mode(d, argv[2], argv[3])
          : 1;
   XCloseDisplay(d);
   return rc;

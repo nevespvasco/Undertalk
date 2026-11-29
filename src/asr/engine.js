@@ -105,6 +105,7 @@ class AsrWorker extends EventEmitter {
     this.model = model;
     this.opts = { threads, effective, language, speakerModel, segmentation };
     this.hotwordsOn = false;
+    this.dictPhrases = '';   // the words dictation last asked this worker to listen for
     this.beamOn = false;
     this.draftOn = false;
     this.concurrency = concurrency;
@@ -496,10 +497,24 @@ class AsrEngine extends EventEmitter {
   }
 
   // Dictation: one short utterance, on the dictation worker when there is one.
-  transcribe(pcm) {
+  // `terms`: words the person uses (names, product words) that the recognizer is steered towards. Only on the dictation's
+  // own worker: the live worker may be recording a meeting, and turning biasing on or off rebuilds its recognizer. The words
+  // are sent again only when they changed (the first time costs about 2 s, while the recognizer is rebuilt for beam search).
+  async transcribe(pcm, { terms = [] } = {}) {
     const w = this.dictation.running ? this.dictation : this.live;
-    if (!w.running) return Promise.reject(new Error('ASR engine is not running'));
+    if (!w.running) throw new Error('ASR engine is not running');
+    if (w === this.dictation) await this.biasDictation(w, terms).catch(() => {});   // a failure only means no steering
     return w.transcribe(pcm);
+  }
+
+  async biasDictation(w, terms) {
+    const tokens = w.model?.kind === 'transducer' ? w.model.files?.tokens : null;
+    if (!tokens) return;
+    if (!this.vocabs.has(tokens)) this.vocabs.set(tokens, loadVocab(tokens));
+    const phrases = hotwordsString(terms, this.vocabs.get(tokens));
+    if (phrases === w.dictPhrases) return;
+    await w.setHotwords(phrases);
+    w.dictPhrases = phrases;
   }
 
   // A whole file (16 kHz s16le mono) on the batch worker: utterances are decoded in parallel and returned in time

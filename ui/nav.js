@@ -47,6 +47,7 @@ export const DOORS = [
         L('#/topics', 'Topics', 'network', ['topics', 'topic'], { count: 'topics' }),
         L('#/glossary', 'Glossary', 'book', ['glossary', 'term'], { count: 'glossary' }),
         L('#/briefings', 'Briefings', 'doc', ['briefings']),
+        L('#/dictations', 'Dictations', 'waves', ['dictations'], { count: 'dictations', title: 'Everything you dictated' }),
       ] },
     ],
   },

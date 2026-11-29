@@ -140,3 +140,22 @@ test('a question about a source that is not connected says so, instead of "found
   await app.ai.chat(null, 'summarise the standup');
   assert.doesNotMatch(sent, /Connected sources/, 'only when the question asks about a kind of source');
 });
+
+test('Ask AI offers what was dictated only when the question is about dictating', async () => {
+  const { DictationHistory } = require('../src/dictation/history');
+  const { open } = require('../src/core/db');
+  const { Bus } = require('../src/core/events');
+  const day = 86400000, now = Date.UTC(2026, 10, 28, 12);
+  let clock = now - 3 * day;
+  const dictations = new DictationHistory({ db: open(':memory:'), bus: new Bus(), now: () => (clock += 1000) });
+  dictations.add({ text: 'remind me to call Ana about the budget', app: 'Notes' });
+  dictations.add({ text: 'buy oat milk', app: 'Browser' });
+  const ws = { dictations };
+  const a = await workspaceRecords('what did I dictate about the budget?', ws, { scope: { terms: 'budget' }, now });
+  assert.deepEqual(a.map((r) => [r.kind, r.text]), [['dictation', 'remind me to call Ana about the budget']]);
+  const b = await workspaceRecords('what did I dictate this week', ws, { scope: {}, now });
+  assert.equal(b.length, 2);
+  assert.equal(b[0].kind, 'dictation');
+  assert.deepEqual(await workspaceRecords('what is the budget?', ws, { scope: { terms: 'budget' }, now }), []);   // not about dictating: nothing is offered
+  assert.equal((await workspaceRecords('o que ditei hoje', ws, { scope: { when: { from: now - day, to: now + day } }, now })).length, 0);   // nothing in that day
+});

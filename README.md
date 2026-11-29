@@ -223,7 +223,7 @@ flowchart LR
 | **Discord bot** | A bot in your Discord voice channel hears every person on their own audio stream (a computer only plays one mixed sound), so overlapping speech is kept and each line carries the person's Discord name. Handles Discord's end-to-end encrypted calls (DAVE). Falls back to normal system audio when you are not in a call |
 | **Floating recorder** | While recording and Undertalk is minimised, hidden or behind another window, a small always-on-top icon (pulsing dot, timer, level) floats in the corner. Click it to read the live transcript with names, pause or stop, or jump back to the note; drag it anywhere |
 | **Recognise meetings** | Notices Zoom, Teams, Meet (in a browser tab), Slack, Discord… using the microphone, reads meeting window titles on X11, matches the calendar event by time and meeting link. Then: ask, record automatically, or nothing; auto-stop when the call ends |
-| **Dictation** | A global shortcut records, transcribes and pastes into the focused app |
+| **Dictation** | Hold a global shortcut and speak: on release the words are typed into the focused app (double-tap to keep listening, press again to stop). Everything dictated is kept in **Dictations** (searchable in ⌘K and Ask AI); fix a line and the correction is learned, and your own words and names steer the recognizer |
 
 </details>
 
@@ -280,6 +280,7 @@ Only three things differ per OS; everything else is shared code.
 | Echo cancellation | ✅ PipeWire AEC3 | ⚠️ Chromium | ⚠️ Chromium |
 | Mic-in-use detection | ✅ `pw-dump` | ⚠️ `pmset` heuristic | ⚠️ registry |
 | Dictation paste | ✅ X11 · wlroots Wayland | ⚠️ needs Accessibility | ⚠️ `SendKeys` |
+| Dictation: hold the key | ✅ X11 (helper `listen`) · elsewhere press / press | press / press | press / press |
 | Installer | AppImage, `.deb` | `.dmg`, `.zip` | NSIS, portable |
 
 ✅ developed and tested on real hardware (X11, PipeWire). ⚠️ written, with unit-tested parsers and packages assembled from Linux, but **not yet run on a real Mac or Windows machine**. Details in [docs/architecture.md](docs/architecture.md#platform-adapters).
