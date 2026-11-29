@@ -134,6 +134,17 @@ test('dictation: what is being said shows up as live text and loudness, before a
   assert.ok(levels.length >= 1 && levels.every((v) => v >= 0 && v <= 1), 'loudness between 0 and 1');
   assert.ok(Math.max(...levels) > 0.5, 'and it follows the voice');
   d.cancel();
+  // a quiet microphone (a soft voice at a twentieth of the loudness) still fills the meter: it is measured against the room
+  const q = rig();
+  const soft = [];
+  q.d.on('level', (v) => soft.push(v));
+  await q.d.start();
+  q.say(quiet(300)); await q.settle();
+  for (let i = 0; i < 6; i++) { q.say(tone(100, 300)); await q.settle(); }
+  assert.ok(Math.max(...soft) > 0.5, `a soft voice moves the bars too (${Math.max(...soft).toFixed(2)})`);
+  q.say(quiet(100)); await q.settle();
+  assert.ok(soft.at(-1) < 0.15, 'and silence brings them back down');
+  q.d.cancel();
 });
 
 test('dictation: the microphone does not wait for the engine, so nothing said meanwhile is lost', async () => {

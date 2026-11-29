@@ -44,7 +44,7 @@ class PhraseCutter {
   frame(level) {
     this.level = level;
     if (this.floor === null) this.floor = Math.min(level, 200);   // the person may start talking at once: never start the floor at speech level
-    const speech = level > Math.max(this.floor * 3, 250);
+    const speech = level > Math.max(this.floor * 3, 80);   // 80: above the hiss of a quiet microphone, below a soft voice on one
     // the floor follows quiet frames quickly and loud ones very slowly (a long phrase must not become the "floor")
     this.floor = speech ? this.floor * 0.9998 + level * 0.0002 : this.floor * 0.95 + level * 0.05;
     if (speech) { this.started = true; this.speechMs += FRAME_MS; this.quietMs = 0; } else this.quietMs += FRAME_MS;

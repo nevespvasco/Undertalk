@@ -134,13 +134,17 @@ class Dictation extends EventEmitter {
     return false;
   }
 
-  // The loudness of what is being said, for the indicator's meter: 0..1, at most ~30 times a second.
+  // The loudness of what is being said, for the indicator's meter: 0..1, at most ~30 times a second. Measured against the
+  // room's own noise (the cutter's floor), in decibels: 0 at the noise, 1 at 30 dB above it. So the meter fills with the
+  // person's voice whether the microphone is quiet (noise at 15, speech at 400) or loud (noise at 150, speech at 5000).
   meter(T, buf) {
     T.peak = Math.max(T.peak, rms(buf));
     const t = Date.now();
     if (t - T.levelAt < LEVEL_EVERY_MS) return;
     T.levelAt = t;
-    this.emit('level', Math.min(1, T.peak / 6000));
+    const base = Math.max(20, (T.cutter.floor || 0) * 1.5);
+    const level = T.peak <= base ? 0 : Math.min(1, (20 * Math.log10(T.peak / base)) / 30);
+    this.emit('level', level);
     T.peak = 0;
   }
 
