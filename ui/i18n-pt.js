@@ -1,5 +1,16 @@
 // European Portuguese. Keys are the English strings used in the UI; values are their translations.
 export const PT = {
+  'On this computer': 'Neste computador',
+  'With an API key': 'Com chave de API',
+  'With my subscription': 'Com a minha subscrição',
+  'OpenAI-compatible server': 'Servidor compatível com OpenAI',
+  'not installed': 'não instalado',
+  'Get a key': 'Obter chave',
+  'Run it on this computer (Ollama), use a company\'s API with your key, or use your own Claude, ChatGPT or Gemini subscription through its command-line program. Only text is sent, never audio, and with a cloud AI nothing is sent by itself after a meeting unless you allow it below.': 'Corre neste computador (Ollama), usa a API de uma empresa com a tua chave, ou usa a tua própria subscrição do Claude, ChatGPT ou Gemini através do programa de linha de comandos dela. Só é enviado texto, nunca áudio, e com uma IA na nuvem nada é enviado sozinho depois de uma reunião, a não ser que o permitas abaixo.',
+  'Uses {name} installed on this computer, signed in as you. Each request counts against your plan, and the text goes to the company.': 'Usa o {name} instalado neste computador, com a tua sessão. Cada pedido conta para o limite do teu plano e o texto vai para a empresa.',
+  '{name} is not installed. Install it with: {cmd} then sign in once with: {login}': '{name} não está instalado. Instala com: {cmd} e entra uma vez com: {login}',
+  'What the AI reads is sent to {name}. Nothing is sent by itself after a meeting unless you allow it below.': 'O que a IA lê é enviado para {name}. Nada é enviado sozinho depois de uma reunião, a não ser que o permitas abaixo.',
+  '{quick} is this company\'s small, fast model: titles, term cards, rules and the ordering of excerpts use it, and everything else stays on {main}.': '{quick} é o modelo pequeno e rápido desta empresa: títulos, cartões de termos, regras e a ordenação de excertos usam-no, e tudo o resto fica em {main}.',
   'Also with an AI server that is not on this computer': 'Também com um servidor de IA que não está neste computador',
   'Off: pictures of the call only go to an AI server on this computer. On: a picture of the meeting window is sent to your server every few seconds while nothing else is connected.': 'Desligado: as imagens da chamada só vão para um servidor de IA neste computador. Ligado: uma imagem da janela da reunião é enviada para o teu servidor de poucos em poucos segundos enquanto nada mais estiver ligado.',
   'After a meeting, by itself': 'Depois de uma reunião, sozinho',
