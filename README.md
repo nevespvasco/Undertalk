@@ -14,7 +14,7 @@
 **Type your notes, record the call, get a transcript that says _who_ said what.**<br>
 Then enhance the notes and chat with them using any LLM you choose.
 
-[What's new](#whats-new-in-0110) · [Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
+[Website](https://undertalk-site.vercel.app) · [What's new](#whats-new-in-0110) · [Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
 
 </div>
 
