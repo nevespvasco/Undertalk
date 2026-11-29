@@ -288,7 +288,12 @@ class Dictation extends EventEmitter {
     if (T.session !== this.session) return;
     const text = this.fixed(raw, true);
     const P = this.phraseOf(T, seq);
-    const words = text ? text.split(' ') : [];
+    let words = text ? text.split(' ') : [];
+    // The last reading made while the phrase was being said can say more than the one made at its end: the same speech, read
+    // once more, can come back shorter and without the words just typed (seen: "...zero. Oitenta e" typed, then "...zero." and
+    // the "nove" was lost). What was typed is not in the final reading but is in the earlier one: that reading is the one that
+    // is continued, so the words after the typed ones are not lost.
+    if (P.words.length && typedUpTo(P.words, words, true) < 0 && P.prev && typedUpTo(P.words, P.prev, true) >= 0) words = P.prev;
     await this.type(T, P, words.slice(typedUpTo(P.words, words)));
     this.closePhrase(T, raw);
     this.preview(T);
@@ -372,8 +377,9 @@ function saveTrace(T) {
 const bare = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 // Where, in a new reading of a phrase, the words already typed end: found by the last words typed (a reading may split or
-// join a word, "any more" / "anymore", so counting words is not enough), near where they are expected. Falls back to the count.
-function typedUpTo(typed, words) {
+// join a word, "any more" / "anymore", so counting words is not enough), near where they are expected. Falls back to the count,
+// or with `strict` says -1 when they are not in the reading.
+function typedUpTo(typed, words, strict = false) {
   if (!typed.length) return 0;
   const T = typed.map(bare), F = words.map(bare);
   for (let n = Math.min(3, T.length); n >= 1; n--) {
@@ -385,6 +391,7 @@ function typedUpTo(typed, words) {
     }
     if (best >= 0 && Math.abs(best - T.length) <= 3) return best;
   }
+  if (strict) return -1;   // the caller wants to know whether the typed words are in this reading at all
   return Math.min(T.length, F.length);
 }
 

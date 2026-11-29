@@ -343,3 +343,23 @@ test('what counts as silence is judged against the room, so a very quiet microph
   feed(c2, quiet(5000));
   assert.ok(c2.flush().voiceMs < 100, 'the room alone: nothing stands out');
 });
+
+test('dictation, as I speak: a last reading that comes back shorter than what was typed does not lose the words after it', async () => {
+  // seen on a real take: "Correlação de zero. Oitenta e" was typed from two agreeing readings, then the phrase's last reading
+  // said only "Correlação de zero." and the "nove" never arrived
+  const { d, say, pasted, settle } = rig({ cfg: { typing: 'words' }, readings: ['correlação de', 'correlação de zero oitenta e nove', 'Correlação de zero. Oitenta e nove.', 'Correlação de zero.'] });
+  await d.start();
+  say(tone(700)); await settle();
+  say(tone(300)); await settle();
+  say(tone(300)); await settle();
+  say(quiet(700)); await settle();
+  const r = await d.stop();
+  assert.equal(r.text.replace(/[.,]/g, '').toLowerCase().replace(/\s+/g, ' '), 'correlação de zero oitenta e nove', `all that was said: ${JSON.stringify(pasted)}`);
+  assert.ok(!/Correlação de zero\. ?Correlação/i.test(pasted.join('')), 'and nothing twice');
+});
+
+test('typedUpTo: strict says when the typed words are not in the reading at all', () => {
+  assert.equal(typedUpTo(['a', 'b', 'c'], ['x', 'y'], true), -1);
+  assert.equal(typedUpTo(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], true), 3);
+  assert.equal(typedUpTo([], ['x'], true), 0);
+});
