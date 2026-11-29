@@ -10,6 +10,10 @@ const { diarizeOwned } = require('../speakers/owned');
 const { nameFromTranscript } = require('../speakers/transcript-names');
 const { LANGUAGES, isLanguage } = require('../llm/languages');
 
+// Where the ?token= entry point may send the browser: a path on this server only. A path that would read as another host
+// ('//host', '/\\host', e.g. from /.//host after URL normalisation) goes to the start page instead.
+const sameOriginPath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') ? p : '/');
+
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 const COOKIE = 'wb_token';
 const { mayPass, isUse } = require('../core/lock');
@@ -435,7 +439,7 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
   const hostOk = (h) => h === `127.0.0.1:${port}` || h === `localhost:${port}`;
 
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://x');
+    const url = new URL(req.url, 'http://x'); // NOSONAR parse base only, no request
     try {
       if (!hostOk(req.headers.host)) throw new HttpError(403, 'bad host');
       const cookies = parseCookies(req.headers.cookie);
@@ -444,7 +448,7 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
       if (url.searchParams.has('token') && req.method === 'GET' && !url.pathname.startsWith('/api/')) {
         if (!safeEqual(url.searchParams.get('token'), token)) throw new HttpError(401, 'bad token');
         url.searchParams.delete('token');
-        res.writeHead(302, { 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`, Location: url.pathname + url.search });
+        res.writeHead(302, { 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`, Location: sameOriginPath(url.pathname + url.search) });
         return res.end();
       }
       const authed = [cookies[COOKIE], bearer, req.headers['x-wb-token']].some((t) => t && safeEqual(t, token));
@@ -505,7 +509,7 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
     res.end(data);
   }
 
-  const server = http.createServer((req, res) => { handle(req, res); });
+  const server = http.createServer((req, res) => { void handle(req, res); }); // handle() answers its own errors
   return {
     server, token,
     listen(wantedPort = 0) {

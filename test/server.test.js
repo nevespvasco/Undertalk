@@ -64,6 +64,20 @@ test('auth: token → cookie, wrong host / missing cookie / cross-origin refused
   assert.equal((await s.call('GET', '/%2e%2e/%2e%2e/etc/passwd')).status >= 400, true);
 });
 
+test('auth: the ?token= redirect stays on this server', async (t) => {
+  const s = await boot(t);
+  // a raw request: fetch() would normalise the path before sending it
+  const redirect = (p) => new Promise((resolve, reject) => {
+    const req = require('node:http').request({ host: '127.0.0.1', port: s.port, path: p }, (res) => { res.resume(); resolve([res.statusCode, res.headers.location]); });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.deepEqual(await redirect(`/?token=${s.token}`), [302, '/']);
+  assert.deepEqual(await redirect(`/note/7?token=${s.token}&x=1`), [302, '/note/7?x=1']);
+  assert.deepEqual(await redirect(`/.//evil.example/?token=${s.token}`), [302, '/'], '/.//host normalises to //host: another site');
+  assert.deepEqual(await redirect(`/a/..//evil.example?token=${s.token}`), [302, '/']);
+});
+
 test('static UI is served with a CSP', async (t) => {
   const s = await boot(t);
   const r = await s.call('GET', '/');
