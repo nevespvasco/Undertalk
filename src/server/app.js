@@ -18,6 +18,8 @@ const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
 const { RecordingManager } = require('../recording/manager');
 const { LlmClient } = require('../llm/client');
+const { createLlm } = require('../llm');
+const { providerOf } = require('../llm/providers');
 const { AiService } = require('../llm/service');
 const { Calendar } = require('../meetings/calendar');
 const { MeetingDetector } = require('../meetings/detector');
@@ -105,7 +107,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null),
   });
   const plat = platform || createPlatform({ clipboard });
-  const llm = new LlmClient(() => settings.get('llm'));
+  const llm = createLlm(() => settings.get('llm'));
   // One queue in front of the AI server for every feature: the live assistant first, then chat, summaries, translation, background work
   const aiRuns = new AiRuns(conn);
   const accessLog = new AccessLog(conn);
@@ -163,7 +165,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     const s = settings.all(), cfg = s.llm;
     const ollama = LlmClient.isOllama(cfg), local = isThisComputer(cfg.baseUrl);
     const list = ollama && local ? await llm.describeModels().catch(() => null) : null;
-    const value = llmAdvice({ server: { ollama, local }, main: cfg.model, models: list, stats: aiRuns.stats(30), settings: s });
+    const value = llmAdvice({ server: { ollama, local, provider: providerOf(cfg) }, main: cfg.model, models: list, stats: aiRuns.stats(30), settings: s });
     value.models = (list || []).filter((m) => !m.embedding).map(({ name, sizeMB }) => ({ name, sizeMB }));
     llmMemo = { at: Date.now(), value };
     return value;

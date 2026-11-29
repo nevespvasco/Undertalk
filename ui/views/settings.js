@@ -267,6 +267,7 @@ const SECTION = {
       'chosen': t('You chose this one.'),
       'same-as-main': t('You chose to use the main model for everything.'),
       'smaller': t('{quick} ({quickMB} MB) is much smaller than {main} ({mainMB} MB), so titles, term cards, rules and the ordering of excerpts come back sooner and hold less memory. Everything else stays on {main}.', { quick: r.quick, quickMB: r.quickMB, main: r.main, mainMB: r.mainMB }),
+      'provider-quick': t('{quick} is this company\'s small, fast model: titles, term cards, rules and the ordering of excerpts use it, and everything else stays on {main}.', { quick: r.quick, main: r.main }),
       'one-model': t('No installed model is small enough to help (at most half the size of {main}) and safe to use, so {main} does everything.', { main: r.main }),
       'manual-only': r.ollama ? t('The AI server is not on this computer, so the model for quick tasks is yours to choose.') : t('This server does not say how big its models are, so the model for quick tasks is yours to choose.'),
       'cannot-list': t('The AI server did not answer, so there is nothing to compare yet.'),
@@ -294,11 +295,15 @@ const SECTION = {
   },
   async ai() {
     const l = S.settings.llm;
-    return `<section class="panel"><div class="panel-head"><h3>${t('AI model')} ${tip(t('Any OpenAI-compatible server works. For Ollama keep the defaults and pick a model you have pulled (e.g. llama3.2). Only text is sent — never audio.'))}</h3></div>
-      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider"><option value="ollama" ${l.provider === 'ollama' ? 'selected' : ''}>Ollama (${t('local')})</option><option value="openai" ${l.provider === 'openai' ? 'selected' : ''}>OpenAI-compatible</option></select>`)}
-      ${field('llm-url', t('Server URL'), `<input type="url" id="llm-url" value="${esc(l.baseUrl)}">`)}
-      ${field('llm-key', t('API key'), `<input type="password" id="llm-key" value="${esc(l.apiKey)}" autocomplete="off">`)}
+    llmProviders = (await api('GET', '/api/llm/providers').catch(() => ({ providers: [] }))).providers;
+    const cur = llmProviders.find((p) => p.id === l.provider) || llmProviders[0] || { id: 'ollama', group: 'local', kind: 'http' };
+    const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
+    return `<section class="panel"><div class="panel-head"><h3>${t('AI model')} ${tip(t('Run it on this computer (Ollama), use a company\'s API with your key, or use your own Claude, ChatGPT or Gemini subscription through its command-line program. Only text is sent, never audio, and with a cloud AI nothing is sent by itself after a meeting unless you allow it below.'))}</h3></div>
+      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider">${optgroup(t('On this computer'), 'local')}${optgroup(t('With an API key'), 'key')}${optgroup(t('With my subscription'), 'subscription')}</select>`)}
+      <div id="llm-row-url">${field('llm-url', t('Server URL'), `<input type="url" id="llm-url" value="${esc(l.baseUrl)}">`)}</div>
+      <div id="llm-row-key">${field('llm-key', t('API key'), `<input type="password" id="llm-key" value="${esc(l.apiKey)}" autocomplete="off">`)}<div class="xsmall muted" id="llm-key-link"></div></div>
       ${field('llm-model', t('Model'), `<div class="row"><input id="llm-model" list="llm-models" value="${esc(l.model)}"><datalist id="llm-models"></datalist><button class="btn" data-act="llm-list">${icon('refresh', 'sm')}</button></div>`)}
+      <div class="banner small" id="llm-note" hidden>${icon('alert')}<div class="grow" id="llm-note-text"></div></div>
       <div class="row"><button class="btn primary" data-act="llm-save">${t('Save')}</button><button class="btn" data-act="llm-test">${t('Test connection')}</button><span id="llm-result" class="small"></span></div></div></section>
       <section class="panel"><div class="panel-head"><h3>${t('After a meeting, by itself')}</h3></div>
         ${l.baseUrl && !isThisComputer(l.baseUrl) && !S.settings.autoRemote ? `<div class="banner small">${icon('alert')}<div class="grow">${t('Your AI server is not on this computer, so nothing is sent to it by itself after a meeting. Enhance a meeting yourself, or allow it below.')}</div></div>` : ''}
@@ -493,7 +498,16 @@ function bind(main, sec, body) {
       }
     } catch (err) { fail(err); const el = $('#llm-result'); if (el && b.dataset.act?.startsWith('llm')) el.textContent = `✗ ${err.message}`; }
   });
-  $('#llm-provider', body)?.addEventListener('change', (e) => { const url = $('#llm-url'); if (e.target.value === 'ollama' && !url.value) url.value = 'http://127.0.0.1:11434/v1'; });
+  $('#llm-provider', body)?.addEventListener('change', (e) => {
+    const p = llmProvider(), url = $('#llm-url'), saved = S.settings.llm;
+    if (p?.group === 'local' && p.baseUrl && (!url.value || llmProviders.some((o) => o.baseUrl && o.baseUrl === url.value))) url.value = p.baseUrl;
+    if (p?.group === 'local' && !p.baseUrl && llmProviders.some((o) => o.baseUrl && o.baseUrl === url.value)) url.value = '';
+    $('#llm-key').value = e.target.value === saved.provider ? saved.apiKey : '';   // a key belongs to one server: it never follows you to another
+    $('#llm-model').value = e.target.value === saved.provider ? saved.model : '';
+    $('#llm-result').textContent = '';
+    syncLlmForm();
+  });
+  if ($('#llm-provider', body)) syncLlmForm();
   // One listener at a time: every render calls bind() again, and stacked listeners each re-rendering on every
   // download event snowballed until the page ran out of memory. Re-renders are coalesced for the same reason.
   if (modelListener) window.removeEventListener('wb:event', modelListener);
@@ -515,7 +529,31 @@ function bind(main, sec, body) {
   modelListener = onEv;
   window.addEventListener('wb:event', onEv, { signal });
 }
-const llmForm = () => ({ provider: $('#llm-provider').value, baseUrl: $('#llm-url').value.trim(), apiKey: $('#llm-key').value, model: $('#llm-model').value.trim() });
+let llmProviders = [];   // GET /api/llm/providers, read when the AI page is drawn
+const llmProvider = () => llmProviders.find((p) => p.id === $('#llm-provider')?.value) || null;
+// A company's cloud and a subscription have no URL to type: it comes from the table (src/llm/providers.js); only a server on this
+// computer or one of your own has a URL field.
+const llmForm = () => {
+  const p = llmProvider();
+  const url = !p || p.group === 'local' ? $('#llm-url').value.trim() : p.baseUrl;
+  return { provider: $('#llm-provider').value, baseUrl: url, apiKey: p?.kind === 'cli' ? '' : $('#llm-key').value, model: $('#llm-model').value.trim() };
+};
+// What the chosen provider needs: which fields show, the link to get a key, the models it offers, and what the person should know
+function syncLlmForm() {
+  const p = llmProvider();
+  if (!p) return;
+  const local = p.group === 'local', cli = p.kind === 'cli';
+  $('#llm-row-url').hidden = !local;
+  $('#llm-row-key').hidden = cli;
+  $('#llm-key-link').innerHTML = p.keyUrl ? `<a href="${esc(p.keyUrl)}" target="_blank" rel="noreferrer">${t('Get a key')}</a>` : '';
+  $('#llm-models').innerHTML = (p.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+  const note = !local ? (cli
+    ? (p.installed ? t('Uses {name} installed on this computer, signed in as you. Each request counts against your plan, and the text goes to the company.', { name: p.name })
+      : t('{name} is not installed. Install it with: {cmd} then sign in once with: {login}', { name: p.name, cmd: p.installHint, login: p.loginHint }))
+    : t('What the AI reads is sent to {name}. Nothing is sent by itself after a meeting unless you allow it below.', { name: p.name })) : '';
+  $('#llm-note').hidden = !note;
+  $('#llm-note-text').textContent = note;
+}
 
 async function danger(kind, rerender) {
   const word = kind === 'delete-everything' ? 'DELETE EVERYTHING' : 'DELETE';

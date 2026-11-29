@@ -3,7 +3,10 @@
 // then every piece of text that is to be searched by meaning is sent to that server, so a private source is only embedded when the server
 // is on this computer (src/items/policy.js decides, the index asks). Returns unit-length Float32Arrays.
 
+const { providerOf } = require('../llm/providers');
+
 const BATCH = 16;
+const LOCAL_OLLAMA = 'http://127.0.0.1:11434/v1';
 
 class LlmEmbedder {
   // getConfig: () => settings.llm ({ baseUrl, apiKey }); getModel: () => the embedding model name ('' = off)
@@ -16,13 +19,19 @@ class LlmEmbedder {
   }
 
   model() { return String(this.getModel() || '').trim(); }
-  configured() { return !!this.model() && !!String(this.getConfig()?.baseUrl || '').trim(); }
+  // Where the vectors are made: the AI server itself when it makes embeddings, else (Claude, Grok, a subscription program: they have
+  // none) Ollama on this computer, which the person may run just for this. Never a server that cannot do it.
+  target() {
+    const cfg = this.getConfig() || {};
+    return providerOf(cfg).embeddings ? { baseUrl: String(cfg.baseUrl || '').trim(), apiKey: cfg.apiKey } : { baseUrl: LOCAL_OLLAMA, apiKey: '' };
+  }
+  configured() { return !!this.model() && !!this.target().baseUrl; }
 
   async embed(texts) {
     if (!this.configured()) throw new Error('No embedding model is set (Settings → AI).');
-    const cfg = this.getConfig();
+    const cfg = this.target();
     const model = this.model();
-    const url = `${String(cfg.baseUrl).trim().replace(/\/+$/, '')}/embeddings`;
+    const url = `${cfg.baseUrl.replace(/\/+$/, '')}/embeddings`;
     const out = [];
     for (let i = 0; i < texts.length; i += BATCH) {
       const part = texts.slice(i, i + BATCH);
@@ -31,7 +40,7 @@ class LlmEmbedder {
         let res;
         try {
           res = await this.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) }, body: JSON.stringify({ model, input: part }), signal: AbortSignal.timeout(this.timeoutMs) });
-        } catch (e) { throw new Error(`Cannot reach the embedding server (${e.cause?.code || e.message}).`); }
+        } catch (e) { throw new Error(`Cannot reach the embedding server (${e.cause?.code || e.message}). Is it running at ${cfg.baseUrl}?`); }
         if (!res.ok) {
           let detail = ''; try { const j = await res.json(); detail = j.error?.message || j.error || ''; } catch { /* not json */ }
           throw new Error(`Embedding request failed (${res.status})${detail ? `: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}` : ''}`);

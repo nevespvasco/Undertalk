@@ -28,7 +28,7 @@ function checkPriority(priority) {
 class LlmScheduler {
   // llm: an LlmClient. concurrency: a number, or a function returning one, read whenever a slot is handed out.
   // Default: 1 for a server on this computer (Ollama has one slot; a second request only queues inside it,
-  // out of our control), 2 for a remote one.
+  // out of our control), 2 for a remote one, 1 for a subscription program (cli://: each request starts a process and counts against the plan).
   // onRun: called after every AI request with { lane, config, messages, charsOut, ms, ok, error } (the ledger, src/audit/ai-runs.js)
   // modelFor(task): a model name for a quick task, or null for the person's own model (src/llm/advice.js decides which tasks and
   // which model). It is never asked for while the live assistant holds the queue: its answers must not wait for a second model to
@@ -37,7 +37,7 @@ class LlmScheduler {
     this.llm = llm;
     this.onRun = onRun;
     this.modelFor = modelFor;
-    this.concurrency = concurrency ?? (() => (isLocalUrl(llm.getConfig()?.baseUrl) ? 1 : 2));
+    this.concurrency = concurrency ?? (() => { const u = llm.getConfig()?.baseUrl; return isLocalUrl(u) || /^cli:/i.test(u || '') ? 1 : 2; });
     this.running = 0;
     this.active = new Set();   // the jobs holding a slot
     this.starts = 0;

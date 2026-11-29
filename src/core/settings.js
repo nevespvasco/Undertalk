@@ -5,6 +5,7 @@ const { SecretBox } = require('./secret-box');
 const { PRESETS: CONSENT_PRESETS } = require('../consent/notice');
 const { isLanguage } = require('../llm/languages');
 const { isLocalUrl } = require('./policy');
+const { isProviderId, getProvider } = require('../llm/providers');
 const { DEFAULT_HOTKEYS, validateHotkeys } = require('../assistant/hotkeys');
 
 // Speech-model threads: about half the logical CPUs (they are usually SMT siblings), 2..8. Decoding stops scaling near 8.
@@ -70,7 +71,7 @@ const DEFAULTS = {
   },
   floatingRecorder: 'background', // small floating recording icon: off | background (when the app is not in front) | always
   llm: {
-    provider: 'ollama',         // ollama | openai
+    provider: 'ollama',         // a provider id from src/llm/providers.js: ollama, openai (any OpenAI-compatible URL), anthropic, openai-api, gemini, xai, openrouter, groq, claude-code, codex, gemini-cli
     baseUrl: 'http://127.0.0.1:11434/v1',
     apiKey: '',
     model: '',
@@ -204,6 +205,12 @@ function validate(key, value) {
     if (key === 'google' && !['full', 'busy'].includes(merged.calendarDetail)) throw new Error('google.calendarDetail must be full or busy');
     // corrected, not refused (the same reasoning as for dictation below): a model name is plain text, 'auto' or '' otherwise
     if (key === 'llm' && (typeof merged.quickModel !== 'string' || (merged.quickModel !== '' && !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$/.test(merged.quickModel)))) merged.quickModel = 'auto';
+    if (key === 'llm') {   // corrected, not refused: an unknown provider reads as Ollama; a subscription has no URL or key of its own
+      if (!isProviderId(merged.provider)) merged.provider = 'ollama';
+      const p = getProvider(merged.provider);
+      if (p.kind === 'cli') { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }
+      else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
+    }
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');
