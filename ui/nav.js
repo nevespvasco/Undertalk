@@ -5,7 +5,7 @@
 
 // Settings sections: [id, label, icon]. Listed under the Setup door and in the Settings page's own menu on small screens.
 // The groups below are the Setup door's: how the settings are found, by what they are about.
-export const SETTINGS_SECTIONS = [['meetings', 'Meetings & detection', 'video', 'recording'], ['audio', 'Audio & transcription', 'mic', 'recording'], ['dictation', 'Dictation', 'waves', 'recording'], ['ai', 'AI model', 'sparkles', 'ai'], ['assistant', 'Assistant', 'wand', 'ai'], ['translation', 'Translation', 'globe', 'ai'], ['templates', 'Templates', 'file', 'ai'], ['account', 'Account', 'user', 'app'], ['general', 'Appearance', 'sun', 'app'], ['shortcuts', 'Shortcuts', 'bolt', 'app']];
+export const SETTINGS_SECTIONS = [['meetings', 'Meetings & detection', 'video', 'recording'], ['audio', 'Audio & transcription', 'mic', 'recording'], ['dictation', 'Dictation', 'waves', 'recording'], ['models', 'Models & performance', 'layers', 'ai'], ['ai', 'AI model', 'sparkles', 'ai'], ['assistant', 'Assistant', 'wand', 'ai'], ['translation', 'Translation', 'globe', 'ai'], ['templates', 'Templates', 'file', 'ai'], ['account', 'Account', 'user', 'app'], ['general', 'Appearance', 'sun', 'app'], ['shortcuts', 'Shortcuts', 'bolt', 'app']];
 export const SETTINGS_GROUPS = [['recording', 'Recording'], ['ai', 'AI'], ['app', 'App']];
 const settingsLinks = (group) => SETTINGS_SECTIONS.filter((x) => x[3] === group).map(([id, label, icon]) => L(`#/settings/${id}`, label, icon, ['settings'], { section: id }));
 

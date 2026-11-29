@@ -234,10 +234,42 @@ const SECTION = {
       ${togTip('set-hotwords', s.asrHotwords, t('Recognise names and terms from the meeting'), t('Attendees, glossary terms and saved speakers are given to the speech model as hints, so rare names are spelled right. Uses a little more CPU.'))}
       ${(() => { const h = draftHint(); return tog('set-livedraft', s.liveDraft, t('Show draft words while people speak'), h.sub, h.about); })()}
       ${adviceCard(S.state?.modelAdvice)}
-      ${row(t('Use'), '', `<select id="set-asr"><option value="auto">${t('Automatic (best installed)')}</option>${S.models.filter((m) => m.installed && m.role !== 'draft').map((m) => `<option value="${m.id}" ${s.asrModel === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`)}
+      ${rowTip(t('Which model'), t('Which speech model the meetings, imported audio and dictation use is chosen in Models & performance, where each feature has its own row and the reason for it.'), `<a class="btn sm" href="#/settings/models">${icon('sparkles', 'sm')} ${t('Models & performance')}</a>`)}
       <div class="stack mt-s">${S.models.map((m) => `<div class="card row"><div class="grow"><div class="row wrap" style="gap:6px"><b>${esc(m.name)}</b><span class="badge">${m.sizeMB} MB</span>${m.installed ? `<span class="badge ok">${t('installed')}</span>` : ''}${fitBadge(m.id)}${whenTip(m.id)}</div><div class="small muted">${modelNote(m.note)}</div>
         ${m.downloading != null ? `<div class="progress mt-s"><i data-model-progress="${m.id}" style="width:${Math.round(m.downloading * 100)}%"></i></div>` : ''}</div>
         ${m.installed ? `<button class="btn sm" data-model-remove="${m.id}">${t('Remove')}</button>` : m.downloading != null ? `<button class="btn sm" data-model-cancel="${m.id}">${t('Cancel')}</button>` : `<button class="btn sm primary" data-model-install="${m.id}">${icon('download', 'sm')} ${t('Download')}</button>`}</div>`).join('')}</div></section>`;
+  },
+  // Which model each feature uses. The adviser (src/asr/choice.js) works it out from the computer, the installed models and the
+  // language; the server sends the result in the state. One row per feature, written out in full so the settings search finds each.
+  async models() {
+    const s = S.settings, adv = S.state?.speechAdvice, f = adv?.features || {};
+    const installed = S.models.filter((m) => m.installed && m.role !== 'draft');
+    const name = (id) => installed.find((m) => m.id === id)?.name || id || t('None installed');
+    const options = (current) => `<option value="auto" ${!current || current === 'auto' ? 'selected' : ''}>${t('Automatic')}</option>${installed.map((m) => `<option value="${m.id}" ${current === m.id ? 'selected' : ''}>${esc(m.name)} · ${m.sizeMB} MB</option>`).join('')}`;
+    // why, in a sentence: the adviser sends a code and the numbers
+    const why = (r = {}) => ({
+      'chosen': t('You chose this one.'),
+      'best-for-computer': t('The best for this computer ({gb} GB of memory, {cores} cores).', { gb: r.memGB, cores: r.cores }),
+      'follows-meetings': t('Imported audio uses the same model as meetings.'),
+      'same-as-meetings': t('The same model as meetings ({mb} MB): one copy in memory, and it is accurate in every language.', { mb: r.sizeMB }),
+      'same-as-meetings-measured': t('The same model as meetings: {rssMB} MB in memory, loads in {s} s, reads {x}× faster than speech.', { rssMB: r.rssMB, s: (r.loadMs / 1000).toFixed(1), x: Math.round(1 / (r.rtf || 1)) }),
+      'multilingual-needed': t('A lighter model exists ({mb} MB) but it only knows English. This one is accurate in every language, so it stays.', { mb: r.light }),
+      'not-only-english': t('Your dictations are not all in English ({pct}% of the words are another language), so the English-only model is not used.', { pct: r.other }),
+      'english-light': t('Your language is English: this model is {mb} MB instead of {big} MB, with the same accuracy in English.', { mb: r.sizeMB, big: r.meetingsMB }),
+    }[r.code] || '');
+    const pick = (id) => `<b>${esc(name(id))}</b>`;
+    const suggestion = (x, key) => (adv?.mode === 'suggest' && x?.differs ? `<button class="btn sm" data-act="mc-apply" data-key="${key}" data-model="${esc(x.auto)}">${t('Apply')}: ${esc(name(x.auto))}</button>` : '');
+    const keep = s.dictation.keepReady || 'recent';
+    return `<section class="panel"><div class="panel-head"><h3>${t('Models & performance')} ${tip(t('Each feature can use a different model, so a light job does not carry a heavy one. Automatic picks for you from this computer, the models you have installed and your language, and says why. You can choose any feature by hand.'))}</h3></div>
+      ${rowTip(t('When models are chosen'), `<p>${t('Automatic: every feature set to Automatic uses what the computer advises.')}</p><p>${t('Only suggest: nothing changes by itself; the advice shows next to each feature with a button to apply it.')}</p>`, `<select id="mc-choice"><option value="auto" ${s.modelChoice !== 'suggest' ? 'selected' : ''}>${t('Automatic')}</option><option value="suggest" ${s.modelChoice === 'suggest' ? 'selected' : ''}>${t('Only suggest')}</option></select>`)}
+      <div class="small muted mt-s">${adv ? t('This computer: {gb} GB of memory, {cores} cores.', { gb: adv.machine.memGB, cores: adv.machine.cores }) : ''}</div></section>
+      <section class="panel"><div class="panel-head"><h3>${t('Speech recognition')}</h3></div>
+      ${rowTip(t('Meetings and imported audio'), `<p>${why(f.meetings?.reason)}</p>`, `<select id="mc-meetings">${options(s.asrModel)}</select>`)}
+      <div class="small muted mt-s mc-now">${t('Using')}: ${pick(f.meetings?.pick)}</div>
+      ${rowTip(t('Dictation'), `<p>${why(f.dictation?.reason)}</p>${(f.dictation?.alternatives || []).map((a) => `<p><b>${esc(name(a.id))}</b>: ${a.why.code === 'english-only' ? t('{mb} MB, English only.', { mb: a.why.sizeMB }) : a.why.code === 'whisper-less-exact' ? t('{mb} MB, less accurate and cannot be given your own words.', { mb: a.why.sizeMB }) : ''}</p>`).join('')}`, `<select id="mc-dictation">${options(s.dictation.model)}</select>`)}
+      <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: ${pick(f.dictation?.pick)}</span>${suggestion(f.dictation, 'dictation')}</div>
+      ${rowTip(t('Keep the dictation engine ready'), `<p>${t('Always: loaded when the app starts and never unloaded. Fastest, uses about 780 MB all the time.')}</p><p>${t('When used recently: loaded at the first dictation, unloaded after 10 minutes without one. The first dictation after a pause shows its words about 1.8 s later; nothing you say is lost.')}</p><p>${t('Only while dictating: unloaded half a minute after each dictation. Uses the least memory.')}</p>`, `<select id="mc-keep"><option value="recent" ${keep === 'recent' ? 'selected' : ''}>${t('When used recently')}</option><option value="always" ${keep === 'always' ? 'selected' : ''}>${t('Always')}</option><option value="never" ${keep === 'never' ? 'selected' : ''}>${t('Only while dictating')}</option></select>`)}
+      <p class="small muted mt-s"><a href="#/settings/audio">${t('Download or remove speech models')}</a></p></section>`;
   },
   async ai() {
     const l = S.settings.llm;
@@ -352,6 +384,7 @@ function bind(main, sec, body) {
     'set-lang': (v) => ({ language: v }), 'set-detect': (v) => ({ detectMeetings: v }), 'set-updates': (v) => ({ checkUpdates: v }), 'set-autorec': (v) => ({ autoRecord: v }), 'set-ptx': (v) => ({ platformTranscript: v }), 'set-autostop': (v) => ({ autoStop: v }), 'set-perapp': (v) => ({ perAppCapture: v }), 'set-capture': (v) => ({ captureCalendar: v }), 'set-consent': (v) => ({ consentPreset: v }),
     'set-notify': (v) => ({ notifyUpcoming: v }), 'set-autosum': (v) => ({ autoSummarize: v }), 'set-insights': (v) => ({ autoInsights: v }), 'def-tpl': (v) => ({ defaultTemplate: v }),
     'set-mic': (v) => ({ micEnabled: v }), 'set-sys': (v) => ({ systemAudioEnabled: v }), 'set-echo': (v) => ({ echoDedupe: v }), 'set-speakers': (v) => ({ speakerDetection: v }), 'set-refine': (v) => ({ speakerRefine: v }), 'set-counthint': (v) => ({ speakerCountHint: v }), 'set-diarize': (v) => ({ speakerDiarize: v }), 'set-splitlive': (v) => ({ speakerSplitLive: v }), 'set-pipeline': (v) => ({ speakerPipeline: v ? 'owned' : 'sherpa' }), 'set-float': (v) => ({ floatingRecorder: v }), 'set-names-text': (v) => ({ speakerNamesFromTranscript: v }), 'set-device': (v) => ({ micDevice: v }), 'set-asr': (v) => ({ asrModel: v }), 'set-aec': (v) => ({ echoCancel: v }), 'set-ns': (v) => ({ micNoiseSuppression: v }), 'set-agc': (v) => ({ micAutoGain: v }), 'set-hotwords': (v) => ({ asrHotwords: v }), 'set-livedraft': (v) => ({ liveDraft: v }),
+    'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }),
     'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
@@ -369,6 +402,7 @@ function bind(main, sec, body) {
       await save(patch);
       if (e.target.id === 'set-collapsed') { document.getElementById('app')?.classList.toggle('collapsed', !!S.settings.sidebarCollapsed); done(t('Saved')); }   // a class on the app: no reload needed
       else if (['set-lang', 'set-speakers'].includes(e.target.id)) location.reload();
+      else if (e.target.id.startsWith('mc-')) { S.state = await api('GET', '/api/state'); await rerender(); }   // what is used now follows what was chosen
       else if (e.target.id.startsWith('tr-') || ['tp-enabled', 'tp-scroll'].includes(e.target.id)) await rerender();   // what shows depends on these   // the list of languages, and what shows when translation is on
       else done(t('Saved'));
     } catch (err) { fail(err); }
@@ -390,6 +424,7 @@ function bind(main, sec, body) {
       }
       else if (b.dataset.act === 'bk-now') { const r = await api('POST', '/api/backup'); done(t('Backup saved: {name}', { name: r.name })); $('#bk-detail')?.replaceChildren(t('Last backup: {when}', { when: new Date().toLocaleString() })); }
       else if (b.dataset.act === 'reveal-data' || b.dataset.act === 'reveal-models') await api('POST', '/api/account/reveal', { what: b.dataset.act === 'reveal-models' ? 'models' : 'data' });
+      else if (b.dataset.act === 'mc-apply') { await save({ dictation: { model: b.dataset.model } }); S.state = await api('GET', '/api/state'); await rerender(); }
       else if (b.dataset.act === 'exp-json') await download('/api/account/export');
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
       else if (b.dataset.act === 'exp-more') await openExport([]);

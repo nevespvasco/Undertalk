@@ -482,10 +482,14 @@ function updatePill(state) {
   if (pillLoaded) say(); else w.webContents.once('did-finish-load', say);
 }
 // Ready before the first dictation: the indicator window, and the speech engine (it takes a second or two to load).
+// The speech engine is loaded ahead only when the person asked for it to stay ready (Settings → Models & performance): by default
+// it loads at the first dictation, which loses nothing (the microphone opens first) and costs no memory until then.
 function prepareDictation() {
-  if (!core.settings.get('dictation').enabled) return;
+  const cfg = core.settings.get('dictation');
+  if (!cfg.enabled) return;
   ensurePill();
-  core.dictation.warm().catch(() => { /* no model yet, or it could not load: said when dictating */ });
+  core.dictation.keep(core.settings.all());
+  if (cfg.keepReady === 'always') core.dictation.warm().catch(() => { /* no model yet, or it could not load: said when dictating */ });
 }
 
 // ---- floating recorder: a small always-on-top pill while recording and the app is out of sight ----

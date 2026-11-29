@@ -15,6 +15,8 @@ const READ_REST = 1.5;                          // ...and never sooner than this
 const READ_MIN_SPEECH_MS = 300;                 // ...once this much of it is speech
 const LEVEL_EVERY_MS = 33;                      // how often the loudness is told to the indicator
 const TYPING = ['phrases', 'words', 'end'];
+// How long the speech engine may sit idle in memory (dictation.keepReady): 'recent' is the default, 'always' never unloads.
+const KEEP_MS = { always: 0, recent: 10 * 60 * 1000, never: 30 * 1000 };
 
 // Push-to-dictate: toggle() starts listening on the microphone; toggle() again ends it. States: idle -> listening ->
 // transcribing -> idle. start() / stop() are the same two steps for a key that is held (keys.js).
@@ -35,9 +37,11 @@ const TYPING = ['phrases', 'words', 'end'];
 // What is dictated is kept in `history`, the corrections the person taught are applied from `fixes`, and `vocabulary()`
 // lists words to listen for (vocabulary.js).
 class Dictation extends EventEmitter {
-  constructor({ platform, engine, models, settings, bus, history = null, fixes = null, vocabulary = null, now = Date.now, tailMs = TAIL_MS }) {
+  // chooser() -> { model, live }: the speech model dictation uses and the one the meeting's worker holds (src/asr/choice.js). Without
+  // one, dictation uses the meetings' model, as before.
+  constructor({ platform, engine, models, settings, bus, history = null, fixes = null, vocabulary = null, chooser = null, now = Date.now, tailMs = TAIL_MS }) {
     super();
-    Object.assign(this, { platform, engine, models, settings, bus, history, fixes, vocabulary, now, tailMs });
+    Object.assign(this, { platform, engine, models, settings, bus, history, fixes, vocabulary, chooser, now, tailMs });
     this.app = '';
     this.state = 'idle';
     this.source = null;
@@ -55,10 +59,25 @@ class Dictation extends EventEmitter {
   // Load the speech engine ahead of the first dictation (it takes a second or two), so the first one is as quick as the rest.
   async warm() {
     const s = this.settings.all();
-    const model = this.models.resolve(s.asrModel);
+    const { model, live } = this.pick(s);
     if (!model) return false;
-    await this.engine.start(model, { role: 'dictation', vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage });
+    this.keep(s);
+    await this.engine.start(model, { role: 'dictation', liveModel: live || model, vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage });
     return true;
+  }
+
+  // The model for this dictation and the one the live worker holds (the same unless dictation has a model of its own).
+  pick(s) {
+    const meetings = this.models.resolve(s.asrModel);
+    if (!this.chooser) return { model: meetings, live: meetings };
+    try { const c = this.chooser(); if (c?.model) return { model: c.model, live: c.live || meetings || c.model }; } catch { /* the meetings' model below */ }
+    return { model: meetings, live: meetings };
+  }
+
+  // How long the engine may stay in memory after a dictation (Settings → Models & performance).
+  keep(s) {
+    const keep = (s.dictation || this.settings.get('dictation') || {}).keepReady;
+    this.engine.setIdle?.('dictation', KEEP_MS[keep] ?? KEEP_MS.recent);
   }
 
   async toggle() {
@@ -95,12 +114,13 @@ class Dictation extends EventEmitter {
 
   async listen() {
     const s = this.settings.all();
-    const model = this.models.resolve(s.asrModel);
+    const { model, live } = this.pick(s);
     if (!model) throw new Error('No speech model is installed. Download one in Settings → Transcription.');
     const cfg = this.settings.get('dictation') || {};
+    this.keep(s);
     const session = ++this.session;
     // the engine loads beside the microphone; whatever is read waits for it, the audio does not
-    const ready = Promise.resolve().then(() => this.engine.start(model, { role: 'dictation', vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage }));
+    const ready = Promise.resolve().then(() => this.engine.start(model, { role: 'dictation', liveModel: live || model, vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage }));
     ready.catch(() => { /* told when the take is read */ });
     const src = this.platform.capture.mic === 'native' ? this.platform.createMicSource({ device: s.micDevice, lowLatency: true }) : new PushSource();
     this.source = src;

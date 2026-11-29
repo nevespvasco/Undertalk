@@ -11,6 +11,7 @@ const { Notes } = require('../core/notes');
 const { Settings } = require('../core/settings');
 const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
+const { speechAdvice, modelFor } = require('../asr/choice');
 const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
 const { RecordingManager } = require('../recording/manager');
@@ -126,7 +127,22 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const detector = new MeetingDetector({ platform: plat, calendar, bus, settings, recording, notes, signals: meet.hub });
   const dictationFixes = new FixStore({ db: conn, bus });
   const dictationHistory = new DictationHistory({ db: conn, bus, fixes: dictationFixes });
-  const dictation = new Dictation({ platform: plat, engine, models, settings, bus, history: dictationHistory, fixes: dictationFixes, vocabulary: () => dictationTerms({ settings, knowledge, speakers, fixes: dictationFixes }) });
+  // Which speech model each feature uses and why (src/asr/choice.js). Worked out from the settings, the installed models and
+  // the computer, so it is kept for a minute and when any of those change; the dictation history only guards against narrowing.
+  let adviceMemo = null;
+  const advice = () => {
+    const s = settings.all();
+    const list = models.list();
+    const key = JSON.stringify([s.asrModel, s.asrLanguage, s.modelChoice, s.dictation.model, list.map((m) => `${m.id}:${m.installed}`)]);
+    if (adviceMemo && adviceMemo.key === key && Date.now() - adviceMemo.at < 60000) return adviceMemo.value;
+    let history = [];
+    try { history = dictationHistory.list({ limit: 40 }).items.map((i) => i.text); } catch { /* no history yet */ }
+    const value = speechAdvice({ models: list, settings: s, machine: { totalMemMB: os.totalmem() / 1048576, cpus: os.availableParallelism() }, history });
+    adviceMemo = { key, at: Date.now(), value };
+    return value;
+  };
+  const dictationModel = () => modelFor('dictation', { resolve: (id) => models.resolve(id), settings: settings.all(), advice: advice() });
+  const dictation = new Dictation({ platform: plat, engine, models, settings, bus, history: dictationHistory, fixes: dictationFixes, chooser: dictationModel, vocabulary: () => dictationTerms({ settings, knowledge, speakers, fixes: dictationFixes }) });
   const account = new Account({ db: conn, notes, settings, speakers, models, dataDir, bus, knowledge, semantic });
 
   // May the AI read a transcript to name voices? (the setting, for 'auto' an AI server on this computer, and what the meeting's source allows)
@@ -446,6 +462,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
         version, platform: plat.id, capture: plat.capture, capabilities: caps,
         recording: recording.status(), dictation: dictation.status(),
         model: model ? { id: model.id } : null,
+        speechAdvice: advice(),
         modelAdvice: recommend({ language: settings.get('asrLanguage') === 'auto' ? settings.get('language') : settings.get('asrLanguage') }),
         vadInstalled: models.vadInstalled(), speakerModel: models.speakerInstalled() && models.segmentationInstalled(),
         speakerModelMB: (models.speakerUpToDate() ? 0 : models.speaker.sizeMB) + (models.segmentationInstalled() ? 0 : models.segmentation.sizeMB),

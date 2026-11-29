@@ -16,7 +16,8 @@ const DEFAULTS = {
   language: 'en',               // UI language: en | pt
   setupSeen: false,             // the first-run "is this computer ready?" check has been shown (Settings → Setup check opens it again)
   theme: 'system',              // system | light | dark
-  asrModel: 'auto',             // model id, or 'auto' = best installed
+  asrModel: 'auto',             // the meetings' speech model (imported audio follows it): an id, or 'auto' = the best installed
+  modelChoice: 'auto',          // 'auto': features on Automatic use what src/asr/choice.js picks for them; 'suggest': it only shows its pick
   platformTranscript: 'ask',    // after a Teams, Zoom or Google Meet recording: 'ask' (the note offers to fetch the platform's own transcript), 'auto' (fetch it by itself when an account is connected and the meeting link is known) or 'off'
   asrLanguage: 'auto',          // hint for multilingual models
   asrThreads: defaultAsrThreads(), // speech-model threads; the user's value (1..16) overrides this
@@ -89,6 +90,8 @@ const DEFAULTS = {
     mode: 'hold',               // hold: keep the key down to dictate, double-tap to keep listening (a lone press listens until the next); toggle: press to start, press to stop
     history: true,              // keep what was dictated (Dictations in the app)
     typing: 'phrases',          // when the words reach the focused app: 'phrases' at each pause, 'words' while still talking, 'end' when the person stops
+    model: 'auto',              // the speech model for dictation: 'auto' (the adviser's pick, see src/asr/choice.js) or the id of an installed one
+    keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
   userName: '',
@@ -201,6 +204,9 @@ function validate(key, value) {
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');
+      // corrected, not refused: a refusal here would reset the whole object to its defaults and switch dictation off
+      if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
+      if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
       delete merged.live;   // the earlier on/off form of `typing`
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
@@ -242,6 +248,7 @@ function validate(key, value) {
   if (key === 'language' && !['en', 'pt'].includes(value)) throw new Error('language must be en or pt');
   if (key === 'theme' && !['system', 'light', 'dark'].includes(value)) throw new Error('invalid theme');
   if (key === 'startPage' && !['home', 'meetings'].includes(value)) throw new Error('startPage must be home or meetings');
+  if (key === 'modelChoice') return value === 'suggest' ? 'suggest' : 'auto';   // corrected, not refused (see dictation below)
   if (key === 'asrThreads') return Math.max(1, Math.min(16, Math.round(value)));
   if (key === 'speakerThreshold') return value === null ? null : Math.max(0.3, Math.min(0.95, value));
   if ((key === 'micNoiseSuppression' || key === 'micAutoGain') && !['auto', 'on', 'off'].includes(value)) throw new Error(`${key} must be auto, on or off`);
