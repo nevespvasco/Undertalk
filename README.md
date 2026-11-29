@@ -14,7 +14,7 @@
 **Type your notes, record the call, get a transcript that says _who_ said what.**<br>
 Then enhance the notes and chat with them using any LLM you choose.
 
-[Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
+[What's new](#whats-new-in-0100) · [Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
 
 </div>
 
@@ -29,6 +29,15 @@ Undertalk (formerly WhisperBrain) is a meeting notepad that keeps everything on 
 <sub>A meeting after the call: your notes and the transcript turned into an overview and key points, with who spoke, how fast and for how long.</sub>
 
 </div>
+
+## What's new in 0.10.0
+
+- **Dictation, hold to talk.** Hold the shortcut anywhere and speak; the words are typed where your cursor is when you let go. Double-tap to keep listening. (Holding needs X11 on Linux; elsewhere it is press to start, press to stop.)
+- **Dictations.** Everything you dictated is kept on your computer, searchable in ⌘K and Ask AI.
+- **Learns how you speak.** Fix a dictation and the correction is used next time; list your own words and names and the speech model listens for them.
+- **Violet is back** on the main button and on where you are, in both themes.
+
+All releases: [Releases page](https://github.com/nevespvasco/Undertalk/releases) · [0.10.0 notes](https://github.com/nevespvasco/Undertalk/releases/tag/v0.10.0)
 
 ## Highlights
 
