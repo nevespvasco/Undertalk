@@ -358,12 +358,15 @@ function dictationRig({ capture = { mic: 'renderer' }, text } = {}) {
   return { ...e, d, pasted, history, fixes, advance: (ms) => { clock += ms; } };
 }
 
+// One second of something being said (a tone). Digital silence is not read any more: a recording of nothing has nothing to type.
+const speech = () => { const b = Buffer.alloc(32000); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(3000 * Math.sin(i / 6)), i); return b; };
+
 test('dictation: listen -> transcribe -> paste, emitting state events', async () => {
   const { d, pasted, events, advance } = dictationRig({ text: '  hello   world ' });
   await d.toggle();
   assert.equal(d.state, 'listening');
   assert.ok(events.some((x) => x.type === 'capture.request' && x.data.dictation));
-  d.pushPcm(Buffer.alloc(16000 * 2));
+  d.pushPcm(speech());
   advance(1000);
   const r = await d.toggle();
   assert.equal(r.text, 'hello world');
@@ -375,7 +378,7 @@ test('dictation: listen -> transcribe -> paste, emitting state events', async ()
 test('dictation: autoPaste off copies to the clipboard; too-short takes are skipped; errors reset state', async () => {
   const a = dictationRig();
   a.settings.update({ dictation: { autoPaste: false } });
-  await a.d.toggle(); a.d.pushPcm(Buffer.alloc(32000)); a.advance(900); await a.d.toggle();
+  await a.d.toggle(); a.d.pushPcm(speech()); a.advance(900); await a.d.toggle();
   assert.deepEqual(a.pasted, ['clip:hello world']);
   const b = dictationRig();
   await b.d.toggle(); b.advance(100);
@@ -383,7 +386,7 @@ test('dictation: autoPaste off copies to the clipboard; too-short takes are skip
   assert.equal(b.d.state, 'idle');
   const c = dictationRig();
   c.d.engine.transcribe = async () => { throw new Error('boom'); };
-  await c.d.toggle(); c.d.pushPcm(Buffer.alloc(32000)); c.advance(900);
+  await c.d.toggle(); c.d.pushPcm(speech()); c.advance(900);
   await assert.rejects(c.d.toggle(), /boom/);
   assert.equal(c.d.state, 'idle');
   assert.equal(tidy(' a\n b  '), 'a b');
@@ -392,7 +395,7 @@ test('dictation: autoPaste off copies to the clipboard; too-short takes are skip
 test('dictation: what was said is kept with the window it went to, after the learned corrections', async () => {
   const a = dictationRig({ text: 'open whisper brain now' });
   a.fixes.add('whisper brain', 'WhisperBrain');
-  await a.d.toggle(); a.d.pushPcm(Buffer.alloc(32000)); a.advance(900);
+  await a.d.toggle(); a.d.pushPcm(speech()); a.advance(900);
   const r = await a.d.toggle();
   assert.equal(r.text, 'open WhisperBrain now');
   assert.deepEqual(a.pasted, ['open WhisperBrain now']);
@@ -407,7 +410,7 @@ test('dictation: what was said is kept with the window it went to, after the lea
   // history switched off: typed, not kept
   const b = dictationRig();
   b.settings.update({ dictation: { history: false } });
-  await b.d.toggle(); b.d.pushPcm(Buffer.alloc(32000)); b.advance(900); await b.d.toggle();
+  await b.d.toggle(); b.d.pushPcm(speech()); b.advance(900); await b.d.toggle();
   assert.equal(b.history.count(), 0);
   assert.deepEqual(b.pasted, ['hello world']);
 });
@@ -416,7 +419,7 @@ test('dictation: start/stop for a held key; a release while the engine is still 
   const a = dictationRig();
   assert.equal((await a.d.start()).state, 'listening');
   assert.deepEqual(await a.d.start(), { state: 'listening' });   // already listening: nothing new
-  a.d.pushPcm(Buffer.alloc(32000)); a.advance(900);
+  a.d.pushPcm(speech()); a.advance(900);
   assert.equal((await a.d.stop()).text, 'hello world');
   // the key is let go before listening began
   const b = dictationRig();
