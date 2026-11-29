@@ -79,12 +79,14 @@
     // loudness 0..1: rises at once, falls gently, so the bars follow the voice without flickering
     level(v) {
       if (state !== 'listening') return;
-      const x = Math.min(1, Math.max(0, v));   // already on a scale the eye reads evenly (decibels above the room's noise)
+      // already decibels above the room's noise; raised to 0.55 so that ordinary speech (a third of the scale) reaches about
+      // two thirds of the bar's height instead of looking like a few dots
+      const x = Math.pow(Math.min(1, Math.max(0, v)), 0.55);
       smooth = x > smooth ? x : smooth * 0.72 + x * 0.28;
       el.style.setProperty('--level', smooth.toFixed(3));
       for (let i = 0; i < bars.length; i++) {
         const wobble = 0.82 + 0.18 * Math.sin(performance.now() / 90 + i * 1.7);
-        bars[i].style.transform = `scaleY(${Math.max(0.12, Math.min(1, smooth * SHAPE[i] * wobble * 1.25)).toFixed(3)})`;
+        bars[i].style.transform = `scaleY(${Math.max(0.12, Math.min(1, smooth * SHAPE[i] * wobble * 1.35)).toFixed(3)})`;
       }
     },
     text(t) { said = String(t || '').trim(); show(); },

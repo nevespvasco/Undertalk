@@ -499,7 +499,7 @@ function bind(main, sec, body) {
   if (modelListener) window.removeEventListener('wb:event', modelListener);
   modelListener = null;
   if (sec === 'meetings') meetPanel.bind(body, rerender);
-  if (sec !== 'audio') return;
+  if (sec !== 'audio' && sec !== 'models') return;   // both pages show models: installed, removed, measured
   let pending = 0;
   const later = (refreshState) => {
     clearTimeout(pending);
@@ -509,6 +509,7 @@ function bind(main, sec, body) {
     const { type, data } = ev.detail;
     if (S.view.name !== 'settings') { window.removeEventListener('wb:event', onEv); if (modelListener === onEv) modelListener = null; return; }
     if (type === 'model.progress') { const bar = $(`[data-model-progress="${data.id}"]`); if (bar) bar.style.width = `${Math.round(data.progress * 100)}%`; else later(false); }
+    if (type === 'model.measuring') { const el = $('#mc-measure-status', body); if (el) el.textContent = t('Measuring {name}…', { name: S.models.find((m) => m.id === data.id)?.name || data.id }); }
     if (['model.installed', 'model.removed', 'model.error', 'model.measured', 'model.measure-done'].includes(type)) later(true);
   };
   modelListener = onEv;

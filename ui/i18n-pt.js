@@ -2098,6 +2098,7 @@ export const PT = {
   '{x}× faster than speech': '{x}× mais depressa do que a fala',
   'Not measured yet': 'Ainda não medido',
   'Measuring… one model at a time, this takes about a minute.': 'A medir… um modelo de cada vez, demora cerca de um minuto.',
+  'Measuring {name}…': 'A medir {name}…',
   // activity: what an AI call was for
   'Meeting title': 'Título da reunião',
   'Topics and action items': 'Temas e tarefas',

@@ -143,7 +143,14 @@ async function start() {
   wireFloat();
   wirePrompter();
   registerHotkey().catch((e) => notify('Dictation', e.message));
-  core.dictation.on('level', (v) => pillCall(`pill.level(${Number(v).toFixed(3)})`));
+  // what the indicator was told during a take, written to the log when it ends (so a meter that does not move can be explained)
+  const meter = { n: 0, max: 0, sum: 0, dropped: 0 };
+  core.dictation.on('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); if (!pill || !pillLoaded) meter.dropped++; pillCall(`pill.level(${Number(v).toFixed(3)})`); });
+  core.bus.subscribe((e) => {
+    if (e.type !== 'dictation.state') return;
+    if (e.data.state === 'listening') Object.assign(meter, { n: 0, max: 0, sum: 0, dropped: 0 });
+    else if (meter.n || e.data.state === 'transcribing') console.log(`dictation indicator: ${meter.n} level updates, loudest ${meter.max.toFixed(2)}, average ${(meter.sum / Math.max(1, meter.n)).toFixed(2)}, ${meter.dropped} before the window was ready`);
+  });
   setTimeout(prepareDictation, 2500);   // once the app itself is up
   registerAssistantKeys();
 }
