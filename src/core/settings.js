@@ -203,7 +203,7 @@ function validate(key, value) {
     }
     if (key === 'google' && !['full', 'busy'].includes(merged.calendarDetail)) throw new Error('google.calendarDetail must be full or busy');
     // corrected, not refused (the same reasoning as for dictation below): a model name is plain text, 'auto' or '' otherwise
-    if (key === 'llm' && (typeof merged.quickModel !== 'string' || !/^(|[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119})$/.test(merged.quickModel))) merged.quickModel = 'auto';
+    if (key === 'llm' && (typeof merged.quickModel !== 'string' || (merged.quickModel !== '' && !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$/.test(merged.quickModel)))) merged.quickModel = 'auto';
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');
