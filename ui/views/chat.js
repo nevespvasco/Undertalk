@@ -18,10 +18,11 @@ const hrefOf = (s) => ({
   project: () => `#/project/${s.id}`,
   topic: () => `#/topic/${s.id}`,
   term: () => `#/term/${s.id}`,
+  dictation: () => `#/dictations?focus=${s.id}`,
   event: () => '#/calendar',
 }[s.kind] || (() => atLine(s.id, s.segmentId)))();
-const KIND_ICON = { live: 'mail', item: 'file', action: 'checksq', decision: 'check', commitment: 'bolt', person: 'person', project: 'layers', topic: 'hash', term: 'book', event: 'calendar' };
-const KIND_LABEL = { live: 'Found live', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event' };
+const KIND_ICON = { live: 'mail', item: 'file', action: 'checksq', decision: 'check', commitment: 'bolt', person: 'person', project: 'layers', topic: 'hash', term: 'book', event: 'calendar', dictation: 'waves' };
+const KIND_LABEL = { live: 'Found live', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event', dictation: 'Dictation' };
 const chipTitle = (s) => `${KIND_LABEL[s.kind] ? `${t(KIND_LABEL[s.kind])}: ` : ''}${s.title || ''}${s.untrusted ? ` — ${t('unverified sender: what it says is only a claim')}` : ''}`;
 const chip = (s) => `<a class="chip" href="${esc(hrefOf(s))}" ${s.kind === 'live' ? 'target="_blank" rel="noopener noreferrer"' : ''} title="${esc(chipTitle(s))}">${icon(KIND_ICON[s.kind] || 'link', 'sm')}${s.n ? `<b>[${s.n}]</b> ` : ''}${esc(s.title || t('Untitled meeting'))}${s.untrusted ? ` <span class="badge danger" title="${esc(t('Somebody you have not dealt with'))}">${t('unverified')}</span>` : ''}</a>${s.mail ? `<button class="btn xs ghost" data-reply="${esc(s.kind === 'item' ? s.id : '')}" data-live="${esc(s.kind === 'live' ? `${s.sourceId}|${s.externalId}` : '')}" data-prov="${esc(s.sourceId || '')}" title="${t('Write a reply to this mail')}">${t('Reply…')}</button>` : ''}`;
 const sourcesHtml = (sources) => (sources?.length ? `<div class="sources">${sources.map(chip).join('')}</div>` : '');

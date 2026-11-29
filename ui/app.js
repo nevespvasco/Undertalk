@@ -15,6 +15,7 @@ import * as calendar from './views/calendar.js';
 import * as actions from './views/actions.js';
 import * as topics from './views/topics.js';
 import * as glossary from './views/glossary.js';
+import * as dictations from './views/dictations.js';
 import * as briefings from './views/briefings.js';
 import * as people from './views/people.js';
 import * as chat from './views/chat.js';
@@ -58,7 +59,7 @@ function setDrawer(open) {
 
 // ---------- routing ----------
 const ROUTES = {
-  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, review, projects, project: projects, rules,
+  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, review, projects, project: projects, rules,
 };
 // Each page gets a signal that aborts when the next one starts, and alive(): a slow page that comes back after the user has
 // moved on must not draw over the new one (views check alive() after their awaits; route() drops what a stale one throws).
@@ -126,7 +127,7 @@ export function renderSidebar() {
   const p = S.view.params || new URLSearchParams();
   const inMeetings = S.view.name === 'meetings';
   const imported = Object.entries(src).filter(([k]) => !['recorded', 'manual'].includes(k)).reduce((a, [, v]) => a + v, 0);
-  const counts = { notes: st.notes, openActions: st.openActions, topics: st.topics, glossary: st.glossary, recorded: (src.recorded || 0) + (src.manual || 0), imported, documents: st.documents, inbox: st.inbox };
+  const counts = { notes: st.notes, openActions: st.openActions, topics: st.topics, glossary: st.glossary, dictations: st.dictations, recorded: (src.recorded || 0) + (src.manual || 0), imported, documents: st.documents, inbox: st.inbox };
   const name = S.settings?.userName || t('Local account');
   const open = door(doorOf(S.view.name));
   const link = (l) => navlink(l.href, icon(l.icon), t(l.label), { count: l.count ? counts[l.count] : 0, current: isCurrent(l, S.view) ? 'aria-current="page"' : '', title: l.title ? t(l.title) : undefined });
@@ -272,7 +273,7 @@ function connectEvents() {
     open: async () => { try { syncRec(await api('GET', '/api/recording')); S.detector = await api('GET', '/api/detector'); S.dictation = (await api('GET', '/api/dictation').catch(() => null))?.state; renderTopbar(); } catch { /* server restarting */ } },
     ...recEvents({ renderTopbar }),
     'note.created': bump, 'note.deleted': (d) => { bump(); if (S.view.name === 'note' && S.view.parts[1] === d.id) go('#/'); },
-    'knowledge.changed': bump, 'note.insights': bump, 'sources.changed': bump, 'people.changed': bump, 'assertions.changed': bump, 'reminders.changed': bump,
+    'knowledge.changed': bump, 'dictations.changed': bump, 'note.insights': bump, 'sources.changed': bump, 'people.changed': bump, 'assertions.changed': bump, 'reminders.changed': bump,
     'reminder.due': (d) => toast(d.text || t('{n} more things are waiting in your Inbox', { n: d.more }), { iconName: 'bell', timeout: 0, actions: [{ label: t('Open Inbox'), primary: true, run: () => go('#/inbox') }, { label: t('Later'), run: () => {} }] }),
     'account.changed': async () => { S.settings = await api('GET', '/api/settings'); applyTheme(); await refreshCounts(); go('#/'); },
     'capture.request': (d) => handleCaptureRequest(d),
@@ -319,7 +320,7 @@ function connectEvents() {
     'google.connected': async (d) => { S.settings = await api('GET', '/api/settings'); toast(t('Google Calendar connected ({email})', { email: d.email || '' }), { ok: true }); viewEvent('google.connected', d); },
     'google.error': (d) => fail(d.message),
     'dictation.error': (d) => fail(d.message),
-    'dictation.result': (d) => { if (d.text) toast(`🎙 ${d.text}`, { timeout: 4000 }); },
+    'dictation.result': (d) => { if (d.text) toast(`🎙 ${d.text}`, { timeout: 4000, actions: d.id ? [{ label: t('Open'), run: () => go(`#/dictations?focus=${d.id}`) }] : [] }); },
     settings: async () => { S.settings = await api('GET', '/api/settings'); applyTheme(); renderSidebar(); renderTopbar(); renderRecbar(); },
   });
 }

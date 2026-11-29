@@ -26,6 +26,7 @@ const WANTS = {
   promises: /\b(promis\w*|commit\w*|owe[sd]?|owing|prometi\w*|promet\w*|promessas?|compromissos?|devo|devem|deve-me|me devem)\b/,
   topics: /\b(topics?|themes?|subjects?|topicos?|temas?|assuntos?)\b/,
   projects: /\b(projects?|projetos?|projectos?)\b/,
+  dictations: /\b(dictat\w*|dictei|ditei|ditad[oa]s?|ditar)\b/,
   calendar: /\b(calendar|agenda|schedule[d]?|upcoming|tomorrow|next (?:meeting|call|week)|calendario|amanha|marcad[ao]s?|proxim[ao]s? (?:reuni\w*|chamadas?|semana))\b/,
 };
 // A connected source named in the question -> the source kinds it means
@@ -53,6 +54,13 @@ async function workspaceRecords(question, ws = {}, { scope = {}, now = Date.now(
   const add = (r) => { const k = `${r.kind}:${r.id}`; if (seen.has(k) || out.length >= MAX_RECORDS || !fromOk(r.noteId)) return; seen.add(k); out.push(r); };
   const safe = (fn) => { try { return fn(); } catch { return []; } };
   const k = ws.knowledge;
+
+  // What the user dictated: only when the question is about dictating ("what did I dictate today", "o que ditei sobre a Ana")
+  if (ws.dictations && WANTS.dictations.test(fq)) {
+    let list = scope.terms ? safe(() => ws.dictations.search(scope.terms, 20, { any: true })).filter((d) => inWhen(d.createdAt)) : [];
+    if (!list.length) list = safe(() => ws.dictations.since(scope.when ? scope.when.from : now - 7 * DAY, 30)).filter((d) => inWhen(d.createdAt));
+    for (const d of list.slice(0, 15)) add({ kind: 'dictation', id: d.id, title: `${d.app || 'Dictation'} · ${day(d.createdAt)}`, text: clip(d.text), at: d.createdAt });
+  }
 
   // Glossary terms the question uses
   if (k?.glossary) {
@@ -185,6 +193,6 @@ function sourceCoverage(question, ws = {}) {
     missing.length && `Not connected: ${missing.join(', ')}. If the question needs it, say plainly that it is not connected to Undertalk yet and can be added in Integrations; do not pretend to have read it.`].filter(Boolean).join(' ');
 }
 
-const LABEL = { note: 'Meeting', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event' };
+const LABEL = { note: 'Meeting', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event', dictation: 'Dictation' };
 
 module.exports = { workspaceRecords, sourceCoverage, LABEL, WANTS, fold, named };

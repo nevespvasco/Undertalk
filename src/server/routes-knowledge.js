@@ -98,6 +98,13 @@ module.exports = function knowledgeRoutes(add, app, { HttpError, noteOr404, read
     if (q && (kind === 'all' || kind === 'docs') && app.items) {
       for (const it of app.items.list({ q, limit: kind === 'all' ? 8 : limit })) rows.push({ kind: 'doc', id: it.id, title: it.title, snippet: it.snippet || it.preview, at: it.occurredAt, rank: 0, source: it.sourceName });
     }
+    // what was dictated
+    if (q && (kind === 'all' || kind === 'dictations') && app.dictationHistory) {
+      for (const d of app.dictationHistory.search(q, kind === 'all' ? 6 : limit)) {
+        if ((query.from && d.createdAt < Number(query.from)) || (query.to && d.createdAt >= Number(query.to))) continue;
+        rows.push({ kind: 'dictation', id: d.id, title: d.text.length > 140 ? `${d.text.slice(0, 140)}…` : d.text, snippet: d.app, at: d.createdAt, rank: 0 });
+      }
+    }
     return rows;
   });
   r('GET', '/api/quotes', async ({ query }) => k.quotes(query.q || '', { speaker: query.speaker, noteId: query.noteId, from: query.from, to: query.to, limit: Number(query.limit) || 50 }));

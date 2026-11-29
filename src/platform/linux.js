@@ -184,6 +184,24 @@ function sessionKind(env = process.env) {
 
 const TERMINALS = /(gnome-terminal|konsole|xterm|kitty|alacritty|tilix|terminator|wezterm|foot|xfce4-terminal|st-256color|urxvt|ptyxis|terminal)/i;
 
+// The helper's "listen" mode: one line per key press or release ("D 65 0", "U 65 0": direction, keycode, auto-repeat). Started again if it dies.
+function listenKeys(helper, onKey, { spawnFn = spawn } = {}) {
+  let child = null, stopped = false, restarts = 0;
+  const start = () => {
+    child = spawnFn(helper, ['listen'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    let rest = '';
+    child.stdout.on('data', (d) => {
+      const lines = (rest + d).split('\n');
+      rest = lines.pop();
+      for (const l of lines) { const m = /^([DU]) (\d+) (\d)$/.exec(l); if (m) onKey({ down: m[1] === 'D', code: Number(m[2]), repeat: m[3] === '1' }); }
+    });
+    child.on('error', () => {});
+    child.on('close', () => { if (!stopped && restarts++ < 5) setTimeout(start, 1000 * restarts).unref?.(); });
+  };
+  start();
+  return { stop() { stopped = true; try { child?.kill('SIGTERM'); } catch { /* gone */ } } };
+}
+
 // pwDump/aec are injectable so tests can fake PipeWire: aec = { detect(), createCanceller() }.
 function create({ x11Helper, env = process.env, clipboard: hostClipboard, pwDump: dumpFn = pwDump, aec: aecDeps = {}, record = (args, label) => new ProcessSource('pw-record', args, { label }) } = {}) {
   const kind = sessionKind(env);
@@ -345,6 +363,13 @@ function create({ x11Helper, env = process.env, clipboard: hostClipboard, pwDump
     },
 
     clipboard,
+
+    // Which physical keys are down (X11 only, through the helper): what "hold the key to dictate" needs, and what Electron's
+    // global shortcuts cannot tell (they only say a key was pressed). null elsewhere.
+    keys: kind === 'x11' && x11Helper ? {
+      async codes(keysyms) { const out = await run(x11Helper, ['keycode', ...keysyms]); return out ? out.trim().split('\n').map(Number) : null; },
+      listen: (onKey) => listenKeys(x11Helper, onKey),
+    } : null,
 
     // Put text on the clipboard and send the paste shortcut. Returns what actually happened.
     async paste(text, { restore = true } = {}) {

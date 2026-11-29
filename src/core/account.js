@@ -100,13 +100,14 @@ class Account {
         'assistant_events', 'search', 'notes', 'folders', 'evidence', 'semantic_chunks', 'templates', 'voice_exemplars', 'voices', 'tags', 'topics', 'glossary', 'event_prefs', 'settings',
         // the brain: sources and what came from them, what was worked out, and the records
         'rule_runs', 'rules', 'reminders', 'actions', 'assertions', 'projects', 'mentions', 'entity_proposals', 'entity_merges', 'entity_identities', 'entities',
-        'index_owner', 'chunks', 'items', 'sources', 'ai_runs', 'access_log', 'jobs', 'live_cache', 'blocked_addresses',
+        'index_owner', 'chunks', 'items', 'sources', 'ai_runs', 'access_log', 'jobs', 'live_cache', 'blocked_addresses', 'dictations', 'dictation_fixes',
         // bookkeeping last: deleting the rows above queued them for the search index (dirty_owners, migration 30)
         'search_rowid', 'dirty_owners']) if (has.has(t)) this.db.exec(`DELETE FROM ${t}`);
       // cursors, dismissals and review dates; the app lock's own keys stay
       if (has.has('index_meta')) this.db.exec("DELETE FROM index_meta WHERE key NOT LIKE 'lock:%'");
       for (const f of ['items_fts', 'chunks_fts']) if (has.has(f)) this.db.exec(`INSERT INTO ${f}(${f}) VALUES ('delete-all')`);
       this.db.exec("INSERT INTO seg_fts(seg_fts) VALUES ('rebuild')");
+      if (has.has('dictation_fts')) this.db.exec("INSERT INTO dictation_fts(dictation_fts) VALUES ('rebuild')");
     });
     this.chunkIndex?.forgetVectors();
     this.settings.reset();

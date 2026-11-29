@@ -11,6 +11,8 @@ const { shouldShowPrompter, defaultPrompterBounds, restorePrompterBounds, MIN: P
 const { sameOrigin } = require('./origin');
 const { FLAG: SECRETS_HELPER, PENDING: SECRETS_PENDING, runHelper: runSecretsHelper, openWithHelper, resealLegacySecrets } = require('./legacy-secrets');
 const { moveAppData, renameLegacyDb, DB_FILE } = require('../src/core/data-files');
+const { toKeysyms } = require('../src/dictation/accelerator');
+const { HoldController } = require('../src/dictation/hold');
 
 const ROOT = path.join(__dirname, '..');
 const SMOKE = process.env.WB_SMOKE === '1';
@@ -140,7 +142,7 @@ async function start() {
   wireEvents();
   wireFloat();
   wirePrompter();
-  registerHotkey();
+  registerHotkey().catch((e) => notify('Dictation', e.message));
   registerAssistantKeys();
 }
 
@@ -321,7 +323,7 @@ function wireEvents() {
     else if (e.type === 'reminder.due') notify('Reminder', e.data.text || `${e.data.more} more things are waiting in your Inbox`, () => win?.webContents.executeJavaScript(`location.hash = '#/inbox'`).catch(() => {}));
     else if (e.type === 'dictation.state') updatePill(e.data.state);
     else if (e.type === 'dictation.result' && e.data.paste && !e.data.paste.ok && e.data.text) notify('Dictation copied', e.data.paste.reason || 'The text is on your clipboard.');
-    else if (e.type === 'settings') { registerHotkey(); registerAssistantKeys(); updateFloat(); applyPrompter(); }
+    else if (e.type === 'settings') { registerHotkey().catch((err) => notify('Dictation', err.message)); registerAssistantKeys(); updateFloat(); applyPrompter(); }
     else if (e.type === 'recording.started' || e.type === 'recording.finalizing') { updateFloat(); applyPrompter(); }
     else if (e.type === 'recording.stopped') { floatKeepUntil = Date.now() + 4500; updateFloat(); setTimeout(updateFloat, 4700); prompterHidden = null; applyPrompter(); }
     else if (e.type === 'assistant.state') applyPrompter();
@@ -333,14 +335,41 @@ async function toggleDictation() {
   try { await core.dictation.toggle(); } catch (e) { notify('Dictation', e.message); }
 }
 
-function registerHotkey() {
+// "hold" mode (Linux X11): the shortcut is still registered so that the focused app never receives the key, but it does nothing
+// itself; the key being down and let go comes from the platform's key listener (src/dictation/hold.js). Anywhere that cannot
+// tell, or in "toggle" mode, one press starts and the next stops.
+let hold = null;          // { listener, controller }
+let hotkeySignature = '';
+let hotkeyRun = 0;
+function stopHold() { hold?.listener.stop(); hold?.controller.reset(); hold = null; }
+
+async function registerHotkey() {
   const cfg = core.settings.get('dictation');
+  const signature = cfg.enabled && cfg.hotkey ? `${cfg.hotkey}|${cfg.mode}` : '';
+  if (signature === hotkeySignature) return;   // an unrelated setting changed
+  hotkeySignature = signature;
+  const run = ++hotkeyRun;
   if (registeredHotkey) { globalShortcut.unregister(registeredHotkey); registeredHotkey = null; }
-  if (!cfg.enabled || !cfg.hotkey) return;
+  stopHold();
+  if (!signature) return;
+  let onPress = toggleDictation;
+  if (cfg.mode === 'hold' && core.platform.keys) {
+    const keysyms = toKeysyms(cfg.hotkey);
+    const names = keysyms ? [keysyms.key, ...keysyms.mods.flat()] : [];
+    const codes = keysyms ? await core.platform.keys.codes(names) : null;
+    if (run !== hotkeyRun) return;   // the settings changed again while the helper answered
+    if (codes && codes.every((c) => c > 0)) {
+      const mods = []; let at = 1;
+      for (const g of keysyms.mods) { mods.push(codes.slice(at, at + g.length)); at += g.length; }
+      const controller = new HoldController({ dictation: core.dictation, codes: { key: [codes[0]], mods }, onError: (e) => notify('Dictation', e.message) });
+      hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev)) };
+      onPress = () => {};
+    } else notify('Dictation', `Hold-to-talk cannot use ${cfg.hotkey}; press once to start and again to stop.`);
+  }
   try {
-    if (globalShortcut.register(cfg.hotkey, toggleDictation)) registeredHotkey = cfg.hotkey;
-    else notify('Dictation', `Could not register ${cfg.hotkey}. Another app (or this desktop session) may own it.`);
-  } catch (e) { notify('Dictation', `Invalid shortcut ${cfg.hotkey}`); }
+    if (globalShortcut.register(cfg.hotkey, onPress)) registeredHotkey = cfg.hotkey;
+    else { stopHold(); notify('Dictation', `Could not register ${cfg.hotkey}. Another app (or this desktop session) may own it.`); }
+  } catch (e) { stopHold(); notify('Dictation', `Invalid shortcut ${cfg.hotkey}`); }
 }
 
 // ---- meeting assistant: global shortcuts (src/assistant/hotkeys.js plans them; only while the assistant is switched on) ----
@@ -669,6 +698,7 @@ async function smoke() {
 
 async function shutdown() {
   globalShortcut.unregisterAll();
+  stopHold();
   hideFloat();
   hidePrompter();
   // quick: the note is finished before the database closes; the long speaker pass is left to a job at the next start

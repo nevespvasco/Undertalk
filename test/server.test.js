@@ -394,3 +394,44 @@ test('attach a platform transcript: refused while a recording is in progress, an
   await attach(s, n.id, vtt(), 'Teams Meeting.VTT');
   assert.equal(s.app.evidence.forNote(n.id, { kind: 'transcript' })[0].source, 'vtt');
 });
+
+test('dictations: history, search, edit (teaches a correction), delete, and the count in /api/state', async (t) => {
+  const s = await boot(t);
+  const h = s.app.dictationHistory;
+  const a = h.add({ text: 'open whisper brain', rawText: 'open whisper brain', durationMs: 900, app: 'Editor', pasted: true, pasteMethod: 'xtest' });
+  h.add({ text: 'buy milk' });
+  assert.equal((await s.json('GET', '/api/state')).stats.dictations, 2);
+  const list = await s.json('GET', '/api/dictations');
+  assert.deepEqual(list.items.map((x) => x.text), ['buy milk', 'open whisper brain']);
+  assert.deepEqual((await s.json('GET', '/api/dictations?q=milk')).items.map((x) => x.text), ['buy milk']);
+  assert.equal((await s.json('GET', `/api/dictations?before=${list.items[0].id}`)).items.length, 1);
+  const edited = await s.json('PATCH', `/api/dictations/${a.id}`, { text: 'open WhisperBrain' });
+  assert.equal(edited.text, 'open WhisperBrain');
+  assert.deepEqual((await s.json('GET', '/api/dictation/fixes')).map((f) => [f.from, f.to, f.active]), [['whisper brain', 'WhisperBrain', true]]);
+  await assert.rejects(s.json('PATCH', `/api/dictations/${a.id}`, { text: ' ' }), (e) => e.status === 400);
+  await assert.rejects(s.json('PATCH', '/api/dictations/9999', { text: 'x' }), (e) => e.status === 404);
+  const fix = await s.json('POST', '/api/dictation/fixes', { from: 'kuber netes', to: 'Kubernetes' });
+  assert.equal(fix.active, true);
+  await assert.rejects(s.json('POST', '/api/dictation/fixes', { from: '', to: 'x' }), (e) => e.status === 400);
+  await s.json('DELETE', `/api/dictation/fixes/${fix.id}`);
+  await s.json('DELETE', `/api/dictations/${a.id}`);
+  await assert.rejects(s.json('DELETE', `/api/dictations/${a.id}`), (e) => e.status === 404);
+  assert.equal((await s.json('DELETE', '/api/dictations')).removed, 1);
+  assert.equal((await s.json('GET', '/api/state')).stats.dictations, 0);
+  // the new settings are validated
+  await assert.rejects(s.json('PUT', '/api/settings', { dictation: { mode: 'sideways' } }), (e) => e.status === 400);
+  const set = await s.json('PUT', '/api/settings', { dictation: { words: [' Ana ', 'Ana', '', 'Kubernetes'] } });
+  assert.deepEqual(set.dictation.words, ['Ana', 'Kubernetes']);
+});
+
+test('⌘K finds dictations, with the date filter and its own tab', async (t) => {
+  const s = await boot(t);
+  const a = s.app.dictationHistory.add({ text: 'call the dentist tomorrow', app: 'Notes' });
+  s.app.dictationHistory.add({ text: 'something else' });
+  const all = await s.json('GET', '/api/find?q=dentist');
+  assert.deepEqual(all.filter((r) => r.kind === 'dictation').map((r) => [r.id, r.snippet]), [[a.id, 'Notes']]);
+  assert.equal((await s.json('GET', '/api/find?q=dentist&kind=dictations')).length, 1);
+  assert.equal((await s.json('GET', '/api/find?q=dentist&kind=meetings')).filter((r) => r.kind === 'dictation').length, 0);
+  assert.equal((await s.json('GET', `/api/find?q=dentist&kind=dictations&from=${Date.now() + 100000}`)).length, 0);
+  assert.equal((await s.json('GET', `/api/dictations/${a.id}`)).text, 'call the dentist tomorrow');
+});

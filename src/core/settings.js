@@ -86,6 +86,9 @@ const DEFAULTS = {
     enabled: false,
     hotkey: 'CommandOrControl+Shift+Space',
     autoPaste: true,
+    mode: 'hold',               // hold: keep the key down to dictate, double-tap to keep listening (a lone press listens until the next); toggle: press to start, press to stop
+    history: true,              // keep what was dictated (Dictations in the app)
+    words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
   userName: '',
   userEmail: '',
@@ -194,6 +197,11 @@ function validate(key, value) {
       if (typeof merged[k] !== typeof def[k]) throw new Error(`${key}.${k} must be a ${typeof def[k]}`);
     }
     if (key === 'google' && !['full', 'busy'].includes(merged.calendarDetail)) throw new Error('google.calendarDetail must be full or busy');
+    if (key === 'dictation') {
+      if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
+      if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
+      merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+    }
     if (key === 'meet' && !(Number.isInteger(merged.port) && merged.port >= 1024 && merged.port <= 65000)) throw new Error('meet.port must be a port from 1024 to 65000');
     if (key === 'assistant') {
       if (!['bullets', 'spoken'].includes(merged.mode)) throw new Error('assistant.mode must be bullets or spoken');

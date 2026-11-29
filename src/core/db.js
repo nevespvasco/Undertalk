@@ -804,6 +804,41 @@ const MIGRATIONS = [
   `
   ALTER TABLE chat_messages ADD COLUMN remote INTEGER;
   `,
+  // v34: dictation history. Everything dictated is kept here (Dictations in the app); raw_text is what the recognizer heard,
+  // text what was typed after the learned corrections and the person's own edits. dictation_fixes: "heard" -> "meant" pairs
+  // (learned from edits, or written by hand); a learned pair is used once it is certain enough (active).
+  `
+  CREATE TABLE dictations (
+    id INTEGER PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    raw_text TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    app TEXT NOT NULL DEFAULT '',
+    pasted INTEGER NOT NULL DEFAULT 0,
+    paste_method TEXT NOT NULL DEFAULT '',
+    edited_at INTEGER
+  );
+  CREATE INDEX dictations_created ON dictations(created_at);
+  CREATE VIRTUAL TABLE dictation_fts USING fts5(text, content = 'dictations', content_rowid = 'id', tokenize = 'unicode61 remove_diacritics 2');
+  CREATE TRIGGER dictation_ai AFTER INSERT ON dictations BEGIN INSERT INTO dictation_fts(rowid, text) VALUES (new.id, new.text); END;
+  CREATE TRIGGER dictation_ad AFTER DELETE ON dictations BEGIN INSERT INTO dictation_fts(dictation_fts, rowid, text) VALUES ('delete', old.id, old.text); END;
+  CREATE TRIGGER dictation_au AFTER UPDATE OF text ON dictations BEGIN
+    INSERT INTO dictation_fts(dictation_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO dictation_fts(rowid, text) VALUES (new.id, new.text);
+  END;
+  CREATE TABLE dictation_fixes (
+    id INTEGER PRIMARY KEY,
+    from_text TEXT NOT NULL,
+    from_key TEXT NOT NULL UNIQUE,
+    to_text TEXT NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 1,
+    hits INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    source TEXT NOT NULL DEFAULT 'learned' CHECK (source IN ('learned', 'manual')),
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

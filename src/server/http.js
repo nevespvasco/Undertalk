@@ -378,6 +378,15 @@ function createRoutes(app) {
   add('GET', '/api/dictation', async () => app.dictation.status());
   add('POST', '/api/dictation/toggle', async () => { try { return await app.dictation.toggle(); } catch (e) { throw new HttpError(412, e.message); } });
   add('POST', '/api/dictation/pcm', async ({ req }) => ({ ok: app.dictation.pushPcm(await readBody(req, 4 * 1024 * 1024)) }));
+  // what was dictated, and the corrections it taught
+  add('GET', '/api/dictations', async ({ query }) => app.dictationHistory.list({ q: query.q || '', before: query.before || null, limit: query.limit }));
+  add('GET', '/api/dictations/:id', async ({ params }) => { const r = app.dictationHistory.get(params.id); if (!r) throw new HttpError(404, 'not found'); return r; });
+  add('PATCH', '/api/dictations/:id', async ({ params, body }) => { const r = app.dictationHistory.update(params.id, body?.text); if (!r) throw new HttpError(404, 'not found'); return r; });
+  add('DELETE', '/api/dictations/:id', async ({ params }) => { if (!app.dictationHistory.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  add('DELETE', '/api/dictations', async () => ({ removed: app.dictationHistory.clear() }));
+  add('GET', '/api/dictation/fixes', async () => app.dictationFixes.list());
+  add('POST', '/api/dictation/fixes', async ({ body }) => app.dictationFixes.add(body?.from, body?.to));
+  add('DELETE', '/api/dictation/fixes/:id', async ({ params }) => { if (!app.dictationFixes.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
 
   // models
   add('GET', '/api/models', async () => app.models.list());

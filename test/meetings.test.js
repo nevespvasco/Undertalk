@@ -11,6 +11,8 @@ const { Calendar } = require('../src/meetings/calendar');
 const { MeetingDetector } = require('../src/meetings/detector');
 const { Dictation, tidy } = require('../src/dictation/dictation');
 const { PushSource } = require('../src/audio/source');
+const { DictationHistory } = require('../src/dictation/history');
+const { FixStore } = require('../src/dictation/fixes');
 const { tmpDir } = require('./helpers');
 
 function env() {
@@ -349,8 +351,11 @@ function dictationRig({ capture = { mic: 'renderer' }, text } = {}) {
   const platform = { capture, createMicSource: () => new PushSource(), paste: async (t) => { pasted.push(t); return { ok: true, method: 'fake' }; }, clipboard: { write: async (t) => { pasted.push('clip:' + t); } } };
   const models = { resolve: () => ({ id: 'm' }), vadPath: () => '/v' };
   let clock = 1000;
-  const d = new Dictation({ platform, engine: new FakeEngine(text), models, settings: e.settings, bus: e.bus, now: () => clock });
-  return { ...e, d, pasted, advance: (ms) => { clock += ms; } };
+  platform.activeWindowTitle = async () => 'Notes — Editor';
+  const fixes = new FixStore({ db: e.db, bus: e.bus });
+  const history = new DictationHistory({ db: e.db, bus: e.bus, fixes });
+  const d = new Dictation({ platform, engine: new FakeEngine(text), models, settings: e.settings, bus: e.bus, history, fixes, vocabulary: () => ['Ana'], now: () => clock });
+  return { ...e, d, pasted, history, fixes, advance: (ms) => { clock += ms; } };
 }
 
 test('dictation: listen -> transcribe -> paste, emitting state events', async () => {
@@ -382,6 +387,56 @@ test('dictation: autoPaste off copies to the clipboard; too-short takes are skip
   await assert.rejects(c.d.toggle(), /boom/);
   assert.equal(c.d.state, 'idle');
   assert.equal(tidy(' a\n b  '), 'a b');
+});
+
+test('dictation: what was said is kept with the window it went to, after the learned corrections', async () => {
+  const a = dictationRig({ text: 'open whisper brain now' });
+  a.fixes.add('whisper brain', 'WhisperBrain');
+  await a.d.toggle(); a.d.pushPcm(Buffer.alloc(32000)); a.advance(900);
+  const r = await a.d.toggle();
+  assert.equal(r.text, 'open WhisperBrain now');
+  assert.deepEqual(a.pasted, ['open WhisperBrain now']);
+  const [row] = a.history.list().items;
+  assert.equal(row.id, r.id);
+  assert.equal(row.text, 'open WhisperBrain now');
+  assert.equal(row.rawText, 'open whisper brain now');
+  assert.equal(row.app, 'Notes — Editor');
+  assert.equal(row.pasted, true);
+  assert.equal(a.fixes.list()[0].hits, 1);
+  assert.equal(a.events.find((x) => x.type === 'dictation.result').data.id, r.id);
+  // history switched off: typed, not kept
+  const b = dictationRig();
+  b.settings.update({ dictation: { history: false } });
+  await b.d.toggle(); b.d.pushPcm(Buffer.alloc(32000)); b.advance(900); await b.d.toggle();
+  assert.equal(b.history.count(), 0);
+  assert.deepEqual(b.pasted, ['hello world']);
+});
+
+test('dictation: start/stop for a held key; a release while the engine is still loading is not lost', async () => {
+  const a = dictationRig();
+  assert.equal((await a.d.start()).state, 'listening');
+  assert.deepEqual(await a.d.start(), { state: 'listening' });   // already listening: nothing new
+  a.d.pushPcm(Buffer.alloc(32000)); a.advance(900);
+  assert.equal((await a.d.stop()).text, 'hello world');
+  // the key is let go before listening began
+  const b = dictationRig();
+  let release;
+  b.d.engine.start = () => new Promise((r) => { release = r; });
+  const starting = b.d.start();
+  assert.equal((await b.d.stop()).state, 'starting');
+  release();
+  const res = await starting;
+  assert.equal(b.d.state, 'idle');
+  assert.equal(res.skipped, 'too short');   // listened for no time at all: nothing typed
+  assert.deepEqual(b.pasted, []);
+  // ... or cancelled
+  const c = dictationRig();
+  c.d.engine.start = () => new Promise((r) => { release = r; });
+  const s2 = c.d.start();
+  c.d.cancel();
+  release();
+  assert.equal((await s2).state, 'idle');
+  assert.equal(c.d.state, 'idle');
 });
 
 test('detector: a call the meeting window shows is a meeting where the microphone cannot be watched (macOS), and it ends when the call does', async () => {
