@@ -18,7 +18,7 @@
 const QUICK_TASKS = ['title', 'term-card', 'rules', 'rerank'];
 const MAX_SHARE = 0.5;   // the quick model's size, at most this share of the main model's
 
-// server: { ollama, local }. main: the model chosen in the settings ('' = none). models: LlmClient.describeModels() or null.
+// server: { ollama, local, provider } (provider: src/llm/providers.js). main: the model chosen in the settings ('' = none). models: LlmClient.describeModels() or null.
 // stats: AiRuns.stats(); settings: the whole settings object.
 function llmAdvice({ server = {}, main = '', models = null, stats = [], settings = {} } = {}) {
   const mode = settings.modelChoice === 'suggest' ? 'suggest' : 'auto';
@@ -30,6 +30,12 @@ function llmAdvice({ server = {}, main = '', models = null, stats = [], settings
   if (setting === '') return result(null, null, 'manual', { code: 'same-as-main' });
   if (setting !== 'auto') return result(setting, setting, 'manual', { code: 'chosen' });
 
+  // a company's cloud that names a small fast model of its own (Claude: Haiku): that is the quick model, whatever the main one is
+  const own = server.provider?.kind === 'http' && server.provider.group === 'key' ? server.provider.quickModel : null;
+  if (own) {
+    if (!main || main === own) return result(null, null, 'auto', { code: 'one-model', main, others: 0 });
+    return result(mode === 'suggest' ? null : own, own, mode === 'suggest' ? 'suggest' : 'auto', { code: 'provider-quick', quick: own, main });
+  }
   if (!server.ollama || !server.local) return result(null, null, 'auto', { code: 'manual-only', ollama: !!server.ollama, local: !!server.local });
   if (!models) return result(null, null, 'auto', { code: 'cannot-list' });
   if (!main) return result(null, null, 'auto', { code: 'no-main-model' });

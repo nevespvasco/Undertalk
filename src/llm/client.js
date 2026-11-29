@@ -9,6 +9,8 @@ const IDLE_MS = 60_000;
 const FIRST_BYTE_MS = 300_000;
 const CTX_TTL_MS = 5 * 60_000, CTX_MISS_TTL_MS = 60_000;   // the context an Ollama server reports: asked again after this long
 
+const { providerOf } = require('./providers');
+
 class LlmError extends Error {
   constructor(message, { status, code } = {}) { super(message); this.status = status; this.code = code; }
 }
@@ -95,6 +97,8 @@ class LlmClient {
 
   async resolveModel(cfg, { signal } = {}) {
     if (cfg.model) return cfg.model;
+    // a company's cloud lists dozens of models, in no useful order: the first is not a choice
+    if (providerOf(cfg).needsModel) throw new LlmError(`Pick a model for ${providerOf(cfg).name} in Settings → AI.`, { code: 'no-model' });
     const models = await this.listModels({ signal });
     if (!models.length) throw new LlmError('The LLM server has no models. Pull one (for Ollama: `ollama pull llama3.2`) and pick it in Settings → AI.', { code: 'no-model' });
     return models[0];
@@ -160,7 +164,11 @@ class LlmClient {
     const ollama = LlmClient.isOllama(cfg);
     // Always cap the reply: a small local model can fall into a repeat loop, and without a cap Ollama keeps
     // generating forever (it shifts the context), holding its single slot so every later request waits.
-    const body = { model, messages, stream: true, temperature: temperature ?? cfg.temperature, max_tokens: maxTokens || DEFAULT_MAX_TOKENS };
+    // OpenAI's reasoning models (o-series, gpt-5) take max_completion_tokens and refuse any temperature but their own
+    const provider = providerOf(cfg);
+    const tokensField = provider.maxTokensField || 'max_tokens';
+    const body = { model, messages, stream: true, [tokensField]: maxTokens || DEFAULT_MAX_TOKENS };
+    if (!(provider.id === 'openai-api' && /^(o\d|gpt-5)/i.test(model))) body.temperature = temperature ?? cfg.temperature;
     if (frequencyPenalty) body.frequency_penalty = frequencyPenalty;
     if (reasoning === 'off' && ollama) body.reasoning_effort = 'none';
     for (let attempt = 0; ; attempt++) {
@@ -169,7 +177,7 @@ class LlmClient {
       if (run.yielded || run.finish !== 'length' || !run.thought) { try { onFinish?.(run.finish); } catch { /* a caller's hook */ } return; }
       if (attempt > 0) throw new LlmError(`The model "${model}" used its whole reply budget thinking and gave no answer. Pick a model that does not reason first in Settings → AI.`, { code: 'thinking-cutoff' });
       if (ollama && body.reasoning_effort !== 'none') body.reasoning_effort = 'none';
-      else body.max_tokens = Math.max(body.max_tokens * 8, 2048);
+      else body[tokensField] = Math.max(body[tokensField] * 8, 2048);
     }
   }
 
