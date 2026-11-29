@@ -131,7 +131,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Discord's local RPC: which call the person is in, who is in it and who speaks (no bot). Its saved tokens come back through settings.
   const discordRpc = new DiscordRpc({ getConfig: () => settings.get('discordRpc'), saveTokens: (tk) => settings.update({ discordRpc: { ...settings.get('discordRpc'), ...tk } }) });
   const discordRpcSource = new DiscordRpcSource({ hub: meet.hub, rpc: discordRpc, bot: () => discord.status() });   // the bot hears each person on their own: when it is in the same call this source steps aside
-  const recording = new RecordingManager({ notes, engine, models, settings, platform: plat, bus, speakers, discord, meet: meet.hub, evidence, spoolDir: path.join(dataDir, 'spool'), vocabulary: (id) => termsForNote({ notes, speakers, knowledge, settings, briefings }, id) });
+  const recording = new RecordingManager({ notes, engine, models, settings, platform: plat, bus, speakers, discord, meet: meet.hub, evidence, spoolDir: path.join(dataDir, 'spool'), vocabulary: (id) => termsForNote({ notes, speakers, knowledge, settings, briefings, fixes: dictationFixes }, id) });
   const assistant = new AssistantService({ db: conn, notes, settings, bus, llm: scheduler, knowledge, briefings });
   assistant.attach();   // live help while recording (off until switched on in Settings → Assistant)
   const google = new GoogleCalendar({ getConfig: () => settings.get('google'), saveConfig: (p) => settings.update({ google: { ...settings.get('google'), ...p } }), ...(connectorOptions.google || {}) });

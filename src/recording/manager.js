@@ -232,7 +232,7 @@ class RecordingManager {
   // Bias the live recognizer towards this meeting's words before any audio flows. Best effort: a failure here must
   // never stop a recording.
   async applyVocabulary(noteId) {
-    try { await this.engine.setHotwords?.(this.vocabulary && this.settings.get('asrHotwords') ? this.vocabulary(noteId) : []); } catch (e) { this.bus.publish('recording.warning', { message: `vocabulary: ${e.message}` }); }
+    try { await this.engine.setHotwords?.(this.termsFor(noteId)); } catch (e) { this.bus.publish('recording.warning', { message: `vocabulary: ${e.message}` }); }
   }
 
   // Live draft captions: draft words from a streaming model while people speak, replaced by the final text of the
@@ -757,6 +757,11 @@ class RecordingManager {
     a.done[ch] = to;
   }
 
+  // The words the recognizer is steered towards for this note: none when the person switched that off.
+  termsFor(noteId) {
+    try { return this.vocabulary && this.settings.get('asrHotwords') ? this.vocabulary(noteId) : []; } catch { return []; }
+  }
+
   // The stretches the speech engine missed, transcribed from the spool (Stop, before the speaker pass, which then sees them).
   // -> false when it could not be done now (the engine does not start): the spool is then kept for a background job.
   async transcribeGaps(a) {
@@ -765,7 +770,7 @@ class RecordingManager {
       for (const g of a.gaps[ch]) {
         if (g.done) continue;
         try {
-          const segs = await transcribePcm(this.engine, a.spool[ch].read(g.from, g.to), { channel: `recover:${ch}` });
+          const segs = await transcribePcm(this.engine, a.spool[ch].read(g.from, g.to), { channel: `recover:${ch}`, terms: this.termsFor(a.noteId) });
           for (const x of segs) this.saveRecovered(a, ch, g.from, x);
           g.done = true;
         } catch (e) { this.bus.publish('recording.warning', { message: `transcribing what the speech engine missed: ${e.message}` }); return false; }
@@ -1052,7 +1057,7 @@ class RecordingManager {
         if (!ok) { remaining.push(g); continue; }
         try {
           await this.ensureEngine('batch', { allowRestart: !this.active }); // never replaces the worker of a recording in progress
-          const segs = await transcribePcm(this.engine, sp.read(g.from, g.to), { channel: `recover:${noteId}:${ch}` });
+          const segs = await transcribePcm(this.engine, sp.read(g.from, g.to), { channel: `recover:${noteId}:${ch}`, terms: this.termsFor(noteId) });
           const rows = segs.map((x) => placeOnTimeline(ch, g.from, x, stretches)).filter(Boolean).map((r) => ({ ...r, speaker }));
           if (rows.length) this.notes.addSegments(noteId, rows);
           out.transcribed += rows.length;

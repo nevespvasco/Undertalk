@@ -70,9 +70,21 @@ function alignedCopy(buf) { // Int16Array views need an even byteOffset
   return buf.byteOffset % 2 === 0 ? buf : Buffer.from(buf);
 }
 
+// The recognizer (Parakeet TDT) reads nothing, or nonsense, from less than 1.5 s: a shorter stretch is filled up with
+// trailing silence, so a short reply ("yes", "ok, Tuesday") is heard too. Only what is decoded is padded: callers keep
+// the original samples for times, voice prints and turn splitting.
+const MIN_DECODE_SAMPLES = Math.round(RATE * 1.5);
+
+function padded(samples) {
+  if (samples.length >= MIN_DECODE_SAMPLES) return samples;
+  const out = new Float32Array(MIN_DECODE_SAMPLES);
+  out.set(samples);
+  return out;
+}
+
 function newStream(samples) {
   const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
-  stream.acceptWaveform({ samples, sampleRate: RATE });
+  stream.acceptWaveform({ samples: padded(samples), sampleRate: RATE });
   return stream;
 }
 

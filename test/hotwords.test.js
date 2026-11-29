@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { AsrEngine } = require('../src/asr/engine');
 const { loadVocab, piecesOf, tokenizeTerm, normalizeTerms, hotwordsString, meetingTerms, MAX_TERMS } = require('../src/asr/hotwords');
@@ -87,6 +88,32 @@ test('vocabulary for a note: calendar attendees, saved speakers and glossary fro
   assert.equal(nameFromEmail('x1@y.z'), '');
   assert.equal(nameFromEmail('info@acme.com'), 'Info');
   assert.equal(DEFAULTS.asrHotwords, true, 'on by default');
+});
+
+test('the meeting vocabulary also carries the dictation words and learned corrections, after the meeting\'s own terms', () => {
+  const notes = new Notes(open(':memory:'), new Bus());
+  const n = notes.create({ attendees: [{ name: 'Tiago Rocha' }] });
+  const settings = { get: (k) => ({ userName: '', dictation: { words: ['Zorblax'] } })[k] };
+  const fixes = { active: () => [{ to: 'Kubernetes' }] };
+  const t = termsForNote({ notes, settings, fixes }, n.id);
+  assert.deepEqual(t, ['Tiago Rocha', 'Tiago', 'Rocha', 'Zorblax', 'Kubernetes']);
+  assert.deepEqual(termsForNote({ notes, settings, fixes: { active: () => { throw new Error('boom'); } } }, n.id), ['Tiago Rocha', 'Tiago', 'Rocha', 'Zorblax'], 'a broken corrections store only means fewer words');
+});
+
+test('a batch worker is steered towards the terms of a note, and told again only when they change', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-bias-'));
+  const tokens = path.join(dir, 'tokens.txt');
+  fs.writeFileSync(tokens, [...MINI].map((p, i) => `${p} ${i}`).join('\n'));
+  const sent = [];
+  const w = { model: { kind: 'transducer', files: { tokens } }, dictPhrases: '', setHotwords: async (p) => { sent.push(p); } };
+  const engine = new AsrEngine();
+  await engine.biasWorker(w, ['Tiago']);
+  await engine.biasWorker(w, ['Tiago']);
+  assert.equal(sent.length, 1, 'same words: nothing sent');
+  await engine.biasWorker(w, []);
+  assert.deepEqual(sent.slice(1), [''], 'no words clears the biasing');
+  const plain = { model: { kind: 'whisper', files: {} }, dictPhrases: '', setHotwords: async () => { throw new Error('not for this model'); } };
+  await engine.biasWorker(plain, ['Tiago']);
 });
 
 // ---- the real model ----
