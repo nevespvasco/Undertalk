@@ -13,6 +13,7 @@ const MIN_READ_BYTES = 16000 * 2 * 1.5;         // the recognizer (Parakeet TDT)
 const READ_EVERY_BYTES = 16000 * 2 * 0.25;      // read the phrase again after this much new audio (a quarter of a second)...
 const READ_REST = 1.5;                          // ...and never sooner than this many times what the last reading took: at most ~40% of the time is spent reading
 const READ_MIN_SPEECH_MS = 300;                 // ...once this much of it is speech
+const TRACE = !!process.env.WB_DICTATION_TRACE;   // a recorded test: every meter reading is also emitted with what it was made from
 const METER_RANGE_DB = 28;                      // the meter shows the top 28 dB under the loudest recent speech
 const METER_START_DB = 30;                      // where its top starts, above the room's noise, before anyone has spoken
 const METER_FALL_DB_S = 1.5;                    // how fast the top comes back down
@@ -174,6 +175,7 @@ class Dictation extends EventEmitter {
     T.top = Math.max(db, (T.top ?? room + METER_START_DB) - METER_FALL_DB_S * dt, room + METER_RANGE_DB);
     const level = T.peak <= base ? 0 : Math.max(0, Math.min(1, (db - (T.top - METER_RANGE_DB)) / METER_RANGE_DB));
     this.emit('level', level);
+    if (TRACE) this.emit('meter', { at: t, rms: Math.round(T.peak), room: Math.round(base), top: Math.round(T.top), level });   // for a recorded test
     T.peak = 0;
   }
 

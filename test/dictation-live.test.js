@@ -279,3 +279,28 @@ test('the meter moves with a loud voice too: its scale follows the speaker inste
     assert.ok(speech.every((v) => v >= 0 && v <= 1));
   } finally { Date.now = realNow; }
 });
+
+test('a minute of talking does not turn the voice into "the room": soft syllables stay speech and the meter keeps moving', () => {
+  // Measured on a real take: the room at 19, the voice between 80 and 500, the person talking from the first instant. The room
+  // estimate followed everything under the speech threshold, soft syllables included, and sat at 100-300: half of the meter's
+  // readings were zero and soft speech counted as a pause.
+  const { PhraseCutter } = require('../src/dictation/phrases');
+  const tone = (amp, ms) => { const b = Buffer.alloc(Math.round(ms * 32)); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(amp * Math.sin(i / 2 / 3)), i); return b; };
+  const T = { cutter: new PhraseCutter(), levelAt: 0, peak: 0 };
+  const levels = []; let cuts = 0, clock = 1e12, worstRoom = 0; const realNow = Date.now;
+  Date.now = () => clock;
+  try {
+    const feed = (buf) => { for (let i = 0; i < buf.length; i += 320) { const b = buf.subarray(i, i + 320); cuts += T.cutter.push(b).length; clock += 10; Dictation.prototype.meter.call({ emit: (n, v) => { if (n === 'level') levels.push(v); } }, T, b); } };
+    for (let i = 0; i < 120; i++) {                     // one minute: loud, medium and soft syllables, a breath of room between words
+      feed(tone(700, 180)); feed(tone(350, 150)); feed(tone(110, 120)); feed(tone(27, 60));
+      if (i > 3) worstRoom = Math.max(worstRoom, T.cutter.floor);
+    }
+    assert.ok(worstRoom < 60, `the room estimate stays near the room (19), whatever is said: ${worstRoom.toFixed(0)}`);
+    const late = levels.slice(-600);                    // the last twenty seconds
+    assert.ok(late.reduce((a, b) => a + b, 0) / late.length > 0.3, 'the meter still follows the voice at the end');
+    assert.ok(late.filter((v) => v === 0).length < late.length * 0.3, 'and is not silent while the person talks');
+    assert.ok(cuts <= 7, `no pause is invented in unbroken speech (only the long-phrase limit cuts): ${cuts}`);
+    feed(tone(27, 700));                                // a real pause
+    assert.ok(T.cutter.quietMs >= 500 || cuts > 0, 'and a real pause is still heard as one');
+  } finally { Date.now = realNow; }
+});

@@ -11,6 +11,7 @@ const RATE = 16000;
 const FRAME = 480;                 // 30 ms
 const FRAME_BYTES = FRAME * 2;
 const FRAME_MS = (FRAME / RATE) * 1000;
+const FLOOR_RISE = 1.001;         // per 30 ms frame: about 3% a second
 
 class PhraseCutter {
   constructor({ pauseMs = 500, minSpeechMs = 300, softMaxMs = 9000, shortPauseMs = 200, hardMaxMs = 18000 } = {}) {
@@ -45,8 +46,11 @@ class PhraseCutter {
     this.level = level;
     if (this.floor === null) this.floor = Math.min(level, 200);   // the person may start talking at once: never start the floor at speech level
     const speech = level > Math.max(this.floor * 3, 80);   // 80: above the hiss of a quiet microphone, below a soft voice on one
-    // the floor follows quiet frames quickly and loud ones very slowly (a long phrase must not become the "floor")
-    this.floor = speech ? this.floor * 0.9998 + level * 0.0002 : this.floor * 0.95 + level * 0.05;
+    // The room's noise is the quietest the microphone gets: the estimate drops at once toward anything quieter and otherwise
+    // only creeps up (about 3% a second, for a room that really gets louder). It never follows what is merely "not speech":
+    // the softer parts of a voice are under the speech threshold too, and following them raised the "room" to the level of
+    // the voice itself within a minute of talking (measured: a room at 19 estimated at 300), so soft speech counted as silence.
+    this.floor = level < this.floor ? this.floor * 0.5 + level * 0.5 : Math.max(this.floor, 2) * FLOOR_RISE;
     if (speech) { this.started = true; this.speechMs += FRAME_MS; this.quietMs = 0; } else this.quietMs += FRAME_MS;
     const lenMs = (this.bytes / 2 / RATE) * 1000;
     if (!this.started) return lenMs >= this.softMaxMs ? this.cut() : null;   // a long quiet stretch: closed while nothing is being said

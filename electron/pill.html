@@ -17,7 +17,7 @@
   body { display: grid; place-items: start center; padding-top: 14px; font: 500 14px/1.3 "Mona Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   .pill {
     --level: 0;
-    display: flex; align-items: center; gap: 12px; height: 44px; min-width: 128px; max-width: 520px; padding: 0 16px 0 12px;
+    display: flex; align-items: center; gap: 12px; height: 44px; width: 440px; padding: 0 16px 0 12px;   /* one width: the microphone and the bars never move while the text grows */
     border-radius: 999px; color: #f4f4f6;
     background: linear-gradient(180deg, rgb(28 28 36 / .96), rgb(14 14 20 / .96));
     border: 1px solid rgb(255 255 255 / .12);
@@ -32,8 +32,8 @@
   .mic svg { width: 14px; height: 14px; stroke: var(--violet-2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .bars { flex: none; display: flex; align-items: center; gap: 3px; height: 26px; }
   .bars i { width: 3px; height: 22px; border-radius: 2px; background: linear-gradient(180deg, var(--violet-2), var(--violet)); transform: scaleY(.14); transform-origin: center; transition: transform .09s ease-out; }
-  .text { min-width: 0; overflow: hidden; white-space: nowrap; direction: rtl; text-overflow: ellipsis; color: #e9e9ee; letter-spacing: -.005em; }   /* rtl: when it is too long, the newest words stay in view */
-  .text bdi { direction: ltr; unicode-bidi: isolate; }
+  .text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; color: #e9e9ee; letter-spacing: -.005em; }   /* kept scrolled to its end (see show): the newest words stay in view */
+  .text.clipped { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }   /* older words fade out on the left */
   .text.hint { color: #8f8f9c; }
   /* reading the rest: the bars become one line of light moving across */
   .pill.busy .bars i { transition: none; animation: sweep 1s ease-in-out infinite; }
@@ -59,11 +59,13 @@
   const el = document.getElementById('pill'), bars = [...document.querySelectorAll('#bars i')], text = document.getElementById('text'), words = document.getElementById('words');
   const SHAPE = [0.45, 0.7, 0.9, 1, 0.85, 0.65, 0.4];   // the middle bars move most
   const LABEL = { listening: 'Listening…', transcribing: 'Writing…' };
-  let state = 'idle', smooth = 0, said = '', labels = LABEL;
+  let state = 'idle', smooth = 0, said = '', labels = LABEL, resting = true;
   const show = () => {
     const has = !!said;
     words.textContent = has ? said : (labels[state] || '');
     text.classList.toggle('hint', !has);
+    text.scrollLeft = text.scrollWidth;
+    text.classList.toggle('clipped', text.scrollWidth > text.clientWidth + 1);
   };
   window.pill = {
     // labels: the two short texts in the person's language
@@ -72,7 +74,7 @@
       state = s;
       el.classList.toggle('on', s !== 'idle');
       el.classList.toggle('busy', s === 'transcribing');
-      if (s === 'listening') { said = ''; smooth = 0; }
+      if (s === 'listening') { said = ''; smooth = 0; resting = true; }
       if (s !== 'listening') { el.style.setProperty('--level', '0'); for (const b of bars) b.style.transform = ''; }
       show();
     },
@@ -81,6 +83,8 @@
       if (state !== 'listening') return;
       const x = Math.min(1, Math.max(0, v));   // already a scale the eye reads evenly, sized to this voice (see Dictation.meter)
       smooth = x > smooth ? x : smooth * 0.72 + x * 0.28;
+      // silence: drawn once, then left alone (30 identical updates a second still cost a redraw each)
+      if (smooth < 0.005) { if (resting) return; resting = true; smooth = 0; } else resting = false;
       el.style.setProperty('--level', smooth.toFixed(3));
       for (let i = 0; i < bars.length; i++) {
         const wobble = 0.78 + 0.22 * Math.sin(performance.now() / 90 + i * 1.7);   // never above 1: a steady loud voice still moves

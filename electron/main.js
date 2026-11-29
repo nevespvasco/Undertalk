@@ -147,12 +147,21 @@ async function start() {
   // "does not move" was once the X server kept busy by the held shortcut, see native/x11/undertalk-x11.c; this line tells the
   // app's side of it.)
   const meter = { n: 0, max: 0, sum: 0 };
-  core.dictation.on('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); pillCall(`pill.level(${Number(v).toFixed(3)})`); });
+  let quiet = 0;   // silence is told to the indicator a few times (so it settles), then not at all until there is sound again
+  core.dictation.on('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); quiet = v > 0 ? 0 : quiet + 1; if (quiet <= 12) pillCall(`pill.level(${Number(v).toFixed(3)})`); });
   core.bus.subscribe((e) => {
     if (e.type !== 'dictation.state') return;
     if (e.data.state === 'listening') Object.assign(meter, { n: 0, max: 0, sum: 0 });
     else if (meter.n) { console.log(`dictation indicator: ${meter.n} loudness updates, loudest ${meter.max.toFixed(2)}, average ${(meter.sum / meter.n).toFixed(2)}`); meter.n = 0; }
   });
+  if (process.env.WB_DICTATION_TRACE) {   // a recorded test: every meter reading of a take, with its time, in the log
+    let rows = [];
+    core.dictation.on('meter', (m) => rows.push(`${m.at}:${m.rms}:${m.room}:${m.top}:${Math.round(m.level * 100)}`));
+    core.bus.subscribe((e) => {
+      if (e.type === 'dictation.partial') rows.push(`${Date.now()}:text`);
+      if (e.type === 'dictation.state' && e.data.state === 'idle' && rows.length) { console.log(`dictation meter trace (ms:rms:room:top dB:percent) ${rows.join(' ')}`); rows = []; }
+    });
+  }
   setTimeout(prepareDictation, 2500);   // once the app itself is up
   registerAssistantKeys();
 }
