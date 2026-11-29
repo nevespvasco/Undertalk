@@ -152,10 +152,24 @@ class Models {
   }
   vadInstalled() { return fs.existsSync(this.vadPath()); }
 
+  // What the benchmark measured for this model on this computer, kept in the model's own folder (so it goes when the model goes,
+  // and never travels with a backup to another machine): { loadMs, rtf, rssMB, clipMs, threads, at }, or null.
+  bench(id) {
+    try {
+      const b = JSON.parse(fs.readFileSync(path.join(this.modelDir(id), '.bench.json'), 'utf8'));
+      return b && Number.isFinite(b.loadMs) && Number.isFinite(b.rtf) ? b : null;
+    } catch { return null; }
+  }
+  saveBench(id, result) {
+    if (!this.isInstalled(id)) return false;
+    fs.writeFileSync(path.join(this.modelDir(id), '.bench.json'), JSON.stringify(result));
+    return true;
+  }
+
   list() {
     return this.catalog.map((m) => ({
       id: m.id, name: m.name, languages: m.languages, note: m.note, sizeMB: m.sizeMB, kind: m.kind, role: m.role || 'main',
-      installed: this.isInstalled(m.id),
+      installed: this.isInstalled(m.id), measured: this.bench(m.id),
       downloading: this.downloads.has(m.id) ? this.downloads.get(m.id).progress : null,
     }));
   }

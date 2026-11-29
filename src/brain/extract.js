@@ -71,7 +71,7 @@ async function extractAssertions(deps, noteId, { signal } = {}) {
     n++;
     const body = win.map((l) => `[${l.id} ${clock(l.seg.startMs)}] ${neutralizeTags(l.label)}: ${neutralizeTags(l.text)}`).join('\n');
     let reply, finish = null;
-    try { reply = await llm.complete([{ role: 'system', content: SYSTEM }, { role: 'user', content: `<transcript>\n${body}\n</transcript>` }], { signal, temperature: 0.1, maxTokens: MAX_TOKENS, reasoning: 'off', onFinish: (r) => { finish = r; } }); } catch (e) { if (e.name === 'AbortError') throw e; dropped++; continue; }
+    try { reply = await llm.complete([{ role: 'system', content: SYSTEM }, { role: 'user', content: `<transcript>\n${body}\n</transcript>` }], { signal, task: 'decisions', temperature: 0.1, maxTokens: MAX_TOKENS, reasoning: 'off', onFinish: (r) => { finish = r; } }); } catch (e) { if (e.name === 'AbortError') throw e; dropped++; continue; }
     let parsed;
     try { parsed = parseJsonReply(reply); } catch { parsed = { value: null, truncated: false }; }
     if (parsed.truncated || finish === 'length') truncated++;

@@ -33,7 +33,7 @@ async function produceScript({ llm, messages, signal, firstTokenMs = 15000, wait
   };
   try {
     // reasoning 'off': a reasoning model left to think first misses the first-token limit every time
-    for await (const delta of llm.stream(messages, { signal: ctl.signal, maxTokens, temperature, reasoning: 'off', onStart: () => { if (!heard) arm(firstTokenMs); }, onProgress: alive })) {
+    for await (const delta of llm.stream(messages, { signal: ctl.signal, task: 'assistant', maxTokens, temperature, reasoning: 'off', onStart: () => { if (!heard) arm(firstTokenMs); }, onProgress: alive })) {
       if (!heard) alive();
       close(split.push(delta));
       const open = split.open();

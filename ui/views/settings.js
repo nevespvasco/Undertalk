@@ -5,7 +5,7 @@ import { listMicrophones } from '../capture.js';
 import { openExport } from './transfer.js';
 import * as meetPanel from './meet-panel.js';
 import { openSetup } from './setup.js';
-import { SETTINGS_SECTIONS } from '../nav.js';
+import { SETTINGS_SECTIONS, SETTINGS_GROUPS } from '../nav.js';
 import { isThisComputer } from '../locality.js';
 
 const SECTIONS = SETTINGS_SECTIONS;   // shared with the Setup door's panel (ui/nav.js)
@@ -79,7 +79,7 @@ const modelNote = (note = '') => { const first = note.split(/(?<=\.)\s+/)[0]; re
 export async function render(main, { parts, alive = () => true }) {
   const sec = SECTIONS.some(([k]) => k === parts[1]) ? parts[1] : 'account';
   const shell = (inner) => `<div class="page"><div class="page-head"><div><h1>${t('Settings')}</h1></div><button class="btn sm" data-setup-check>${icon('check', 'sm')} ${t('Setup check')}</button></div>
-    ${policyBanner()}${secretsBanner()}<div class="settings-layout"><nav class="settings-nav">${SECTIONS.map(([k, l, ic]) => `<a class="navlink" href="#/settings/${k}" ${k === sec ? 'aria-current="page"' : ''}>${icon(ic)}<span class="lbl">${t(l)}</span></a>`).join('')}</nav>
+    ${policyBanner()}${secretsBanner()}<div class="settings-layout"><nav class="settings-nav">${SETTINGS_GROUPS.map(([g, gl]) => `<div class="side-label">${t(gl)}</div>${SECTIONS.filter((x) => x[3] === g).map(([k, l, ic]) => `<a class="navlink" href="#/settings/${k}" ${k === sec ? 'aria-current="page"' : ''}>${icon(ic)}<span class="lbl">${t(l)}</span></a>`).join('')}`).join('')}</nav>
     <div id="secbody" class="set-section" data-sec="${sec}">${inner}</div></div></div>`;
   // Re-rendering the section already on screen (removing a model, a download finishing…) must not jump the page:
   // build the new content first, swap it in one go, and put the scroll position back.
@@ -147,7 +147,7 @@ const SECTION = {
   async account() {
     const s = S.settings;
     const [acc, voices] = await Promise.all([api('GET', '/api/account'), api('GET', '/api/voices')]);
-    const mb = (b) => `${(b / 1048576).toFixed(b > 1e8 ? 0 : 1)} MB`;
+    const size = (b) => (b >= 1e9 ? `${(b / 1073741824).toFixed(2)} GB` : `${(Math.max(0, b) / 1048576).toFixed(b > 1e8 ? 0 : 1)} MB`);
     return `<section class="panel"><div class="panel-head"><h3>${t('Account management')}</h3><span class="badge">${t('Local account')}</span></div>
         ${rowTip(t('Your name'), t('So summaries know who “Me” is, and your lines are labelled with it.'), `<input id="set-name" value="${esc(s.userName)}" placeholder="${t('Your name')}">`)}
         ${rowTip(t('Your email'), t('Used to tell internal from external meetings.'), `<input id="set-email" type="email" value="${esc(s.userEmail)}" placeholder="you@company.com">`)}
@@ -156,7 +156,11 @@ const SECTION = {
       <section class="panel"><div class="panel-head"><h3>${t('Your data')}</h3></div>
         <div class="small muted">${t('There is no cloud account: everything stays on this computer.')}</div>
         <div class="stats-row mt-s"><div class="card stat"><b>${acc.stats.notes}</b><span>${t('Meetings')}</span></div><div class="card stat"><b>${acc.stats.segments}</b><span>${t('Transcript lines')}</span></div><div class="card stat"><b>${acc.stats.topics}</b><span>${t('Topics')}</span></div><div class="card stat"><b>${acc.stats.voices}</b><span>${t('Saved voices')}</span></div></div>
-        <div class="small mt-s">${t('Data')}: <code>${esc(acc.dataDir)}</code> · ${mb(acc.sizes.dataBytes)}<br>${t('Speech models')}: <code>${esc(acc.modelsDir)}</code> · ${mb(acc.sizes.modelBytes)} · v${esc(S.state?.version || '')}</div>
+        <div class="list mt-s data-where">
+          <div class="li">${icon('folder')}<div class="grow"><div class="main-t">${t('Your meetings and notes')}</div><div class="small muted">${size(acc.sizes.dataBytes)}</div></div><button class="btn sm" data-act="reveal-data" title="${esc(acc.dataDir)}">${icon('external', 'sm')} ${t('Open folder')}</button></div>
+          <div class="li">${icon('mic')}<div class="grow"><div class="main-t">${t('Speech models')}</div><div class="small muted">${acc.sizes.modelBytes > 1048576 ? size(acc.sizes.modelBytes) : t('None downloaded yet')}</div></div><button class="btn sm" data-act="reveal-models" title="${esc(acc.modelsDir)}">${icon('external', 'sm')} ${t('Open folder')}</button></div>
+          <div class="li">${icon('info')}<div class="grow"><div class="main-t">${t('Version')}</div></div><span class="small muted">${esc(S.state?.version || '')}</span></div>
+        </div>
         <div class="row wrap mt-s"><button class="btn" data-act="exp-json">${icon('download', 'sm')} ${t('Full backup (JSON)')}</button><button class="btn" data-act="exp-md">${icon('download', 'sm')} ${t('All notes (Markdown)')}</button><button class="btn" data-act="exp-more">${icon('share', 'sm')} ${t('More export options…')}</button></div>
       </section>
       <section class="panel"><div class="panel-head"><h3>${icon('lock')} ${t('App lock')} ${tip(t('A passphrase that locks the app when you open it and after a while without use. This is a lock screen: it keeps someone at your open computer out, but it does not encrypt the files on disk. For that, use your computer’s disk encryption (FileVault, BitLocker, LUKS).'))}</h3><span class="badge" id="lk-state"></span></div>
@@ -230,10 +234,63 @@ const SECTION = {
       ${togTip('set-hotwords', s.asrHotwords, t('Recognise names and terms from the meeting'), t('Attendees, glossary terms and saved speakers are given to the speech model as hints, so rare names are spelled right. Uses a little more CPU.'))}
       ${(() => { const h = draftHint(); return tog('set-livedraft', s.liveDraft, t('Show draft words while people speak'), h.sub, h.about); })()}
       ${adviceCard(S.state?.modelAdvice)}
-      ${row(t('Use'), '', `<select id="set-asr"><option value="auto">${t('Automatic (best installed)')}</option>${S.models.filter((m) => m.installed && m.role !== 'draft').map((m) => `<option value="${m.id}" ${s.asrModel === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`)}
+      ${rowTip(t('Which model'), t('Which speech model the meetings, imported audio and dictation use is chosen in Models & performance, where each feature has its own row and the reason for it.'), `<a class="btn sm" href="#/settings/models">${icon('sparkles', 'sm')} ${t('Models & performance')}</a>`)}
       <div class="stack mt-s">${S.models.map((m) => `<div class="card row"><div class="grow"><div class="row wrap" style="gap:6px"><b>${esc(m.name)}</b><span class="badge">${m.sizeMB} MB</span>${m.installed ? `<span class="badge ok">${t('installed')}</span>` : ''}${fitBadge(m.id)}${whenTip(m.id)}</div><div class="small muted">${modelNote(m.note)}</div>
         ${m.downloading != null ? `<div class="progress mt-s"><i data-model-progress="${m.id}" style="width:${Math.round(m.downloading * 100)}%"></i></div>` : ''}</div>
         ${m.installed ? `<button class="btn sm" data-model-remove="${m.id}">${t('Remove')}</button>` : m.downloading != null ? `<button class="btn sm" data-model-cancel="${m.id}">${t('Cancel')}</button>` : `<button class="btn sm primary" data-model-install="${m.id}">${icon('download', 'sm')} ${t('Download')}</button>`}</div>`).join('')}</div></section>`;
+  },
+  // Which model each feature uses. The adviser (src/asr/choice.js) works it out from the computer, the installed models and the
+  // language; the server sends the result in the state. One row per feature, written out in full so the settings search finds each.
+  async models() {
+    const s = S.settings, adv = S.state?.speechAdvice, f = adv?.features || {};
+    const text = (await api('GET', '/api/advice').catch(() => null))?.llm;   // the text models: asked of the server, so it may take a moment
+    const installed = S.models.filter((m) => m.installed && m.role !== 'draft');
+    const name = (id) => installed.find((m) => m.id === id)?.name || id || t('None installed');
+    const options = (current) => `<option value="auto" ${!current || current === 'auto' ? 'selected' : ''}>${t('Automatic')}</option>${installed.map((m) => `<option value="${m.id}" ${current === m.id ? 'selected' : ''}>${esc(m.name)} · ${m.sizeMB} MB</option>`).join('')}`;
+    // why, in a sentence: the adviser sends a code and the numbers
+    const why = (r = {}) => ({
+      'chosen': t('You chose this one.'),
+      'best-for-computer': t('The best for this computer ({gb} GB of memory, {cores} cores).', { gb: r.memGB, cores: r.cores }),
+      'follows-meetings': t('Imported audio uses the same model as meetings.'),
+      'same-as-meetings': t('The same model as meetings ({mb} MB): one copy in memory, and it is accurate in every language.', { mb: r.sizeMB }),
+      'same-as-meetings-measured': t('The same model as meetings: {rssMB} MB in memory, loads in {s} s, reads {x}× faster than speech.', { rssMB: r.rssMB, s: (r.loadMs / 1000).toFixed(1), x: Math.round(1 / (r.rtf || 1)) }),
+      'multilingual-needed': t('A lighter model exists ({mb} MB) but it only knows English. This one is accurate in every language, so it stays.', { mb: r.light }),
+      'not-only-english': t('Your dictations are not all in English ({pct}% of the words are another language), so the English-only model is not used.', { pct: r.other }),
+      'english-light': t('Your language is English: this model is {mb} MB instead of {big} MB, with the same accuracy in English.', { mb: r.sizeMB, big: r.meetingsMB }),
+    }[r.code] || '');
+    const pick = (id) => `<b>${esc(name(id))}</b>`;
+    const suggestion = (x, key) => (adv?.mode === 'suggest' && x?.differs ? `<button class="btn sm" data-act="mc-apply" data-key="${key}" data-model="${esc(x.auto)}">${t('Apply')}: ${esc(name(x.auto))}</button>` : '');
+    const keep = s.dictation.keepReady || 'recent';
+    // the small quick text tasks (titles, term cards, rules, ordering excerpts): the adviser's sentence, from a code and numbers
+    const q = text?.quick;
+    const textWhy = (r = {}) => ({
+      'chosen': t('You chose this one.'),
+      'same-as-main': t('You chose to use the main model for everything.'),
+      'smaller': t('{quick} ({quickMB} MB) is much smaller than {main} ({mainMB} MB), so titles, term cards, rules and the ordering of excerpts come back sooner and hold less memory. Everything else stays on {main}.', { quick: r.quick, quickMB: r.quickMB, main: r.main, mainMB: r.mainMB }),
+      'one-model': t('No installed model is small enough to help (at most half the size of {main}) and safe to use, so {main} does everything.', { main: r.main }),
+      'manual-only': r.ollama ? t('The AI server is not on this computer, so the model for quick tasks is yours to choose.') : t('This server does not say how big its models are, so the model for quick tasks is yours to choose.'),
+      'cannot-list': t('The AI server did not answer, so there is nothing to compare yet.'),
+      'no-main-model': t('Choose a main model in the AI settings first: the quick one is picked relative to it.'),
+      'main-unknown': t('The server does not list {main}, so there is nothing to compare yet.', { main: r.main }),
+    }[r.code] || '');
+    const quickOptions = () => `<option value="auto" ${s.llm.quickModel === 'auto' ? 'selected' : ''}>${t('Automatic')}</option><option value="" ${s.llm.quickModel === '' ? 'selected' : ''}>${t('The main model for everything')}</option>${(text?.models || []).filter((m) => m.name !== s.llm.model).map((m) => `<option value="${esc(m.name)}" ${s.llm.quickModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.sizeMB ? ` · ${m.sizeMB} MB` : ''}</option>`).join('')}`;
+    const textPanel = q ? `<section class="panel"><div class="panel-head"><h3>${t('Text AI')} ${tip(t('Most of what the AI does here uses the model you chose in the AI settings. Four small jobs do not need it: the meeting title, term cards, turning a sentence into a rule and ordering excerpts. They can run on a smaller model that answers sooner and holds less memory. It is only chosen when it is safe, and never while the live assistant is working.'))}</h3></div>
+      ${rowTip(t('Quick tasks'), `<p>${textWhy(q.reason)}</p>${(text.candidates || []).filter((c) => c.verdict === 'no').slice(0, 4).map((c) => `<p><b>${esc(c.name)}</b>: ${{ 'embedding-model': t('makes search vectors, not text.'), 'thinking-cutoff': t('has been cut off while thinking.'), 'not-much-smaller': t('{mb} MB: not much smaller than the main model.', { mb: c.sizeMB }), 'size-unknown': t('its size is not known.') }[c.why.code] || ''}</p>`).join('')}`, `<select id="mc-quick">${quickOptions()}</select>`)}
+      <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: <b>${esc(q.pick || s.llm.model || t('The main model for everything'))}</b></span>${text.mode === 'suggest' && q.differs ? `<button class="btn sm" data-act="mc-apply-quick" data-model="${esc(q.auto)}">${t('Apply')}: ${esc(q.auto)}</button>` : ''}</div></section>` : '';
+    return `<section class="panel"><div class="panel-head"><h3>${t('Models & performance')} ${tip(t('Each feature can use a different model, so a light job does not carry a heavy one. Automatic picks for you from this computer, the models you have installed and your language, and says why. You can choose any feature by hand.'))}</h3></div>
+      ${rowTip(t('When models are chosen'), `<p>${t('Automatic: every feature set to Automatic uses what the computer advises.')}</p><p>${t('Only suggest: nothing changes by itself; the advice shows next to each feature with a button to apply it.')}</p>`, `<select id="mc-choice"><option value="auto" ${s.modelChoice !== 'suggest' ? 'selected' : ''}>${t('Automatic')}</option><option value="suggest" ${s.modelChoice === 'suggest' ? 'selected' : ''}>${t('Only suggest')}</option></select>`)}
+      <div class="small muted mt-s">${adv ? t('This computer: {gb} GB of memory, {cores} cores.', { gb: adv.machine.memGB, cores: adv.machine.cores }) : ''}</div></section>
+      <section class="panel"><div class="panel-head"><h3>${t('Speech recognition')}</h3></div>
+      ${rowTip(t('Meetings and imported audio'), `<p>${why(f.meetings?.reason)}</p>`, `<select id="mc-meetings">${options(s.asrModel)}</select>`)}
+      <div class="small muted mt-s mc-now">${t('Using')}: ${pick(f.meetings?.pick)}</div>
+      ${rowTip(t('Dictation'), `<p>${why(f.dictation?.reason)}</p>${(f.dictation?.alternatives || []).map((a) => `<p><b>${esc(name(a.id))}</b>: ${a.why.code === 'english-only' ? t('{mb} MB, English only.', { mb: a.why.sizeMB }) : a.why.code === 'whisper-less-exact' ? t('{mb} MB, less accurate and cannot be given your own words.', { mb: a.why.sizeMB }) : ''}</p>`).join('')}`, `<select id="mc-dictation">${options(s.dictation.model)}</select>`)}
+      <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: ${pick(f.dictation?.pick)}</span>${suggestion(f.dictation, 'dictation')}</div>
+      ${rowTip(t('Keep the dictation engine ready'), `<p>${t('Always: loaded when the app starts and never unloaded. Fastest, uses about 780 MB all the time.')}</p><p>${t('When used recently: loaded at the first dictation, unloaded after 10 minutes without one. The first dictation after a pause shows its words about 1.8 s later; nothing you say is lost.')}</p><p>${t('Only while dictating: unloaded half a minute after each dictation. Uses the least memory.')}</p>`, `<select id="mc-keep"><option value="recent" ${keep === 'recent' ? 'selected' : ''}>${t('When used recently')}</option><option value="always" ${keep === 'always' ? 'selected' : ''}>${t('Always')}</option><option value="never" ${keep === 'never' ? 'selected' : ''}>${t('Only while dictating')}</option></select>`)}
+      <p class="small muted mt-s"><a href="#/settings/audio">${t('Download or remove speech models')}</a></p></section>
+      ${textPanel}
+      <section class="panel"><div class="panel-head"><h3>${t('Measure on this computer')} ${tip(t('Loads each installed speech model once, one after the other, and times it on a short clip: how long it takes to load, how much faster than speech it reads, and how much memory it holds. It only runs when you press the button, never while you record or dictate, and it stops if you start. The advice above then quotes these numbers.'))}</h3></div>
+        <div class="list">${installed.map((m) => `<div class="li"><div class="grow"><div class="main-t">${esc(m.name)}</div><div class="small muted">${m.measured ? `${t('Loads in {s} s', { s: (m.measured.loadMs / 1000).toFixed(1) })} · ${t('{x}× faster than speech', { x: Math.max(1, Math.round(1 / (m.measured.rtf || 1))) })} · ${m.measured.rssMB} MB` : t('Not measured yet')}</div></div>${m.measured ? `<span class="badge">${new Date(m.measured.at).toLocaleDateString()}</span>` : ''}</div>`).join('') || `<p class="small muted">${t('None installed')}</p>`}</div>
+        <div class="row mt-s"><button class="btn" data-act="mc-measure" ${installed.length ? '' : 'disabled'}>${icon('refresh', 'sm')} ${t('Measure on this computer')}</button><span class="small muted" id="mc-measure-status"></span></div></section>`;
   },
   async ai() {
     const l = S.settings.llm;
@@ -323,6 +380,7 @@ const SECTION = {
       ${row(t('How the shortcut works'), '', `<select id="dict-mode"><option value="hold" ${d.mode === 'hold' ? 'selected' : ''}>${t('Hold to talk, double-tap to keep listening')}</option><option value="toggle" ${d.mode === 'toggle' ? 'selected' : ''}>${t('Press to start, press again to stop')}</option></select>`)}
       ${mode === 'hold-unsupported' ? `<div class="banner warn small">${t('Holding the key needs the Linux X11 helper. On this computer the shortcut works as: press to start, press again to stop.')}</div>` : ''}
       ${tog('dict-paste', d.autoPaste, t('Paste into the focused app'), t('Otherwise the text is copied.'))}
+      ${rowTip(t('Type the words'), `<p>${t('At each pause: every phrase is typed as soon as you pause, read with all of its context. The most accurate.')}</p><p>${t('As I speak: words are typed while you are still talking. Fastest to appear, but a word already typed is not corrected.')}</p><p>${t('When I stop: everything is typed at once when you let go.')}</p><p>${t('In every case the indicator shows what is being heard while you talk.')}</p>`, `<select id="dict-typing">${[['phrases', 'At each pause'], ['words', 'As I speak'], ['end', 'When I stop']].map(([v, l]) => `<option value="${v}" ${(d.typing || 'phrases') === v ? 'selected' : ''}>${t(l)}</option>`).join('')}</select>`)}
       ${togTip('dict-history', d.history !== false, t('Keep what I dictate'), t('Saved on this computer in Dictations, where you can search and fix it.'))}
       <div class="row mt-s"><button class="btn primary" data-act="dict-save">${t('Save')}</button><button class="btn" data-act="dict-try">${icon('mic', 'sm')} ${t('Try it')}</button><span id="dict-result" class="small"></span></div>
       ${S.state?.capabilities?.paste === false ? `<div class="banner warn small mt-s">${(S.state.capabilities.notes || []).map(esc).join('<br>') || t('Auto-paste is not available here; text is copied instead.')}</div>` : ''}</section>
@@ -347,6 +405,7 @@ function bind(main, sec, body) {
     'set-lang': (v) => ({ language: v }), 'set-detect': (v) => ({ detectMeetings: v }), 'set-updates': (v) => ({ checkUpdates: v }), 'set-autorec': (v) => ({ autoRecord: v }), 'set-ptx': (v) => ({ platformTranscript: v }), 'set-autostop': (v) => ({ autoStop: v }), 'set-perapp': (v) => ({ perAppCapture: v }), 'set-capture': (v) => ({ captureCalendar: v }), 'set-consent': (v) => ({ consentPreset: v }),
     'set-notify': (v) => ({ notifyUpcoming: v }), 'set-autosum': (v) => ({ autoSummarize: v }), 'set-insights': (v) => ({ autoInsights: v }), 'def-tpl': (v) => ({ defaultTemplate: v }),
     'set-mic': (v) => ({ micEnabled: v }), 'set-sys': (v) => ({ systemAudioEnabled: v }), 'set-echo': (v) => ({ echoDedupe: v }), 'set-speakers': (v) => ({ speakerDetection: v }), 'set-refine': (v) => ({ speakerRefine: v }), 'set-counthint': (v) => ({ speakerCountHint: v }), 'set-diarize': (v) => ({ speakerDiarize: v }), 'set-splitlive': (v) => ({ speakerSplitLive: v }), 'set-pipeline': (v) => ({ speakerPipeline: v ? 'owned' : 'sherpa' }), 'set-float': (v) => ({ floatingRecorder: v }), 'set-names-text': (v) => ({ speakerNamesFromTranscript: v }), 'set-device': (v) => ({ micDevice: v }), 'set-asr': (v) => ({ asrModel: v }), 'set-aec': (v) => ({ echoCancel: v }), 'set-ns': (v) => ({ micNoiseSuppression: v }), 'set-agc': (v) => ({ micAutoGain: v }), 'set-hotwords': (v) => ({ asrHotwords: v }), 'set-livedraft': (v) => ({ liveDraft: v }),
+    'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }), 'mc-quick': (v) => ({ llm: { quickModel: v } }),
     'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
@@ -364,6 +423,7 @@ function bind(main, sec, body) {
       await save(patch);
       if (e.target.id === 'set-collapsed') { document.getElementById('app')?.classList.toggle('collapsed', !!S.settings.sidebarCollapsed); done(t('Saved')); }   // a class on the app: no reload needed
       else if (['set-lang', 'set-speakers'].includes(e.target.id)) location.reload();
+      else if (e.target.id.startsWith('mc-')) { S.state = await api('GET', '/api/state'); await rerender(); }   // what is used now follows what was chosen
       else if (e.target.id.startsWith('tr-') || ['tp-enabled', 'tp-scroll'].includes(e.target.id)) await rerender();   // what shows depends on these   // the list of languages, and what shows when translation is on
       else done(t('Saved'));
     } catch (err) { fail(err); }
@@ -384,6 +444,13 @@ function bind(main, sec, body) {
         body.querySelector('#as-keys-result').textContent = t('Saved');
       }
       else if (b.dataset.act === 'bk-now') { const r = await api('POST', '/api/backup'); done(t('Backup saved: {name}', { name: r.name })); $('#bk-detail')?.replaceChildren(t('Last backup: {when}', { when: new Date().toLocaleString() })); }
+      else if (b.dataset.act === 'reveal-data' || b.dataset.act === 'reveal-models') await api('POST', '/api/account/reveal', { what: b.dataset.act === 'reveal-models' ? 'models' : 'data' });
+      else if (b.dataset.act === 'mc-measure') {
+        b.disabled = true;
+        try { await api('POST', '/api/models/measure', {}); $('#mc-measure-status', body).textContent = t('Measuring… one model at a time, this takes about a minute.'); } catch (err) { b.disabled = false; throw err; }
+      }
+      else if (b.dataset.act === 'mc-apply-quick') { await save({ llm: { quickModel: b.dataset.model } }); await rerender(); }
+      else if (b.dataset.act === 'mc-apply') { await save({ dictation: { model: b.dataset.model } }); S.state = await api('GET', '/api/state'); await rerender(); }
       else if (b.dataset.act === 'exp-json') await download('/api/account/export');
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
       else if (b.dataset.act === 'exp-more') await openExport([]);
@@ -411,7 +478,7 @@ function bind(main, sec, body) {
       else if (b.dataset.act === 'llm-save') { await save({ llm: llmForm() }); $('#llm-result').textContent = '✓'; S.state = await api('GET', '/api/state'); }
       else if (b.dataset.act === 'llm-list') { await save({ llm: llmForm() }); const r = await api('GET', '/api/llm/models'); $('#llm-models').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join(''); $('#llm-result').textContent = t('{n} models', { n: r.models.length }); if (!$('#llm-model').value && r.models[0]) $('#llm-model').value = r.models[0]; }
       else if (b.dataset.act === 'llm-test') { await save({ llm: llmForm() }); $('#llm-result').textContent = '…'; const r = await api('POST', '/api/llm/test'); $('#llm-result').textContent = r.ok ? `✓ ${r.model}` : `✗ ${r.error}`; S.state = await api('GET', '/api/state'); }
-      else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
+      else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, typing: $('#dict-typing').value, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
       else if (b.dataset.act === 'dict-words-save') { await save({ dictation: { ...S.settings.dictation, words: $('#dict-words').value.split('\n') } }); $('#dict-words-result').textContent = '✓'; }
       else if (b.dataset.act === 'fix-add') { await api('POST', '/api/dictation/fixes', { from: $('#fix-from').value, to: $('#fix-to').value }); await rerender(); }
       else if (b.dataset.act === 'dict-try') {
@@ -432,7 +499,7 @@ function bind(main, sec, body) {
   if (modelListener) window.removeEventListener('wb:event', modelListener);
   modelListener = null;
   if (sec === 'meetings') meetPanel.bind(body, rerender);
-  if (sec !== 'audio') return;
+  if (sec !== 'audio' && sec !== 'models') return;   // both pages show models: installed, removed, measured
   let pending = 0;
   const later = (refreshState) => {
     clearTimeout(pending);
@@ -442,7 +509,8 @@ function bind(main, sec, body) {
     const { type, data } = ev.detail;
     if (S.view.name !== 'settings') { window.removeEventListener('wb:event', onEv); if (modelListener === onEv) modelListener = null; return; }
     if (type === 'model.progress') { const bar = $(`[data-model-progress="${data.id}"]`); if (bar) bar.style.width = `${Math.round(data.progress * 100)}%`; else later(false); }
-    if (['model.installed', 'model.removed', 'model.error'].includes(type)) later(true);
+    if (type === 'model.measuring') { const el = $('#mc-measure-status', body); if (el) el.textContent = t('Measuring {name}…', { name: S.models.find((m) => m.id === data.id)?.name || data.id }); }
+    if (['model.installed', 'model.removed', 'model.error', 'model.measured', 'model.measure-done'].includes(type)) later(true);
   };
   modelListener = onEv;
   window.addEventListener('wb:event', onEv, { signal });

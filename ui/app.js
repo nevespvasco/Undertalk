@@ -1,4 +1,4 @@
-import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel, tip } from './lib.js';
+import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel, tip, findOnPage } from './lib.js';
 import { logo } from './icons.js';
 import { setLang } from './i18n.js';
 import { events, ApiError } from './api.js';
@@ -94,7 +94,7 @@ async function route() {
     main.innerHTML = `<div class="page"><div class="banner danger mt" role="alert">${icon('alert')}<div class="grow">${esc(e.message)}</div><a class="btn sm" href="#/">${t('Home')}</a></div></div>`;
   } finally {
     clearTimeout(slow);
-    if (alive()) { appEl.classList.remove('loading'); main.removeAttribute('aria-busy'); shownSeq = seq; if (main.firstElementChild) main.firstElementChild.dataset.route = seq; }
+    if (alive()) { appEl.classList.remove('loading'); main.removeAttribute('aria-busy'); shownSeq = seq; if (main.firstElementChild) main.firstElementChild.dataset.route = seq; if (params.get('find')) findOnPage(main, params.get('find')); }
     // A page that does not check alive() came back late and replaced the newer page that was already drawn: draw that one again
     else if (shownSeq > seq && main.firstElementChild?.dataset.route !== String(shownSeq)) route().catch(fail);
   }
@@ -133,7 +133,8 @@ export function renderSidebar() {
   const link = (l) => navlink(l.href, icon(l.icon), t(l.label), { count: l.count ? counts[l.count] : 0, current: isCurrent(l, S.view) ? 'aria-current="page"' : '', title: l.title ? t(l.title) : undefined });
   const spaces = () => sideGroup('spaces', t('Spaces'), 'new-space', t('New space'), S.spaces.map((f) => ({ on: inMeetings && p.get('space') === f.id, html: navlink(`#/meetings?space=${f.id}`, icon('folder'), f.name, { count: f.notes, current: inMeetings && p.get('space') === f.id ? 'aria-current="page"' : '' }) })), t('Group meetings into spaces'));
   const tags = () => sideGroup('tags', t('Tags'), 'new-tag', t('New tag'), S.tags.map((tg) => ({ on: inMeetings && p.get('tag') === tg.id, html: `<a class="navlink" href="#/meetings?tag=${tg.id}" ${inMeetings && p.get('tag') === tg.id ? 'aria-current="page"' : ''} title="${esc(tg.name)}" data-tag="${tg.id}"><span class="tagdot" style="background:${tg.color}"></span><span class="lbl">${esc(tg.name)}</span><span class="count">${tg.notes || ''}</span></a>` })), t('No tags yet'));
-  const section = (s) => (s.special === 'spaces' ? spaces() : s.special === 'tags' ? tags()
+  const settingsSearch = () => `<button type="button" class="side-search" data-act="search-settings">${icon('search', 'sm')}<span class="grow">${t('Search settings…')}</span><kbd>Ctrl K</kbd></button>`;
+  const section = (s) => (s.special === 'spaces' ? spaces() : s.special === 'tags' ? tags() : s.special === 'settings-search' ? settingsSearch()
     : `${s.label ? `<div class="side-label">${t(s.label)}</div>` : ''}<nav class="nav">${s.links.map(link).join('')}</nav>${s.note ? `<p class="door-note">${t(s.note)}</p>` : ''}`);
   const rec = S.rec?.active;
   const collapsed = !!S.settings?.sidebarCollapsed;
@@ -176,6 +177,7 @@ sidebar.addEventListener('click', async (e) => {
     else if (a === 'side-toggle') { const k = e.target.closest('[data-group]').dataset.group; try { localStorage.setItem(`wb.side.${k}`, sideClosed(k) ? '1' : '0'); } catch { /* remembered for this view only */ } renderSidebar(); }
     else if (a === 'side-all') { const k = e.target.closest('[data-group]').dataset.group; if (!sideAll.delete(k)) sideAll.add(k); renderSidebar(); if (sideAll.has(k)) sidebar.querySelector(`[data-group="${k}"] .side-list`)?.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'record') void startRecording(null);   // startRecording reports its own errors
+    else if (a === 'search-settings') openPalette('', { kind: 'settings' });
     else if (a === 'rec-open') go(`#/note/${S.rec.noteId}`);
     else if (a === 'collapse') { S.settings = await api('PUT', '/api/settings', { sidebarCollapsed: !S.settings.sidebarCollapsed }); applyTheme(); }
     else if (a === 'new-space') { const name = await promptDialog(t('New space'), '', { placeholder: t('e.g. Customers, Hiring, Product') }); if (name) { const sp = await api('POST', '/api/spaces', { name }); await refreshCounts(); go(`#/meetings?space=${sp.id}`); } }
@@ -312,6 +314,7 @@ function connectEvents() {
     'meeting.autostart-failed': (d) => fail(d.message),
     'meeting.starting': (d) => { if (!S.rec.active && S.settings.captureCalendar === 'off') S.startingToast = toast(t('“{title}” is starting', { title: d.event.summary }), { iconName: 'calendar', timeout: 0, actions: [{ label: t('Take notes'), primary: true, run: () => takeNotesFor({ title: d.event.summary, uid: d.event.uid, start: d.event.start, attendees: d.event.attendees, url: d.event.url }, { record: true }) }, { label: t('Prepare'), keep: false, run: () => openBrief({ title: d.event.summary, start: d.event.start, attendees: d.event.attendees }) }, { label: t('Dismiss'), run: () => {} }] }); },
     'model.installed': async () => { S.state = await api('GET', '/api/state'); S.models = await api('GET', '/api/models'); },
+    'model.measure-done': async () => { S.state = await api('GET', '/api/state'); S.models = await api('GET', '/api/models'); },
     'model.error': (d) => fail(d.message),
     'import.done': (d) => { bump(); toast(t('Imported and transcribed ({n} lines)', { n: d.segments }), { ok: true, actions: [{ label: t('Open'), run: () => go(`#/note/${d.noteId}`) }] }); },
     'import.failed': (d) => { bump(); fail(d.message); },

@@ -66,6 +66,33 @@ class LlmClient {
     return (json.data || json.models || []).map((m) => m.id || m.name).filter(Boolean);
   }
 
+  // What an Ollama server has: [{ name, sizeMB, params, quant, family, embedding }], or null for any other server or a failure.
+  // /api/tags is Ollama's own list (names, size on disk, parameter count, quantisation); the OpenAI-style /models says none of it.
+  // embedding: a model that makes vectors, not text (found by its name and family: it cannot answer a prompt). Cached for a minute.
+  async describeModels({ signal } = {}) {
+    const cfg = this.getConfig();
+    if (!LlmClient.isOllama(cfg)) return null;
+    let root;
+    try { root = normalizeBase(cfg.baseUrl).replace(/\/v1$/, ''); } catch { return null; }
+    const hit = this.tagsCache?.get(root);
+    if (hit && Date.now() - hit.at < 60_000) return hit.list;
+    let list = null;
+    try {
+      const sig = signal ? AbortSignal.any([signal, AbortSignal.timeout(4000)]) : AbortSignal.timeout(4000);
+      const res = await this.fetch(`${root}/api/tags`, { headers: this.headers(cfg), signal: sig });
+      if (res.ok) {
+        const json = await res.json();
+        list = (json.models || []).map((m) => ({
+          name: m.name || m.model, sizeMB: Math.round((Number(m.size) || 0) / 1048576) || null,
+          params: m.details?.parameter_size || '', quant: m.details?.quantization_level || '', family: m.details?.family || '',
+          embedding: /(embed|bge-|nomic|minilm|mxbai|e5-|gte-)/i.test(m.name || '') || /bert/i.test(m.details?.family || ''),
+        })).filter((m) => m.name);
+      }
+    } catch { list = null; }
+    (this.tagsCache ||= new Map()).set(root, { list, at: Date.now() });
+    return list;
+  }
+
   async resolveModel(cfg, { signal } = {}) {
     if (cfg.model) return cfg.model;
     const models = await this.listModels({ signal });
@@ -124,10 +151,11 @@ class LlmClient {
   // onProgress(): every chunk the server sends, thinking included, so a caller's own "has it started?" timer can tell a model that
   // thinks from one that is stuck. onFinish(reason): the server's finish_reason at the end ('length': the reply hit maxTokens, so
   // JSON in it may be cut off). onModel(model): the model asked for, once resolved (the setting may be empty: the server's first).
-  async *stream(messages, { signal, temperature, maxTokens, frequencyPenalty, reasoning, idleMs = IDLE_MS, firstByteMs = FIRST_BYTE_MS, onStart, onProgress, onFinish, onModel } = {}) {
+  // model: ask for this model instead of the one in the settings (a quick model for a small task, see src/llm/advice.js).
+  async *stream(messages, { signal, model: asked, temperature, maxTokens, frequencyPenalty, reasoning, idleMs = IDLE_MS, firstByteMs = FIRST_BYTE_MS, onStart, onProgress, onFinish, onModel } = {}) {
     onStart?.();
     const cfg = this.getConfig();
-    const model = await this.resolveModel(cfg, { signal });
+    const model = asked || await this.resolveModel(cfg, { signal });
     try { onModel?.(model); } catch { /* a caller's hook */ }
     const ollama = LlmClient.isOllama(cfg);
     // Always cap the reply: a small local model can fall into a repeat loop, and without a cap Ollama keeps

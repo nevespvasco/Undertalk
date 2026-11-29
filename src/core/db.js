@@ -839,6 +839,14 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   );
   `,
+  // v35: which feature asked an AI call, and how a failed one ended. ai_runs.task: the feature (title, insights, decisions, names,
+  // translation, enhance, chat, assistant...), finer than the lane it ran in; ai_runs.code: 'preempted' (paused for the live
+  // assistant and asked again), 'aborted' (the person cancelled), 'thinking-cutoff' or 'error' for a call that failed, so a model's
+  // record is not blamed for being interrupted. Existing rows keep both empty.
+  `
+  ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

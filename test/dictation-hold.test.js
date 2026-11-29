@@ -84,3 +84,35 @@ test('a failing start is reported', async () => {
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(errors, ['no model']);
 });
+
+test('press to start, press to stop: each press of the chord toggles, releases and repeats do nothing', () => {
+  const calls = [];
+  const dictation = { toggle: async () => { calls.push('toggle'); }, start: async () => { calls.push('start'); }, stop: async () => { calls.push('stop'); }, cancel: () => { calls.push('cancel'); } };
+  const c = new HoldController({ dictation, mode: 'toggle', codes: CODES });
+  const key = (down, code, repeat = false) => c.onKey({ down, code, repeat });
+  key(true, 37); key(true, 50); key(true, 65);
+  assert.deepEqual(calls, ['toggle']);
+  key(true, 65, true); key(false, 65); key(false, 50); key(false, 37);
+  assert.deepEqual(calls, ['toggle'], 'nothing on release or repeat');
+  key(true, 65);
+  assert.deepEqual(calls, ['toggle'], 'the key without its modifiers is not the shortcut');
+  key(false, 65); key(true, 37); key(true, 50); key(true, 65);
+  assert.deepEqual(calls, ['toggle', 'toggle']);
+});
+
+test('Esc while dictating drops it: nothing is typed, and the key starts fresh the next time', () => {
+  const calls = [];
+  const dictation = { state: 'idle', start: async () => { calls.push('start'); dictation.state = 'listening'; }, stop: async () => { calls.push('stop'); dictation.state = 'idle'; }, cancel: () => { calls.push('cancel'); dictation.state = 'idle'; } };
+  const c = new HoldController({ dictation, codes: { ...CODES, cancel: [9] } });
+  const key = (down, code) => c.onKey({ down, code });
+  key(true, 9); key(false, 9);
+  assert.deepEqual(calls, [], 'Esc on its own is nothing');
+  key(true, 37); key(true, 50); key(true, 65);
+  assert.deepEqual(calls, ['start']);
+  key(true, 9);
+  assert.deepEqual(calls, ['start', 'cancel']);
+  key(false, 65); key(false, 50); key(false, 37); key(false, 9);
+  assert.deepEqual(calls, ['start', 'cancel'], 'letting go afterwards does not stop (and type) what was dropped');
+  key(true, 37); key(true, 50); key(true, 65);
+  assert.deepEqual(calls, ['start', 'cancel', 'start']);
+});

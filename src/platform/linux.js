@@ -1,4 +1,5 @@
 'use strict';
+const fs = require('node:fs');
 const { execFile, spawn } = require('node:child_process');
 const { ProcessSource, FallbackSource } = require('../audio/source');
 const { AppStreamsSource } = require('../audio/app-streams');
@@ -11,6 +12,8 @@ const run = (cmd, args, { timeout = 3000, input } = {}) => new Promise((resolve)
   if (input !== undefined) p.stdin.end(input);
 });
 const has = async (cmd) => (await run('sh', ['-c', `command -v ${cmd}`])) !== null;
+// coreutils' stdbuf, to run pw-record with its output unbuffered (see createMicSource)
+const STDBUF = ['/usr/bin/stdbuf', '/bin/stdbuf', '/usr/local/bin/stdbuf'].find((p) => fs.existsSync(p)) || null;
 
 // ---- pw-dump parsing (pure, unit-tested against fixtures) ----
 function parsePwDump(json) {
@@ -185,10 +188,11 @@ function sessionKind(env = process.env) {
 const TERMINALS = /(gnome-terminal|konsole|xterm|kitty|alacritty|tilix|terminator|wezterm|foot|xfce4-terminal|st-256color|urxvt|ptyxis|terminal)/i;
 
 // The helper's "listen" mode: one line per key press or release ("D 65 0", "U 65 0": direction, keycode, auto-repeat). Started again if it dies.
-function listenKeys(helper, onKey, { spawnFn = spawn } = {}) {
+function listenKeys(helper, onKey, { spawnFn = spawn, grab = null } = {}) {
   let child = null, stopped = false, restarts = 0;
   const start = () => {
-    child = spawnFn(helper, ['listen'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    // grab: { code, mask } makes the helper own the shortcut (the focused app never sees it) and give the keyboard back at once
+    child = spawnFn(helper, ['listen', ...(grab ? ['grab', String(grab.code), String(grab.mask)] : [])], { stdio: ['ignore', 'pipe', 'ignore'] });
     let rest = '';
     child.stdout.on('data', (d) => {
       const lines = (rest + d).split('\n');
@@ -268,9 +272,14 @@ function create({ x11Helper, env = process.env, clipboard: hostClipboard, pwDump
     },
 
     // The raw microphone: what pw-record gets, with no echo cancellation.
-    createMicSource({ device } = {}) {
+    // lowLatency (dictation): the microphone delivers from the first 20 ms and in small pieces, instead of starting ~120 ms
+    // late and handing over 128 ms blocks (measured): `--latency 20ms` asks PipeWire for a short buffer, and `stdbuf -o0` stops
+    // pw-record keeping the audio back in its own 4 kB output buffer. So the first syllable and the end of the last word arrive.
+    createMicSource({ device, lowLatency = false } = {}) {
       const args = ['--rate', '16000', '--channels', '1', '--format', 's16', '--media-role', 'Communication'];
       if (device) args.push('--target', device);
+      if (lowLatency) args.push('--latency', '20ms');
+      if (lowLatency && STDBUF) return new ProcessSource(STDBUF, ['-o0', 'pw-record', ...args, '-'], { label: 'pw-record (mic)' });
       return new ProcessSource('pw-record', [...args, '-'], { label: 'pw-record (mic)' });
     },
 
@@ -368,13 +377,14 @@ function create({ x11Helper, env = process.env, clipboard: hostClipboard, pwDump
     // global shortcuts cannot tell (they only say a key was pressed). null elsewhere.
     keys: kind === 'x11' && x11Helper ? {
       async codes(keysyms) { const out = await run(x11Helper, ['keycode', ...keysyms]); return out ? out.trim().split('\n').map(Number) : null; },
-      listen: (onKey) => listenKeys(x11Helper, onKey),
+      listen: (onKey, opts = {}) => listenKeys(x11Helper, onKey, opts),
     } : null,
 
     // Put text on the clipboard and send the paste shortcut. Returns what actually happened.
     async paste(text, { restore = true } = {}) {
       const previous = restore ? await clipboard.read() : null;
-      if (!(await clipboard.write(text))) return { ok: false, method: 'none', reason: 'could not write to the clipboard' };
+      // only an explicit false is a failure: the app's own clipboard (Electron) writes without answering anything
+      if ((await clipboard.write(text)) === false) return { ok: false, method: 'none', reason: 'could not write to the clipboard' };
       let result;
       if (kind === 'x11' && x11Helper) {
         const term = TERMINALS.test(await activeWindowClass());

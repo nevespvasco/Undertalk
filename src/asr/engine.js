@@ -112,6 +112,9 @@ class AsrWorker extends EventEmitter {
     const env = { ...process.env, UV_THREADPOOL_SIZE: String(Math.max(4, concurrency + 2)) }; // decodeAsync jobs run on libuv's pool
     if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
     const child = fork(path.join(__dirname, 'worker.js'), [], { env, execPath: process.execPath, serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    // Imports and dictation give way to whatever else the person is doing: the computer stays smooth while they read speech.
+    // (The meeting being recorded keeps its normal priority: it must keep up with the call.)
+    if (this.role !== 'live') { try { os.setPriority(child.pid, this.role === 'dictation' ? 5 : 10); } catch { /* not allowed here */ } }
     this.adopt(child);
     this.ready = new Promise((resolve, reject) => { this.waiters.set('ready', { resolve, reject }); });
     this.ready.catch(() => {});
@@ -155,6 +158,7 @@ class AsrWorker extends EventEmitter {
       case 'flushed': done(`flush:${m.ch}:${m.id}`); break;
       case 'ack': this.queued = Math.max(0, this.queued - (m.n || 0)); break;
       case 'result': done(`tx:${m.id}`, m.text); break;
+      case 'stats': done(`st:${m.id}`, m.rssMB); break;
       case 'resampled': done(`rs:${m.id}`, m.pcm); break;
       case 'imported': done(`imp:${m.id}`, m.segments.map((s) => ({ startMs: s.startMs, endMs: s.endMs, text: s.text, embedding: s.embedding || null, words: s.words || null, logProbMean: s.logProbMean ?? null, logProbMin: s.logProbMin ?? null }))); break;
       case 'progress': this.waiters.get(`imp:${m.id}`)?.onProgress?.(m.p); break;
@@ -209,6 +213,8 @@ class AsrWorker extends EventEmitter {
   setDraft(config) { const id = this.nextId++; return this.request(`draft:${id}`, { t: 'draft', id, config }); }
   resample(samples, rate) { const id = this.nextId++; return this.request(`rs:${id}`, { t: 'resample', id, pcm: samples, rate }); }
   transcribe(pcm) { const id = this.nextId++; return this.request(`tx:${id}`, { t: 'transcribe', id, pcm }); }
+  // The memory this worker's process holds, in MB (the benchmark's measure of what a loaded model costs).
+  stats() { const id = this.nextId++; return this.request(`st:${id}`, { t: 'stats', id }); }
   importAudio(pcm, { concurrency = 1, onProgress } = {}) { const id = this.nextId++; return this.request(`imp:${id}`, { t: 'import', id, pcm, concurrency }, { onProgress }); }
 
   // Requests still waiting for an answer (everything but the start-up handshake).
@@ -253,7 +259,7 @@ class AsrEngine extends EventEmitter {
     this.poolsMode = pools;
     this.cpus = cpus;
     this.freeMemMB = freeMemMB;
-    this.idleMs = idleMs;
+    this.idleMs = { ...idleMs };   // its own copy: setIdle() below changes this engine only
     this.embeddings = true; // whether segments get voice embeddings (the recording decides)
     this.splitTurns = true; // whether the live worker cuts an utterance where the speaker changes inside it
     this.deferred = null;   // options that arrived while a restart was held; applied by the next start() once released
@@ -304,7 +310,7 @@ class AsrEngine extends EventEmitter {
 
   // Which workers exist right now, for diagnostics and tests.
   pools() {
-    const info = (w) => (w.running ? { pid: w.child.pid, threads: w.opts.effective ?? w.opts.threads, concurrency: w.concurrency } : null);
+    const info = (w) => (w.running ? { pid: w.child.pid, model: w.model?.id ?? null, threads: w.opts.effective ?? w.opts.threads, concurrency: w.concurrency } : null);
     return { mode: this.plan?.mode || null, live: info(this.live), batch: info(this.batch), dictation: info(this.dictation), draft: this.live.draftOn };
   }
 
@@ -313,11 +319,16 @@ class AsrEngine extends EventEmitter {
   // own worker cannot be had (too few cores, too little memory) is served by the live one. While holdRestart() is
   // true a differing live request is deferred (the running worker keeps serving) unless allowRestart is set; the
   // recording itself sets it before any audio flows.
-  async start(model, { role = 'live', vadPath, threads = defaultAsrThreads(this.cpus), language = 'auto', speakerModel, allowRestart = false } = {}) {
+  // liveModel (dictation and imports, which may want a model of their own): the model the live worker is to hold if this role
+  // has to be served by it. The live worker belongs to the recording: a role that falls back to it asks for ITS model, never
+  // for the role's own (otherwise a dictation could restart, or be deferred behind, the meeting's engine with another model).
+  async start(model, { role = 'live', vadPath, threads = defaultAsrThreads(this.cpus), language = 'auto', speakerModel, allowRestart = false, liveModel = model } = {}) {
     if (speakerModel === undefined) speakerModel = this.speakerProvider() ?? this.live.opts?.speakerModel ?? null;
     if (role !== 'live') {
-      const w = this.workerFor(role, model, speakerModel, threads);
-      if (w !== this.live) return this.startPool(w, model, { vadPath, threads, language, speakerModel });
+      const plan = this.live.running ? this.plan : this.planFor(model, threads);
+      const w = this.workerFor(role, model, speakerModel, threads, plan);
+      if (w !== this.live) return this.startPool(w, model, { vadPath, threads, language, speakerModel, plan });
+      return this.startLive(liveModel, { vadPath, threads, language, speakerModel, allowRestart });
     }
     return this.startLive(model, { vadPath, threads, language, speakerModel, allowRestart });
   }
@@ -352,20 +363,22 @@ class AsrEngine extends EventEmitter {
   }
 
   // The worker that serves a role: its own when it is running or can be started now, else the live one.
-  workerFor(role, model, speakerModel, threads) {
+  workerFor(role, model, speakerModel, threads, plan = this.live.running ? this.plan : this.planFor(model, threads)) {
     const w = this[role];
     if (w.running) return w;
     if (this.poolsMode === 'shared') return this.live;
-    const plan = this.live.running ? this.plan : this.planFor(model, threads); // a running live worker already settled the split
+    // (a running live worker already settled the split)
     if (!plan || plan.mode !== 'split') return this.live;
     if (this.poolsMode !== 'split' && this.freeMemMB() < workerMB(model, role !== 'dictation') + MEMORY_RESERVE_MB) return this.live;
     return w;
   }
 
-  async startPool(w, model, { vadPath, threads, language, speakerModel }) {
+  async startPool(w, model, { vadPath, threads, language, speakerModel, plan: settled = null }) {
     if (w.child && w.model?.id === model.id && w.opts.threads === threads && w.opts.language === language) { w.lastUsed = Date.now(); return w.ready; }
     this.stopWorker(w);
-    const plan = this.live.running && this.plan?.mode === 'split' ? this.plan : this.planFor(model, threads);
+    // the plan workerFor decided on: asking again could find less free memory by now and answer 'shared', which has no
+    // threads for this role
+    const plan = settled?.mode === 'split' ? settled : this.live.running && this.plan?.mode === 'split' ? this.plan : this.planFor(model, threads);
     const sizing = plan[w.role];
     const withSpeaker = w.role !== 'dictation'; // dictation never needs voices: skip the load and the memory
     const ready = w.start(model, { vadPath, threads, effective: sizing.threads, language, speakerModel: withSpeaker ? speakerModel : null, embeddings: this.embeddings, concurrency: sizing.concurrency || 1 });
@@ -373,6 +386,15 @@ class AsrEngine extends EventEmitter {
     w.lastUsed = Date.now();
     this.armIdle(w);
     return ready;
+  }
+
+  // How long the batch or dictation worker may sit idle before it gives its memory back (ms; 0 = never). Takes effect now for a
+  // worker that is running, and for the next one that starts.
+  setIdle(role, ms) {
+    if (!(role in this.idleMs) || !Number.isFinite(ms) || ms < 0) return;
+    this.idleMs[role] = ms;
+    const w = this[role];
+    if (w?.running) this.armIdle(w);
   }
 
   // Idle batch and dictation workers give their memory back; the live worker stays for the app's lifetime.

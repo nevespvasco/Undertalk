@@ -1,6 +1,7 @@
 // Connect Undertalk to Google Calendar, Notion, Linear, Obsidian and webhooks. Tokens stay on this device.
 import { S, $, $$, api, t, esc, icon, fail, done, toast, modal, debounce, switchEl, field, confirmDialog, go, tip } from '../lib.js';
 import { openImport } from './transfer.js';
+import { brandIcon } from '../brand-icons.js';
 
 const save = async (patch) => { S.settings = await api('PUT', '/api/settings', patch); return S.settings; };
 const MASK = '********';
@@ -119,7 +120,7 @@ function item(cat, key, color, ic, title, sub, connected, body, { action, about 
 }
 const howto = (html, done) => `<details class="howto" ${done ? '' : 'open'}><summary>${t('How to set it up')}</summary>${html}</details>`;
 
-const logo = (it, cls = '') => `<span class="int-logo${cls}" style="--int:${it.color}" aria-hidden="true">${icon(it.ic)}</span>`;
+const logo = (it, cls = '') => `<span class="int-logo${cls}" style="--int:${it.color}" aria-hidden="true">${brandIcon(it.key) || icon(it.ic)}</span>`;
 const catName = (id) => t((CATS.find((c) => c[0] === id) || [id, id])[1]);
 
 function row(it) {
@@ -200,7 +201,10 @@ function bind(main, ints) {
   const drawer = $('.int-drawer', main);
   drawer.addEventListener('cancel', (e) => { e.preventDefault(); closeDrawer(main); });
   drawer.addEventListener('mousedown', (e) => { if (e.target === drawer) closeDrawer(main); });   // the dimmed area around it
-  if (view.open) openDrawer(main, view.open, false);
+  // opened from the search (Ctrl K) as #/integrations?open=<key>: that integration's panel, once (the hash is put back)
+  const asked = new URLSearchParams(location.hash.split('?')[1] || '').get('open');
+  if (asked && !view.open && main.querySelector(`.int-item[data-int="${CSS.escape(asked)}"]`)) { history.replaceState(null, '', '#/integrations'); openDrawer(main, asked); }
+  else if (view.open) openDrawer(main, view.open, false);
   signal.addEventListener('abort', () => { view.open = ''; }, { once: true });
   const q = $('#int-q', main);
   q.oninput = () => { view.q = q.value; applyFilter(main); };
