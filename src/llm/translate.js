@@ -89,7 +89,7 @@ class Translator {
 
   async ask(rows, lang, before, signal) {
     const items = rows.map((r, i) => ({ n: i + 1, text: r.text }));
-    const reply = await this.oneAtATime(() => this.llm.complete(translateMessages({ language: lang, items, before }), { temperature: 0.1, signal, reasoning: 'off' }));
+    const reply = await this.oneAtATime(() => this.llm.complete(translateMessages({ language: lang, items, before }), { task: 'translation', temperature: 0.1, signal, reasoning: 'off' }));
     const got = parseTranslations(reply, items.map((i) => i.n));
     return new Map(items.filter((i) => got.has(i.n)).map((i) => [rows[i.n - 1].id, got.get(i.n)]));
   }
@@ -147,7 +147,7 @@ class Translator {
     if (!note?.summary?.trim() || !this.shareable(noteId)) return null;
     const fresh = this.summaryTranslation(noteId, lang);
     if (fresh) return fresh;
-    const text = (await this.oneAtATime(() => this.llm.complete(translateSummaryMessages({ language: lang, text: note.summary }), { temperature: 0.1, signal }))).trim();
+    const text = (await this.oneAtATime(() => this.llm.complete(translateSummaryMessages({ language: lang, text: note.summary }), { task: 'translation', temperature: 0.1, signal }))).trim();
     if (!text) throw new Error('The model returned an empty translation.');
     this.db.prepare(`INSERT INTO note_translations(note_id, lang, field, text, src_hash, created_at) VALUES(?, ?, 'summary', ?, ?, ?)
       ON CONFLICT(note_id, lang, field) DO UPDATE SET text = excluded.text, src_hash = excluded.src_hash, created_at = excluded.created_at`).run(noteId, lang, text, hashText(note.summary), Date.now());

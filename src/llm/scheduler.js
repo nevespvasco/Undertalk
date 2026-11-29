@@ -76,7 +76,7 @@ class LlmScheduler {
     const llm = this.llm;
     // whole: the consumer collects the whole reply (complete()), so being pre-empted after some text throws code 'preempted' for
     // complete() to start over; a plain stream instead stops being pre-emptible once it has handed text on.
-    async function* attempt(messages, { signal, key, sources = null, live = false, preemptible = PREEMPTIBLE.has(priority) && !live, onStart, ...opts }, whole) {
+    async function* attempt(messages, { signal, key, sources = null, task = '', live = false, preemptible = PREEMPTIBLE.has(priority) && !live, onStart, ...opts }, whole) {
       for (let requeue = false; ; requeue = true) {
         const slot = await scheduler.acquire(priority, { signal, key, preemptible, live, requeue });
         try { onStart?.(); } catch { /* a caller's hook never breaks the request */ }
@@ -84,7 +84,7 @@ class LlmScheduler {
         const config = llm.getConfig() || {};
         let model = config.model || '';
         const t0 = Date.now();
-        let charsOut = 0, ok = true, error = null, again = false;
+        let charsOut = 0, ok = true, error = null, code = '', again = false;
         try {
           for await (const d of llm.stream(messages, { ...opts, signal: slot.signal, onModel: (m) => { model = m; } })) {
             if (!charsOut && !whole) {
@@ -96,13 +96,14 @@ class LlmScheduler {
           }
         } catch (e) {
           ok = false; error = e?.message || String(e);
+          code = slot.preempted && !signal?.aborted ? 'preempted' : e?.code || (e?.name === 'AbortError' || signal?.aborted ? 'aborted' : 'error');
           if (!slot.preempted || signal?.aborted) throw e;
           error = 'Paused for the live assistant; asked again.';
           if (charsOut) throw abortError(error, 'preempted');   // only reached by complete(): it starts over
           again = true;
         } finally {
           slot.release();
-          if (scheduler.onRun) { try { scheduler.onRun({ lane: priority, config: { baseUrl: config.baseUrl, model }, messages, charsOut, ms: Date.now() - t0, ok, error, sources }); } catch { /* a ledger problem never breaks an AI call */ } }
+          if (scheduler.onRun) { try { scheduler.onRun({ lane: priority, config: { baseUrl: config.baseUrl, model }, messages, charsOut, ms: Date.now() - t0, ok, error, sources, task, code }); } catch { /* a ledger problem never breaks an AI call */ } }
         }
         if (!again) return;
       }

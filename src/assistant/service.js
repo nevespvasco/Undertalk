@@ -256,7 +256,7 @@ class AssistantService {
     const live = this.live && this.live.noteId === noteId ? this.live : this.offline(noteId);
     const ctx = this.contextFor(live, q);
     let text = '';
-    for await (const d of this.llm.assistant.stream(liveAskMessages({ question: q, context: ctx.text, language: this.options().language }), { signal, maxTokens: 700, temperature: 0.2 })) { text += d; onDelta(d); }
+    for await (const d of this.llm.assistant.stream(liveAskMessages({ question: q, context: ctx.text, language: this.options().language }), { signal, task: 'assistant-answer', maxTokens: 700, temperature: 0.2 })) { text += d; onDelta(d); }
     text = text.trim();
     const id = this.save(noteId, 'ask', q, text, {});
     return { id, text };
@@ -283,7 +283,7 @@ class AssistantService {
     if (!lines.length) return live.summary;
     const upTo = lines[lines.length - 1].at;
     live.summarizing = (async () => {
-      const reply = await this.llm.summary.complete(liveSummaryMessages({ previous: live.summary || EMPTY, lines, language: this.options().language }), { temperature: 0.1, maxTokens: 900, reasoning: 'off', live: true, signal: live.ctl.signal });
+      const reply = await this.llm.summary.complete(liveSummaryMessages({ previous: live.summary || EMPTY, lines, language: this.options().language }), { task: 'live-summary', temperature: 0.1, maxTokens: 900, reasoning: 'off', live: true, signal: live.ctl.signal });
       const parsed = parseLiveSummary(reply);
       if (!parsed || this.live !== live) return live.summary;
       live.summary = parsed;
@@ -301,7 +301,7 @@ class AssistantService {
     if (!card) return;
     if (!card.needsAi) { this.publishTerm(live, card.term, card.definition, false); return; }
     const messages = live.terms.explainMessages({ term: card.term, line, language: this.options().language });
-    this.llm.background.complete(messages, { temperature: 0.1, maxTokens: 120, reasoning: 'off', live: true, signal: live.ctl.signal }).then((definition) => {
+    this.llm.background.complete(messages, { task: 'term-card', temperature: 0.1, maxTokens: 120, reasoning: 'off', live: true, signal: live.ctl.signal }).then((definition) => {
       const d = String(definition || '').trim();
       if (!d || this.live !== live) return;
       try { this.knowledge?.upsertTerm?.({ term: card.term, definition: d, noteId: live.noteId, auto: true }); } catch { /* the card still shows */ }

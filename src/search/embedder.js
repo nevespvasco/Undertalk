@@ -12,7 +12,7 @@ class LlmEmbedder {
 
   record(cfg, model, part, t0, error) {
     if (!this.onRun) return;
-    try { this.onRun({ lane: 'embedding', config: { baseUrl: cfg.baseUrl, model }, messages: part.map((content) => ({ content: String(content ?? '') })), charsOut: 0, ms: Date.now() - t0, ok: !error, error: error ? error.message : null }); } catch { /* the ledger never breaks a request */ }
+    try { this.onRun({ lane: 'embedding', task: 'embeddings', config: { baseUrl: cfg.baseUrl, model }, messages: part.map((content) => ({ content: String(content ?? '') })), charsOut: 0, ms: Date.now() - t0, ok: !error, error: error ? error.message : null }); } catch { /* the ledger never breaks a request */ }
   }
 
   model() { return String(this.getModel() || '').trim(); }

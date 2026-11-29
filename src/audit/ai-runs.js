@@ -11,17 +11,29 @@ class AiRuns {
   constructor(db, { now = () => Date.now(), keepDays = 90 } = {}) { this.db = db; this.now = now; this.keepMs = keepDays * 86_400_000; }
 
   // sources: the ids of the sources whose material the call carried (which mail, chat or folder left for which server)
-  record({ lane, config, messages, charsOut = 0, ms = 0, ok = true, error = null, sources = null }) {
+  // task: the feature that asked (title, insights, chat...); code: how a failed call ended ('preempted', 'aborted', 'thinking-cutoff', 'error')
+  record({ lane, config, messages, charsOut = 0, ms = 0, ok = true, error = null, sources = null, task = '', code = '' }) {
     const url = config?.baseUrl || '';
     const ids = Array.isArray(sources) ? [...new Set(sources.filter(Boolean).map(String))].slice(0, 30).join(',') : '';
     try {
-      this.db.prepare('INSERT INTO ai_runs (at, lane, model, host, local, chars_in, chars_out, ms, ok, error, source_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(this.now(), String(lane), String(config?.model || ''), hostOf(url), isThisComputer(url) ? 1 : 0, charsOf(messages), charsOut, Math.round(ms), ok ? 1 : 0, error ? String(error).slice(0, 300) : null, ids);
+      this.db.prepare('INSERT INTO ai_runs (at, lane, model, host, local, chars_in, chars_out, ms, ok, error, source_ids, task, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(this.now(), String(lane), String(config?.model || ''), hostOf(url), isThisComputer(url) ? 1 : 0, charsOf(messages), charsOut, Math.round(ms), ok ? 1 : 0, error ? String(error).slice(0, 300) : null, ids, String(task || '').slice(0, 40), String(code || '').slice(0, 40));
     } catch { /* the ledger must never break an AI call (a closed database, for one) */ }
   }
 
   list(limit = 100) {
-    return this.db.prepare('SELECT * FROM ai_runs ORDER BY id DESC LIMIT ?').all(limit).map((r) => ({ id: r.id, at: r.at, lane: r.lane, model: r.model, host: r.host, local: !!r.local, charsIn: r.chars_in, charsOut: r.chars_out, ms: r.ms, ok: !!r.ok, error: r.error, sources: r.source_ids ? r.source_ids.split(',') : [] }));
+    return this.db.prepare('SELECT * FROM ai_runs ORDER BY id DESC LIMIT ?').all(limit).map((r) => ({ id: r.id, at: r.at, lane: r.lane, model: r.model, host: r.host, local: !!r.local, charsIn: r.chars_in, charsOut: r.chars_out, ms: r.ms, ok: !!r.ok, error: r.error, task: r.task || '', code: r.code || '', sources: r.source_ids ? r.source_ids.split(',') : [] }));
+  }
+
+  // How each model did at each task over the last `days` days: [{ task, model, runs, failed, avgMs, avgCharsIn }]. A call that
+  // was only interrupted (paused for the live assistant, cancelled by the person) is not a failure of the model and its time is
+  // not a time the model took, so neither counts here. Time includes loading the model and reading the prompt: good for telling
+  // "much faster" from "about the same", not for fine comparisons.
+  stats(days = 30) {
+    const since = this.now() - days * 86_400_000;
+    return this.db.prepare(`SELECT task, model, COUNT(*) AS runs, COALESCE(SUM(ok = 0), 0) AS failed, COALESCE(SUM(code = 'thinking-cutoff'), 0) AS cutoffs,
+        CAST(AVG(ms) AS INTEGER) AS avgMs, CAST(AVG(chars_in) AS INTEGER) AS avgCharsIn
+      FROM ai_runs WHERE at >= ? AND task <> '' AND code NOT IN ('preempted', 'aborted') GROUP BY task, model ORDER BY task, model`).all(since);
   }
 
   // { total, remote, remoteChars, since } for the last `days` days
