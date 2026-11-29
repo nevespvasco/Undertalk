@@ -8,7 +8,8 @@
   listening (bars that follow the voice, a glow that grows with it), what it hears (the live text, newest words in view),
   and that it is reading the rest when they stop. It never takes the focus and clicks go through it.
   Driven from electron/main.js: pill.state('listening' | 'transcribing' | 'idle'), pill.level(0..1), pill.text('…').
-  Nothing moves when it is hidden; bars are a handful of elements moved by transforms.
+  The bars change their HEIGHT every frame (a repaint) instead of being moved by transforms or CSS transitions: on some desktops
+  (X11 over Wayland) compositor-only changes are not put on screen until something else repaints the window.
 -->
 <style>
   :root { --violet: #8a7af0; --violet-2: #b3a8ff; --ink: #0c0c10; }
@@ -28,23 +29,23 @@
   }
   .pill.on { opacity: 1; transform: none; }
   .mic { position: relative; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(138 122 240 / .2); }
-  .mic::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid var(--violet); opacity: calc(.25 + var(--level) * .75); transform: scale(calc(1 + var(--level) * .28)); transition: transform .09s linear, opacity .09s linear; }
+  .mic::before { content: ''; position: absolute; inset: calc(-2px - var(--level) * 4px); border-radius: 50%; border: 1.5px solid var(--violet); opacity: calc(.25 + var(--level) * .75); }
   .mic svg { width: 14px; height: 14px; stroke: var(--violet-2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .bars { flex: none; display: flex; align-items: center; gap: 3px; height: 26px; }
-  .bars i { width: 3px; height: 22px; border-radius: 2px; background: linear-gradient(180deg, var(--violet-2), var(--violet)); transform: scaleY(.12); transform-origin: center; transition: transform .09s ease-out; }
+  .bars i { width: 3px; height: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--violet-2), var(--violet)); }
   .text { min-width: 0; overflow: hidden; white-space: nowrap; direction: rtl; text-overflow: ellipsis; color: #e9e9ee; letter-spacing: -.005em; }   /* rtl: when it is too long, the newest words stay in view */
   .text bdi { direction: ltr; unicode-bidi: isolate; }
   .text.hint { color: #8f8f9c; }
   /* reading the rest: the bars become one line of light moving across */
-  .pill.busy .bars i { transition: none; animation: sweep 1s ease-in-out infinite; }
+  .pill.busy .bars i { animation: sweep 1s ease-in-out infinite; }
   .pill.busy .bars i:nth-child(1) { animation-delay: 0s; } .pill.busy .bars i:nth-child(2) { animation-delay: .07s; }
   .pill.busy .bars i:nth-child(3) { animation-delay: .14s; } .pill.busy .bars i:nth-child(4) { animation-delay: .21s; }
   .pill.busy .bars i:nth-child(5) { animation-delay: .28s; } .pill.busy .bars i:nth-child(6) { animation-delay: .35s; }
   .pill.busy .bars i:nth-child(7) { animation-delay: .42s; }
-  @keyframes sweep { 0%, 100% { transform: scaleY(.14); opacity: .5; } 50% { transform: scaleY(.7); opacity: 1; } }
+  @keyframes sweep { 0%, 100% { height: 3px; opacity: .5; } 50% { height: 15px; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
     .pill { transition: opacity .12s linear; transform: none; }
-    .pill.busy .bars i { animation: none; transform: scaleY(.4); }
+    .pill.busy .bars i { animation: none; height: 9px; }
   }
 </style>
 </head>
@@ -65,7 +66,22 @@
     words.textContent = has ? said : (labels[state] || '');
     text.classList.toggle('hint', !has);
   };
+  // what the log reads back (electron/main.js): frames drawn while listening and the middle bar's height
+  const HEIGHT = 22, REST = 3;
+  const target = bars.map(() => REST), cur = bars.map(() => REST);
+  let raf = 0, frames = 0;
+  // one loop while the indicator is on: the bars ease toward their targets and are repainted every frame
+  const loop = () => {
+    frames++;
+    for (let i = 0; i < bars.length; i++) {
+      cur[i] += (target[i] - cur[i]) * (target[i] > cur[i] ? 0.6 : 0.25);   // up quickly, down gently
+      bars[i].style.height = `${cur[i].toFixed(1)}px`;
+    }
+    raf = state === 'listening' ? requestAnimationFrame(loop) : 0;
+  };
+  const run = () => { if (!raf) raf = requestAnimationFrame(loop); };
   window.pill = {
+    peek() { return { vis: document.visibilityState, frames, bar: bars[3].style.height, level: el.style.getPropertyValue('--level'), state, text: words.textContent.slice(-20) }; },
     // labels: the two short texts in the person's language
     labels(l) { labels = { ...LABEL, ...l }; show(); },
     state(s) {
@@ -73,7 +89,8 @@
       el.classList.toggle('on', s !== 'idle');
       el.classList.toggle('busy', s === 'transcribing');
       if (s === 'listening') { said = ''; smooth = 0; }
-      if (s !== 'listening') { el.style.setProperty('--level', '0'); for (const b of bars) b.style.transform = ''; }
+      if (s === 'listening') run();
+      else { el.style.setProperty('--level', '0'); target.fill(REST); cur.fill(REST); for (const b of bars) b.style.height = ''; }   // the sweep while writing is a CSS animation
       show();
     },
     // loudness 0..1: rises at once, falls gently, so the bars follow the voice without flickering
@@ -86,7 +103,7 @@
       el.style.setProperty('--level', smooth.toFixed(3));
       for (let i = 0; i < bars.length; i++) {
         const wobble = 0.82 + 0.18 * Math.sin(performance.now() / 90 + i * 1.7);
-        bars[i].style.transform = `scaleY(${Math.max(0.12, Math.min(1, smooth * SHAPE[i] * wobble * 1.35)).toFixed(3)})`;
+        target[i] = REST + (HEIGHT - REST) * Math.max(0.05, Math.min(1, smooth * SHAPE[i] * wobble * 1.35));
       }
     },
     text(t) { said = String(t || '').trim(); show(); },

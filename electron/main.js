@@ -148,8 +148,18 @@ async function start() {
   core.dictation.on('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); if (!pill || !pillLoaded) meter.dropped++; pillCall(`pill.level(${Number(v).toFixed(3)})`); });
   core.bus.subscribe((e) => {
     if (e.type !== 'dictation.state') return;
-    if (e.data.state === 'listening') Object.assign(meter, { n: 0, max: 0, sum: 0, dropped: 0 });
-    else if (meter.n || e.data.state === 'transcribing') console.log(`dictation indicator: ${meter.n} level updates, loudest ${meter.max.toFixed(2)}, average ${(meter.sum / Math.max(1, meter.n)).toFixed(2)}, ${meter.dropped} before the window was ready`);
+    if (e.data.state === 'listening') {
+      Object.assign(meter, { n: 0, max: 0, sum: 0, dropped: 0 });
+      // while listening: what the indicator window itself sees twice a second, and how late this process's own timers run
+      clearInterval(meter.watch); meter.trace = []; let last = Date.now(); const began = last;
+      meter.watch = setInterval(async () => {
+        const now = Date.now(), lag = now - last - 500; last = now;
+        const seen = pill && pillLoaded && !pill.isDestroyed() ? await pill.webContents.executeJavaScript('pill.peek()', true).catch((err) => ({ err: err.message })) : { none: true };
+        meter.trace.push(`${((now - began) / 1000).toFixed(1)}s lag ${lag}ms ${pill && !pill.isDestroyed() ? (pill.isVisible() ? 'shown' : 'HIDDEN') : 'gone'} ${JSON.stringify(seen)}`);
+      }, 500);
+    }
+    if (e.data.state !== 'listening') { clearInterval(meter.watch); if (meter.trace?.length) { console.log(`dictation indicator trace:\n  ${meter.trace.join('\n  ')}`); meter.trace = []; } }
+    if (e.data.state !== 'listening' && (meter.n || e.data.state === 'transcribing')) console.log(`dictation indicator: ${meter.n} level updates, loudest ${meter.max.toFixed(2)}, average ${(meter.sum / Math.max(1, meter.n)).toFixed(2)}, ${meter.dropped} before the window was ready`);
   });
   setTimeout(prepareDictation, 2500);   // once the app itself is up
   registerAssistantKeys();
