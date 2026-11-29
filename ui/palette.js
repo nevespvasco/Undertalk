@@ -1,9 +1,11 @@
 // ⌘K: one search over meetings, what people said, topics, people, glossary, tags and action items,
 // plus quick commands. Results are grouped by day; arrows + Enter navigate.
 import { S, $, $$, api, t, tHtml, esc, safeUrl, icon, go, fmtClock, dateGroup, groupBy, debounce, safeSnippet, menu, fmtDate, fail } from './lib.js';
+import { SETTINGS_INDEX } from './settings-index.js';
+import { SETTINGS_SECTIONS } from './nav.js';
 
-const KINDS = [['all', 'All'], ['meetings', 'Meetings'], ['quotes', 'Who said'], ['topics', 'Topics'], ['people', 'People'], ['glossary', 'Glossary'], ['tags', 'Tags'], ['actions', 'Actions'], ['docs', 'Notes & files'], ['dictations', 'Dictations']];
-const KIND_ICON = { live: 'mail', livemore: 'search', meeting: 'link', quote: 'quote', topic: 'hash', person: 'user', term: 'book', tag: 'tag', action: 'checksq', doc: 'file', dictation: 'waves', cmd: 'bolt' };
+const KINDS = [['all', 'All'], ['settings', 'Settings'], ['meetings', 'Meetings'], ['quotes', 'Who said'], ['topics', 'Topics'], ['people', 'People'], ['glossary', 'Glossary'], ['tags', 'Tags'], ['actions', 'Actions'], ['docs', 'Notes & files'], ['dictations', 'Dictations']];
+const KIND_ICON = { setting: 'settings', live: 'mail', livemore: 'search', meeting: 'link', quote: 'quote', topic: 'hash', person: 'user', term: 'book', tag: 'tag', action: 'checksq', doc: 'file', dictation: 'waves', cmd: 'bolt' };
 const DATES = [['', 'Any time'], ['1', 'Today'], ['7', 'Past week'], ['30', 'Past month'], ['365', 'Past year']];
 const SORTS = [['relevance', 'Relevance'], ['newest', 'Newest first'], ['oldest', 'Oldest first']];
 let dlg = null;
@@ -19,6 +21,39 @@ function href(r) {
   if (r.kind === 'doc') return `#/documents/${r.id}`;
   if (r.kind === 'dictation') return `#/dictations?focus=${r.id}`;
   return r.href || '#/';
+}
+
+// ---------- settings ----------
+// Every setting (ui/settings-index.js, built from the Settings page) plus the places outside Settings where things are set
+// up. Matched on what the person reads (translated) and on the English words, accents ignored; each opens its page right at
+// that place (app.js findOnPage, or the integration's own panel).
+const plain = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const SEC = Object.fromEntries(SETTINGS_SECTIONS.map(([id, label, ic]) => [id, { label, icon: ic }]));
+const INTEGRATIONS = [['google', 'Google Calendar'], ['notion', 'Notion'], ['linear', 'Linear'], ['obsidian', 'Obsidian'], ['discord-rpc', 'Discord, without a bot'], ['discord', 'Discord'], ['webhook', 'Webhooks'], ['ts-teams', 'Microsoft Teams', true], ['ts-meet', 'Google Meet', true], ['ts-zoom', 'Zoom', true], ['files', 'Files']];
+const PLACES = [
+  ...INTEGRATIONS.map(([key, name, ts]) => ({ title: ts ? `${name} ${t('transcripts')}` : t(name), en: name, href: key === 'files' ? '#/integrations' : `#/integrations?open=${key}`, group: 'Integrations', icon: 'plug' })),
+  ...['Add notes from this computer', 'Connect a service'].map((x) => ({ title: t(x), en: x, href: `#/sources?find=${encodeURIComponent(x)}`, group: 'Folders & vaults', icon: 'folder' })),
+  ...['Google accounts', 'Sources', 'Where copies are', 'Forget a person'].map((x) => ({ title: t(x), en: x, href: `#/access?find=${encodeURIComponent(x)}`, group: 'Access & privacy', icon: 'lock' })),
+  { title: t('Rules'), en: 'Rules', href: '#/rules', group: 'Rules', icon: 'zap' },
+  { title: t('Activity'), en: 'Activity', href: '#/activity', group: 'Activity', icon: 'refresh' },
+];
+function settingHits(q, limit) {
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  const rows = [
+    ...SETTINGS_INDEX.map((e) => ({ title: t(e.title), en: e.title, sub: [t(SEC[e.sec]?.label || e.sec), e.panel ? t(e.panel) : ''].filter(Boolean).join(' › '), group: SEC[e.sec]?.label || e.sec, icon: SEC[e.sec]?.icon, href: `#/settings/${e.sec}?find=${encodeURIComponent(e.title)}` })),
+    ...PLACES.map((p) => ({ ...p, sub: t(p.group) })),
+  ];
+  const scored = [];
+  for (const r of rows) {
+    const title = plain(r.title), hay = `${title} ${plain(r.en)} ${plain(r.sub)} ${plain(t(r.group))}`;
+    if (words.length && !words.every((w) => hay.includes(w))) continue;
+    // best: the title starts with what was typed; then every word typed starts a word of the title; then it is somewhere in it
+    const tw = title.split(/[^a-z0-9]+/);
+    const score = !words.length ? 0 : title.startsWith(words.join(' ')) ? 4 : words.every((w) => tw.some((x) => x.startsWith(w))) ? 3 : words.every((w) => title.includes(w)) ? 2 : 1;
+    scored.push({ ...r, score });
+  }
+  if (words.length) scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((r, i) => ({ kind: 'setting', id: `set${i}`, title: r.title, snippet: r.sub, href: r.href, group: r.group, icon: r.icon || 'settings' }));
 }
 
 function commands(q) {
@@ -38,9 +73,9 @@ function commands(q) {
   return list.filter((c) => !f || c.title.toLowerCase().includes(f)).map((c, i) => ({ ...c, kind: 'cmd', id: `cmd${i}` }));
 }
 
-export function openPalette(initial = '') {
+export function openPalette(initial = '', { kind = 'all' } = {}) {
   if (dlg) { $('input', dlg).focus(); return; }
-  const st = { q: initial, kind: 'all', sort: 'relevance', days: '', results: [], active: 0, seq: 0, live: null };
+  const st = { q: initial, kind, sort: 'relevance', days: '', results: [], active: 0, seq: 0, live: null };
   // which services may be searched live (their access allows it): known once, when the palette opens
   api('GET', '/api/access').then((o) => { st.live = o.sources.filter((x) => x.liveSearch && x.enabled && x.readLevel !== 'none' && x.readLevel !== 'metadata'); }).catch(() => { st.live = []; });
   dlg = document.createElement('dialog');
@@ -48,18 +83,20 @@ export function openPalette(initial = '') {
   dlg.setAttribute('aria-label', t('Search'));
   dlg.innerHTML = `<div class="dlg">
     <div class="pal-search">${icon('search')}<input type="text" placeholder="${t('Search meetings, quotes, topics, people…')}" value="${esc(initial)}" aria-label="${t('Search')}" autocomplete="off" spellcheck="false"><button class="btn ghost icon sm" data-close aria-label="${t('Close')}">${icon('x')}</button></div>
-    <div class="pal-filters"><div class="seg-ctl" role="tablist">${KINDS.map(([k, l]) => `<button type="button" role="tab" data-kind="${k}" aria-selected="${k === 'all'}">${t(l)}</button>`).join('')}</div>
+    <div class="pal-filters"><div class="seg-ctl" role="tablist">${KINDS.map(([k, l]) => `<button type="button" role="tab" data-kind="${k}" aria-selected="${k === kind}">${t(l)}</button>`).join('')}</div>
       <div class="right"><button class="btn ghost sm" data-pop="sort">${icon('sort', 'sm')}<span data-lbl="sort">${t('Sort')}</span>${icon('chevdown', 'sm')}</button><button class="btn ghost sm" data-pop="date">${icon('calendar', 'sm')}<span data-lbl="date">${t('Date')}</span>${icon('chevdown', 'sm')}</button></div></div>
     <div class="pal-results" role="listbox"></div>
     <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> ${t('navigate')}</span><span><kbd>Enter</kbd> ${t('open')}</span><span><kbd>Tab</kbd> ${t('next filter')}</span><span><kbd>Esc</kbd> ${t('close')}</span></div></div>`;
   document.body.append(dlg);
   dlg.showModal();
   const input = $('input', dlg), box = $('.pal-results', dlg);
+  if (kind === 'settings') input.placeholder = t('Search settings…');
   input.focus();
 
-  const KIND_TITLE = { cmd: 'Commands', meeting: 'Meetings', quote: 'Who said it', topic: 'Topics', person: 'People', term: 'Glossary', tag: 'Tags', action: 'Action items', doc: 'Notes & files', live: 'Found live in your services', livemore: 'Search your services' };
+  const KIND_TITLE = { setting: 'Settings', cmd: 'Commands', meeting: 'Meetings', quote: 'Who said it', topic: 'Topics', person: 'People', term: 'Glossary', tag: 'Tags', action: 'Action items', doc: 'Notes & files', live: 'Found live in your services', livemore: 'Search your services' };
   // Groups in display order: commands first, then by kind (relevance) or by day (date sorts / empty query).
   const layout = (rows) => {
+    if (st.kind === 'settings') return groupBy(rows, (r) => r.group).map((g) => ({ title: t(g.key), items: g.items }));
     const cmds = rows.filter((r) => r.kind === 'cmd'), rest = rows.filter((r) => r.kind !== 'cmd');
     const groups = cmds.length ? [{ title: t('Commands'), items: cmds }] : [];
     if (st.sort === 'relevance' && st.q) for (const g of groupBy(rest, (r) => r.kind)) groups.push({ title: t(KIND_TITLE[g.key]), items: g.items });
@@ -86,7 +123,7 @@ export function openPalette(initial = '') {
     else if (r.kind === 'topic') sub = `(${r.count} ${r.count === 1 ? t('meeting') : t('meetings')})${r.snippet ? ' ' + esc(r.snippet) : ''}`;
     else if (r.kind === 'person') sub = `(${r.count} ${r.count === 1 ? t('meeting') : t('meetings')})${r.snippet ? ' · ' + esc(r.snippet) : ''}`;
     else if (r.kind === 'tag') sub = `(${r.count} ${r.count === 1 ? t('meeting') : t('meetings')})`;
-    else if (r.kind === 'term') sub = esc(r.snippet || '');
+    else if (r.kind === 'term' || r.kind === 'setting') sub = esc(r.snippet || '');
     else if (r.kind === 'doc') sub = `${r.snippet ? safeSnippet(r.snippet) : ''}${r.source ? ` · ${esc(r.source)}` : ''}`;
     else if (r.kind === 'dictation') sub = esc([r.snippet, fmtDate(r.at, { day: 'numeric', month: 'short' })].filter(Boolean).join(' · '));
     else if (r.kind === 'live') sub = esc([r.who, r.snippet].filter(Boolean).join(' · '));
@@ -118,7 +155,11 @@ export function openPalette(initial = '') {
     const p = new URLSearchParams({ q: st.q, kind: st.kind, sort: st.sort, limit: '40' });
     if (st.days) p.set('from', String(Date.now() - Number(st.days) * 86400000));
     let rows = [];
-    try { rows = await api('GET', `/api/find?${p}`); } catch { rows = []; }
+    if (st.kind === 'settings') rows = settingHits(st.q, 120);
+    else {
+      try { rows = await api('GET', `/api/find?${p}`); } catch { rows = []; }
+      if (st.kind === 'all' && st.q.trim().length >= 2) rows = [...settingHits(st.q, 5), ...rows];
+    }
     if (seq !== st.seq) return;
     if (st.kind === 'all' && (!st.q || st.q.length < 40)) rows = [...(st.q ? commands(st.q).slice(0, 3) : commands('').slice(0, 4)), ...rows];
     // when some service allows live search, one more row asks it (never per keystroke: only when this row is chosen)

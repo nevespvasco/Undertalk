@@ -451,3 +451,19 @@ test('⌘K finds dictations, with the date filter and its own tab', async (t) =>
   assert.equal((await s.json('GET', `/api/find?q=dentist&kind=dictations&from=${Date.now() + 100000}`)).length, 0);
   assert.equal((await s.json('GET', `/api/dictations/${a.id}`)).text, 'call the dentist tomorrow');
 });
+
+test('account: the data size leaves out the speech models, even when they are a link inside the data folder', async (t) => {
+  const s = await boot(t);
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const acc = await s.json('GET', '/api/account');
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-models-'));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(elsewhere, 'big.onnx'), Buffer.alloc(3 * 1024 * 1024));
+  const link = path.join(acc.dataDir, 'linked-models');
+  fs.symlinkSync(elsewhere, link);
+  t.after(() => fs.rmSync(link, { force: true }));
+  const again = await s.json('GET', '/api/account');
+  assert.ok(again.sizes.dataBytes >= 0, 'never negative');
+  assert.ok(again.sizes.dataBytes < 3 * 1024 * 1024, 'a linked folder is not counted');
+  await assert.rejects(s.json('POST', '/api/account/reveal', { what: '/etc' }), (e) => e.status === 400, 'only "data" or "models", never a path');
+});

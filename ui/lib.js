@@ -548,3 +548,23 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) { const b = tipFor, pinned = tipPinned; e.preventDefault(); hideTip(); if (pinned) b.focus(); } });   // closes the tip, not the dialog it is in
 window.addEventListener('scroll', () => { if (tipFor && !tipPinned) hideTip(); else if (tipFor) placeTip(tipFor); }, true);
 window.addEventListener('hashchange', hideTip);
+
+// ---------- "take me to that setting" ----------
+// A page opened from the search with ?find=<title> (the English text of a setting, a field or a section) shows that place:
+// scrolled into view, its box lit for a moment, its control focused. Matching is on the text as the person reads it.
+const plain = (x) => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export function findOnPage(root, title) {
+  const want = plain(t(title));
+  if (!want) return false;
+  const cands = [...root.querySelectorAll('h1, h2, h3, h4, label, summary, .set-row .l > b, .int-txt h3, .strong, b')];
+  const el = cands.find((e) => plain(e.textContent) === want) || cands.find((e) => plain(e.textContent).startsWith(want));
+  if (!el) return false;
+  const box = el.closest('.set-row, .field, .int-item, .card, .panel') || el;
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  box.classList.remove('found');
+  void box.offsetWidth;   // restart the highlight when the same place is asked for again
+  box.classList.add('found');
+  setTimeout(() => box.classList.remove('found'), 2600);
+  box.querySelector('input:not([type=hidden]), select, textarea, .switch input, button:not(.tip)')?.focus({ preventScroll: true });
+  return true;
+}

@@ -200,7 +200,10 @@ function bind(main, ints) {
   const drawer = $('.int-drawer', main);
   drawer.addEventListener('cancel', (e) => { e.preventDefault(); closeDrawer(main); });
   drawer.addEventListener('mousedown', (e) => { if (e.target === drawer) closeDrawer(main); });   // the dimmed area around it
-  if (view.open) openDrawer(main, view.open, false);
+  // opened from the search (Ctrl K) as #/integrations?open=<key>: that integration's panel, once (the hash is put back)
+  const asked = new URLSearchParams(location.hash.split('?')[1] || '').get('open');
+  if (asked && !view.open && main.querySelector(`.int-item[data-int="${CSS.escape(asked)}"]`)) { history.replaceState(null, '', '#/integrations'); openDrawer(main, asked); }
+  else if (view.open) openDrawer(main, view.open, false);
   signal.addEventListener('abort', () => { view.open = ''; }, { once: true });
   const q = $('#int-q', main);
   q.oninput = () => { view.q = q.value; applyFilter(main); };

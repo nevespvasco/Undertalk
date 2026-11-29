@@ -4,7 +4,10 @@
 // Pure data plus lookups: no DOM, no imports, so the test can load it.
 
 // Settings sections: [id, label, icon]. Listed under the Setup door and in the Settings page's own menu on small screens.
-export const SETTINGS_SECTIONS = [['account', 'Account', 'user'], ['general', 'Appearance', 'sun'], ['meetings', 'Meetings & detection', 'video'], ['audio', 'Audio & transcription', 'mic'], ['ai', 'AI', 'sparkles'], ['translation', 'Translation', 'globe'], ['assistant', 'Assistant', 'wand'], ['templates', 'Templates', 'file'], ['dictation', 'Dictation', 'waves'], ['shortcuts', 'Shortcuts', 'bolt']];
+// The groups below are the Setup door's: how the settings are found, by what they are about.
+export const SETTINGS_SECTIONS = [['meetings', 'Meetings & detection', 'video', 'recording'], ['audio', 'Audio & transcription', 'mic', 'recording'], ['dictation', 'Dictation', 'waves', 'recording'], ['ai', 'AI model', 'sparkles', 'ai'], ['assistant', 'Assistant', 'wand', 'ai'], ['translation', 'Translation', 'globe', 'ai'], ['templates', 'Templates', 'file', 'ai'], ['account', 'Account', 'user', 'app'], ['general', 'Appearance', 'sun', 'app'], ['shortcuts', 'Shortcuts', 'bolt', 'app']];
+export const SETTINGS_GROUPS = [['recording', 'Recording'], ['ai', 'AI'], ['app', 'App']];
+const settingsLinks = (group) => SETTINGS_SECTIONS.filter((x) => x[3] === group).map(([id, label, icon]) => L(`#/settings/${id}`, label, icon, ['settings'], { section: id }));
 
 // A link: href, label, icon, views (the route names it is "current" for), and optionally:
 //   count: a key of the counts the sidebar passes in; query: params that must match (and, for a plain list, none at all);
@@ -55,8 +58,12 @@ export const DOORS = [
     id: 'setup', label: 'Setup', icon: 'settings', href: '#/integrations',
     hint: 'Connect your tools and choose how Undertalk works.',
     sections: [
-      { links: [L('#/sources', 'Folders & vaults', 'folder', ['sources'], { count: 'sources' }), L('#/integrations', 'Integrations', 'plug', ['integrations']), L('#/access', 'Access & privacy', 'shield', ['access']), L('#/activity', 'Activity', 'refresh', ['activity']), L('#/rules', 'Rules', 'wand', ['rules'])] },
-      { label: 'Settings', links: SETTINGS_SECTIONS.map(([id, label, icon]) => L(`#/settings/${id}`, label, icon, ['settings'], { section: id })) },
+      { special: 'settings-search' },
+      { label: 'Connect', links: [L('#/integrations', 'Integrations', 'plug', ['integrations']), L('#/sources', 'Folders & vaults', 'folder', ['sources'], { count: 'sources' })] },
+      { label: 'Recording', links: settingsLinks('recording') },
+      { label: 'AI', links: settingsLinks('ai') },
+      { label: 'Privacy & automation', links: [L('#/access', 'Access & privacy', 'lock', ['access']), L('#/rules', 'Rules', 'zap', ['rules']), L('#/activity', 'Activity', 'refresh', ['activity'])] },
+      { label: 'App', links: settingsLinks('app') },
     ],
   },
 ];

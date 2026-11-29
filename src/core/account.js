@@ -4,12 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { tx } = require('./db');
 
-function dirSize(dir) {
+// Bytes in a folder. Links are not followed (a link to the speech models, or anywhere else, is not part of it) and the
+// folders in `skip` are left out, so the data size never counts the models and never goes below zero.
+function dirSize(dir, skip = []) {
   let total = 0;
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
-      total += e.isDirectory() ? dirSize(p) : (fs.statSync(p).size || 0);
+      if (e.isSymbolicLink() || skip.some((x) => path.resolve(x) === path.resolve(p))) continue;
+      total += e.isDirectory() ? dirSize(p, skip) : (fs.lstatSync(p).size || 0);
     }
   } catch { /* missing */ }
   return total;
@@ -30,7 +33,7 @@ class Account {
         voices: c('SELECT COUNT(*) c FROM voices'), chats: c('SELECT COUNT(*) c FROM chat_messages'),
         topics: c('SELECT COUNT(*) c FROM topics'), glossary: c('SELECT COUNT(*) c FROM glossary'), actions: c('SELECT COUNT(*) c FROM action_items'), tags: c('SELECT COUNT(*) c FROM tags'),
       },
-      sizes: { dataBytes: dirSize(this.dataDir) - (this.models.dir.startsWith(this.dataDir) ? dirSize(this.models.dir) : 0), modelBytes: dirSize(this.models.dir) },
+      sizes: { dataBytes: dirSize(this.dataDir, [this.models.dir]), modelBytes: dirSize(this.models.dir) },
     };
   }
 

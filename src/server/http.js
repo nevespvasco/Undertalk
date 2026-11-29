@@ -311,6 +311,15 @@ function createRoutes(app) {
 
   // account + danger zone
   add('GET', '/api/account', async () => app.account.summary());
+  // Opens the data or the speech-models folder in the file manager (named, never a path sent by the page)
+  add('POST', '/api/account/reveal', async ({ body }) => {
+    const s = app.account.summary();
+    const dir = body?.what === 'models' ? s.modelsDir : body?.what === 'data' ? s.dataDir : null;
+    if (!dir) throw new HttpError(400, 'what must be data or models');
+    if (!app.openExternal) throw new HttpError(409, `Open this folder yourself: ${dir}`);
+    await app.openExternal(require('node:url').pathToFileURL(dir).href);
+    return { path: dir };
+  });
   add('GET', '/api/account/export', async ({ query }) => {
     const day = new Date().toISOString().slice(0, 10);
     if (query.format === 'md') return { raw: app.account.exportMarkdown(), type: 'text/markdown; charset=utf-8', filename: `undertalk-${day}.md` };

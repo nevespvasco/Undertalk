@@ -2042,4 +2042,14 @@ export const PT = {
   'No action items yet.': 'Ainda não há ações a tomar.',
   'You can keep using the app meanwhile.': 'Entretanto, pode continuar a usar a app.',
   'Nothing linked yet.': 'Ainda nada associado.',
+  'Type as I speak': 'Escrever enquanto falo',
+  'Each phrase is typed where your cursor is as soon as you pause, while you keep talking. Off: everything is typed at once when you stop.': 'Cada frase é escrita onde está o cursor assim que faz uma pausa, enquanto continua a falar. Desligado: tudo é escrito de uma vez quando para.',
+  // settings, grouped and searchable
+  'Search settings…': 'Pesquisar definições…',
+  'Privacy & automation': 'Privacidade e automação',
+  'App': 'Aplicação',
+  'Your meetings and notes': 'As suas reuniões e notas',
+  'Open folder': 'Abrir pasta',
+  'Version': 'Versão',
+  'None downloaded yet': 'Nenhum descarregado ainda',
 };

@@ -31,7 +31,7 @@ test('everything the old sidebar linked to is still one click from a door', asyn
     '#/meetings?source=local', '#/meetings?source=imported', '#/meetings?external=1', '#/integrations', '#/settings/account'];
   for (const h of before) assert.ok(hrefs.has(h), `${h} is no longer in the menu`);
   const specials = DOORS.flatMap((d) => d.sections.map((s) => s.special)).filter(Boolean);
-  assert.deepEqual(specials.sort(), ['spaces', 'tags'], 'spaces and tags (with their + buttons) are still in the menu');
+  assert.deepEqual(specials.sort(), ['settings-search', 'spaces', 'tags'], 'spaces and tags (with their + buttons) are still in the menu, and Setup has its settings search');
 });
 
 test('the link on screen is marked, filters included', async () => {

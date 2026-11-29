@@ -5,7 +5,7 @@ import { listMicrophones } from '../capture.js';
 import { openExport } from './transfer.js';
 import * as meetPanel from './meet-panel.js';
 import { openSetup } from './setup.js';
-import { SETTINGS_SECTIONS } from '../nav.js';
+import { SETTINGS_SECTIONS, SETTINGS_GROUPS } from '../nav.js';
 import { isThisComputer } from '../locality.js';
 
 const SECTIONS = SETTINGS_SECTIONS;   // shared with the Setup door's panel (ui/nav.js)
@@ -79,7 +79,7 @@ const modelNote = (note = '') => { const first = note.split(/(?<=\.)\s+/)[0]; re
 export async function render(main, { parts, alive = () => true }) {
   const sec = SECTIONS.some(([k]) => k === parts[1]) ? parts[1] : 'account';
   const shell = (inner) => `<div class="page"><div class="page-head"><div><h1>${t('Settings')}</h1></div><button class="btn sm" data-setup-check>${icon('check', 'sm')} ${t('Setup check')}</button></div>
-    ${policyBanner()}${secretsBanner()}<div class="settings-layout"><nav class="settings-nav">${SECTIONS.map(([k, l, ic]) => `<a class="navlink" href="#/settings/${k}" ${k === sec ? 'aria-current="page"' : ''}>${icon(ic)}<span class="lbl">${t(l)}</span></a>`).join('')}</nav>
+    ${policyBanner()}${secretsBanner()}<div class="settings-layout"><nav class="settings-nav">${SETTINGS_GROUPS.map(([g, gl]) => `<div class="side-label">${t(gl)}</div>${SECTIONS.filter((x) => x[3] === g).map(([k, l, ic]) => `<a class="navlink" href="#/settings/${k}" ${k === sec ? 'aria-current="page"' : ''}>${icon(ic)}<span class="lbl">${t(l)}</span></a>`).join('')}`).join('')}</nav>
     <div id="secbody" class="set-section" data-sec="${sec}">${inner}</div></div></div>`;
   // Re-rendering the section already on screen (removing a model, a download finishing…) must not jump the page:
   // build the new content first, swap it in one go, and put the scroll position back.
@@ -147,7 +147,7 @@ const SECTION = {
   async account() {
     const s = S.settings;
     const [acc, voices] = await Promise.all([api('GET', '/api/account'), api('GET', '/api/voices')]);
-    const mb = (b) => `${(b / 1048576).toFixed(b > 1e8 ? 0 : 1)} MB`;
+    const size = (b) => (b >= 1e9 ? `${(b / 1073741824).toFixed(2)} GB` : `${(Math.max(0, b) / 1048576).toFixed(b > 1e8 ? 0 : 1)} MB`);
     return `<section class="panel"><div class="panel-head"><h3>${t('Account management')}</h3><span class="badge">${t('Local account')}</span></div>
         ${rowTip(t('Your name'), t('So summaries know who “Me” is, and your lines are labelled with it.'), `<input id="set-name" value="${esc(s.userName)}" placeholder="${t('Your name')}">`)}
         ${rowTip(t('Your email'), t('Used to tell internal from external meetings.'), `<input id="set-email" type="email" value="${esc(s.userEmail)}" placeholder="you@company.com">`)}
@@ -156,7 +156,11 @@ const SECTION = {
       <section class="panel"><div class="panel-head"><h3>${t('Your data')}</h3></div>
         <div class="small muted">${t('There is no cloud account: everything stays on this computer.')}</div>
         <div class="stats-row mt-s"><div class="card stat"><b>${acc.stats.notes}</b><span>${t('Meetings')}</span></div><div class="card stat"><b>${acc.stats.segments}</b><span>${t('Transcript lines')}</span></div><div class="card stat"><b>${acc.stats.topics}</b><span>${t('Topics')}</span></div><div class="card stat"><b>${acc.stats.voices}</b><span>${t('Saved voices')}</span></div></div>
-        <div class="small mt-s">${t('Data')}: <code>${esc(acc.dataDir)}</code> · ${mb(acc.sizes.dataBytes)}<br>${t('Speech models')}: <code>${esc(acc.modelsDir)}</code> · ${mb(acc.sizes.modelBytes)} · v${esc(S.state?.version || '')}</div>
+        <div class="list mt-s data-where">
+          <div class="li">${icon('folder')}<div class="grow"><div class="main-t">${t('Your meetings and notes')}</div><div class="small muted">${size(acc.sizes.dataBytes)}</div></div><button class="btn sm" data-act="reveal-data" title="${esc(acc.dataDir)}">${icon('external', 'sm')} ${t('Open folder')}</button></div>
+          <div class="li">${icon('mic')}<div class="grow"><div class="main-t">${t('Speech models')}</div><div class="small muted">${acc.sizes.modelBytes > 1048576 ? size(acc.sizes.modelBytes) : t('None downloaded yet')}</div></div><button class="btn sm" data-act="reveal-models" title="${esc(acc.modelsDir)}">${icon('external', 'sm')} ${t('Open folder')}</button></div>
+          <div class="li">${icon('info')}<div class="grow"><div class="main-t">${t('Version')}</div></div><span class="small muted">${esc(S.state?.version || '')}</span></div>
+        </div>
         <div class="row wrap mt-s"><button class="btn" data-act="exp-json">${icon('download', 'sm')} ${t('Full backup (JSON)')}</button><button class="btn" data-act="exp-md">${icon('download', 'sm')} ${t('All notes (Markdown)')}</button><button class="btn" data-act="exp-more">${icon('share', 'sm')} ${t('More export options…')}</button></div>
       </section>
       <section class="panel"><div class="panel-head"><h3>${icon('lock')} ${t('App lock')} ${tip(t('A passphrase that locks the app when you open it and after a while without use. This is a lock screen: it keeps someone at your open computer out, but it does not encrypt the files on disk. For that, use your computer’s disk encryption (FileVault, BitLocker, LUKS).'))}</h3><span class="badge" id="lk-state"></span></div>
@@ -323,6 +327,7 @@ const SECTION = {
       ${row(t('How the shortcut works'), '', `<select id="dict-mode"><option value="hold" ${d.mode === 'hold' ? 'selected' : ''}>${t('Hold to talk, double-tap to keep listening')}</option><option value="toggle" ${d.mode === 'toggle' ? 'selected' : ''}>${t('Press to start, press again to stop')}</option></select>`)}
       ${mode === 'hold-unsupported' ? `<div class="banner warn small">${t('Holding the key needs the Linux X11 helper. On this computer the shortcut works as: press to start, press again to stop.')}</div>` : ''}
       ${tog('dict-paste', d.autoPaste, t('Paste into the focused app'), t('Otherwise the text is copied.'))}
+      ${togTip('dict-live', d.live !== false, t('Type as I speak'), t('Each phrase is typed where your cursor is as soon as you pause, while you keep talking. Off: everything is typed at once when you stop.'))}
       ${togTip('dict-history', d.history !== false, t('Keep what I dictate'), t('Saved on this computer in Dictations, where you can search and fix it.'))}
       <div class="row mt-s"><button class="btn primary" data-act="dict-save">${t('Save')}</button><button class="btn" data-act="dict-try">${icon('mic', 'sm')} ${t('Try it')}</button><span id="dict-result" class="small"></span></div>
       ${S.state?.capabilities?.paste === false ? `<div class="banner warn small mt-s">${(S.state.capabilities.notes || []).map(esc).join('<br>') || t('Auto-paste is not available here; text is copied instead.')}</div>` : ''}</section>
@@ -384,6 +389,7 @@ function bind(main, sec, body) {
         body.querySelector('#as-keys-result').textContent = t('Saved');
       }
       else if (b.dataset.act === 'bk-now') { const r = await api('POST', '/api/backup'); done(t('Backup saved: {name}', { name: r.name })); $('#bk-detail')?.replaceChildren(t('Last backup: {when}', { when: new Date().toLocaleString() })); }
+      else if (b.dataset.act === 'reveal-data' || b.dataset.act === 'reveal-models') await api('POST', '/api/account/reveal', { what: b.dataset.act === 'reveal-models' ? 'models' : 'data' });
       else if (b.dataset.act === 'exp-json') await download('/api/account/export');
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
       else if (b.dataset.act === 'exp-more') await openExport([]);
@@ -411,7 +417,7 @@ function bind(main, sec, body) {
       else if (b.dataset.act === 'llm-save') { await save({ llm: llmForm() }); $('#llm-result').textContent = '✓'; S.state = await api('GET', '/api/state'); }
       else if (b.dataset.act === 'llm-list') { await save({ llm: llmForm() }); const r = await api('GET', '/api/llm/models'); $('#llm-models').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join(''); $('#llm-result').textContent = t('{n} models', { n: r.models.length }); if (!$('#llm-model').value && r.models[0]) $('#llm-model').value = r.models[0]; }
       else if (b.dataset.act === 'llm-test') { await save({ llm: llmForm() }); $('#llm-result').textContent = '…'; const r = await api('POST', '/api/llm/test'); $('#llm-result').textContent = r.ok ? `✓ ${r.model}` : `✗ ${r.error}`; S.state = await api('GET', '/api/state'); }
-      else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
+      else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, live: $('#dict-live').checked, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
       else if (b.dataset.act === 'dict-words-save') { await save({ dictation: { ...S.settings.dictation, words: $('#dict-words').value.split('\n') } }); $('#dict-words-result').textContent = '✓'; }
       else if (b.dataset.act === 'fix-add') { await api('POST', '/api/dictation/fixes', { from: $('#fix-from').value, to: $('#fix-to').value }); await rerender(); }
       else if (b.dataset.act === 'dict-try') {
