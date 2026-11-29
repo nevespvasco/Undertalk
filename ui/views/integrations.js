@@ -1,6 +1,7 @@
 // Connect Undertalk to Google Calendar, Notion, Linear, Obsidian and webhooks. Tokens stay on this device.
 import { S, $, $$, api, t, esc, icon, fail, done, toast, modal, debounce, switchEl, field, confirmDialog, go, tip } from '../lib.js';
 import { openImport } from './transfer.js';
+import { brandIcon } from '../brand-icons.js';
 
 const save = async (patch) => { S.settings = await api('PUT', '/api/settings', patch); return S.settings; };
 const MASK = '********';
@@ -119,7 +120,7 @@ function item(cat, key, color, ic, title, sub, connected, body, { action, about 
 }
 const howto = (html, done) => `<details class="howto" ${done ? '' : 'open'}><summary>${t('How to set it up')}</summary>${html}</details>`;
 
-const logo = (it, cls = '') => `<span class="int-logo${cls}" style="--int:${it.color}" aria-hidden="true">${icon(it.ic)}</span>`;
+const logo = (it, cls = '') => `<span class="int-logo${cls}" style="--int:${it.color}" aria-hidden="true">${brandIcon(it.key) || icon(it.ic)}</span>`;
 const catName = (id) => t((CATS.find((c) => c[0] === id) || [id, id])[1]);
 
 function row(it) {
