@@ -88,6 +88,7 @@ const DEFAULTS = {
     autoPaste: true,
     mode: 'hold',               // hold: keep the key down to dictate, double-tap to keep listening (a lone press listens until the next); toggle: press to start, press to stop
     history: true,              // keep what was dictated (Dictations in the app)
+    live: true,                 // type each phrase where the cursor is as soon as the person pauses, while they keep talking
     words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
   userName: '',

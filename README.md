@@ -232,7 +232,7 @@ flowchart LR
 | **Discord bot** | A bot in your Discord voice channel hears every person on their own audio stream (a computer only plays one mixed sound), so overlapping speech is kept and each line carries the person's Discord name. Handles Discord's end-to-end encrypted calls (DAVE). Falls back to normal system audio when you are not in a call |
 | **Floating recorder** | While recording and Undertalk is minimised, hidden or behind another window, a small always-on-top icon (pulsing dot, timer, level) floats in the corner. Click it to read the live transcript with names, pause or stop, or jump back to the note; drag it anywhere |
 | **Recognise meetings** | Notices Zoom, Teams, Meet (in a browser tab), Slack, Discord… using the microphone, reads meeting window titles on X11, matches the calendar event by time and meeting link. Then: ask, record automatically, or nothing; auto-stop when the call ends |
-| **Dictation** | Hold a global shortcut and speak: on release the words are typed into the focused app (double-tap to keep listening, press again to stop). Everything dictated is kept in **Dictations** (searchable in ⌘K and Ask AI); fix a line and the correction is learned, and your own words and names steer the recognizer |
+| **Dictation** | Hold a global shortcut and speak: each phrase is typed where your cursor is as soon as you pause, while you keep talking (double-tap to keep listening, press again to stop; "Type as I speak" off types it all at the end). Everything dictated is kept in **Dictations** (searchable in ⌘K and Ask AI); fix a line and the correction is learned, and your own words and names steer the recognizer |
 
 </details>
 

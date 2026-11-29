@@ -25,6 +25,12 @@ static int listen_mode(Display *d) {
   XIEventMask m = { XIAllMasterDevices, sizeof mask, mask };
   XISelectEvents(d, DefaultRootWindow(d), &m, 1);
   XFlush(d);
+  /* Keys this app fakes itself (the paste, through XTest) come from the XTEST keyboard: only real keys are reported, so a
+   * paste made while the dictation shortcut is held never looks like the shortcut being let go. */
+  int xtest = -1, ndev = 0;
+  XIDeviceInfo *devs = XIQueryDevice(d, XIAllDevices, &ndev);
+  for (int i = 0; i < ndev; i++) if (devs[i].use == XISlaveKeyboard && strstr(devs[i].name, "XTEST")) xtest = devs[i].deviceid;
+  if (devs) XIFreeDeviceInfo(devs);
   setvbuf(stdout, NULL, _IOLBF, 0);
   for (;;) {
     XEvent e;
@@ -32,6 +38,7 @@ static int listen_mode(Display *d) {
     if (e.xcookie.type != GenericEvent || e.xcookie.extension != op || !XGetEventData(d, &e.xcookie)) continue;
     if (e.xcookie.evtype == XI_RawKeyPress || e.xcookie.evtype == XI_RawKeyRelease) {
       XIRawEvent *r = (XIRawEvent *)e.xcookie.data;
+      if (r->sourceid == xtest) { XFreeEventData(d, &e.xcookie); continue; }
       printf("%c %d %d\n", e.xcookie.evtype == XI_RawKeyPress ? 'D' : 'U', r->detail, (r->flags & XIKeyRepeat) ? 1 : 0);
       fflush(stdout);
     }
@@ -45,15 +52,32 @@ static void key(Display *d, KeySym s, Bool down) {
   usleep(8000);
 }
 
+/* Is this key down right now (on the real keyboard or faked)? */
+static int is_down(Display *d, const char keys[32], KeySym s) {
+  KeyCode c = XKeysymToKeycode(d, s);
+  return c && (keys[c / 8] & (1 << (c % 8)));
+}
+
+/* Ctrl+V (Ctrl+Shift+V in a terminal) into the focused window. The person may be holding the dictation shortcut while this
+ * runs (text is typed as they speak): a held Shift, Alt or Super would turn Ctrl+V into another shortcut, so those are let go
+ * for the paste and pressed again after it; a held Ctrl is used as it is and left down. */
 static int paste_mode(Display *d, int term) {
   int a, b, c, dd;
   if (!XTestQueryExtension(d, &a, &b, &c, &dd)) { fprintf(stderr, "sem XTest\n"); return 2; }
-  key(d, XK_Control_L, True);
+  static const KeySym others[] = { XK_Shift_L, XK_Shift_R, XK_Alt_L, XK_Alt_R, XK_Super_L, XK_Super_R, XK_Meta_L, XK_Meta_R, XK_ISO_Level3_Shift };
+  const int n = sizeof others / sizeof others[0];
+  char keys[32];
+  XQueryKeymap(d, keys);
+  int held[sizeof others / sizeof others[0]];
+  for (int i = 0; i < n; i++) { held[i] = is_down(d, keys, others[i]); if (held[i]) key(d, others[i], False); }
+  int ctrl = is_down(d, keys, XK_Control_L) || is_down(d, keys, XK_Control_R);
+  if (!ctrl) key(d, XK_Control_L, True);
   if (term) key(d, XK_Shift_L, True);
   key(d, XK_v, True);
   key(d, XK_v, False);
   if (term) key(d, XK_Shift_L, False);
-  key(d, XK_Control_L, False);
+  if (!ctrl) key(d, XK_Control_L, False);
+  for (int i = 0; i < n; i++) if (held[i]) key(d, others[i], True);
   return 0;
 }
 
