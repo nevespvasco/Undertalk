@@ -55,7 +55,7 @@ test('hold to talk: the helper is asked to own the shortcut (key code and modifi
 // itself never does.
 const helper = path.join(ROOT, 'build', 'x11', 'undertalk-x11');
 const have = (c) => spawnSync('sh', ['-c', `command -v ${c}`]).status === 0;
-test('live: with the shortcut held, Ctrl+V still reaches the focused window and the shortcut is swallowed', { skip: process.platform !== 'linux' ? 'not Linux' : !fs.existsSync(helper) ? 'helper not built (npm run build:x11)' : !have('xvfb-run') || !have('xev') ? 'needs xvfb-run and xev' : false, timeout: 40000 }, (t) => {
+test('live: with the shortcut held, Ctrl+V still reaches the focused window and the shortcut is swallowed', { skip: process.platform !== 'linux' ? 'not Linux' : !fs.existsSync(helper) ? 'helper not built (npm run build:x11)' : !have('xvfb-run') || !have('xev') ? 'needs xvfb-run and xev' : false, timeout: 45000 }, (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-hold-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const script = path.join(dir, 'run.sh');
@@ -67,7 +67,8 @@ L=$!
 sleep 1
 "${helper}" fake Control_L down
 "${helper}" fake F2 down
-sleep 0.5
+sleep 2
+cp "${dir}/listen.txt" "${dir}/held.txt"
 "${helper}" paste
 sleep 0.3
 "${helper}" fake F2 up
@@ -84,4 +85,9 @@ kill $X $L
   const heard = fs.readFileSync(path.join(dir, 'listen.txt'), 'utf8');
   assert.match(heard, /^D \d+ 0$/m);
   assert.match(heard, /^U \d+ 0$/m, 'and the app still hears the key go down and up');
+  // Held for two seconds, the key auto-repeats (25 times a second here). Every repeat used to take the keyboard again, which on
+  // a real desktop kept the X server so busy that windows stopped being redrawn until the first paste. One press, one grab.
+  const grabs = (fs.readFileSync(path.join(dir, 'held.txt'), 'utf8').match(/^G /gm) || []).length;
+  assert.equal(grabs, 1, `the shortcut took the keyboard once in two seconds of holding, not on every repeat (${grabs})`);
+  assert.ok(!events.some((e) => /NoSymbol/.test(e)), `the key used to end the repeat never reached the window: ${events.join(', ')}`);
 });

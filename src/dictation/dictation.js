@@ -13,7 +13,10 @@ const MIN_READ_BYTES = 16000 * 2 * 1.5;         // the recognizer (Parakeet TDT)
 const READ_EVERY_BYTES = 16000 * 2 * 0.25;      // read the phrase again after this much new audio (a quarter of a second)...
 const READ_REST = 1.5;                          // ...and never sooner than this many times what the last reading took: at most ~40% of the time is spent reading
 const READ_MIN_SPEECH_MS = 300;                 // ...once this much of it is speech
-const LEVEL_EVERY_MS = 33;                      // how often the loudness is told to the indicator
+const METER_RANGE_DB = 28;                      // the meter shows the top 28 dB under the loudest recent speech
+const METER_START_DB = 30;                      // where its top starts, above the room's noise, before anyone has spoken
+const METER_FALL_DB_S = 1.5;                    // how fast the top comes back down
+const LEVEL_EVERY_MS = 25;                      // how often the loudness is told to the indicator
 const TYPING = ['phrases', 'words', 'end'];
 // How long the speech engine may sit idle in memory (dictation.keepReady): 'recent' is the default, 'always' never unloads.
 const KEEP_MS = { always: 0, recent: 10 * 60 * 1000, never: 30 * 1000 };
@@ -154,16 +157,22 @@ class Dictation extends EventEmitter {
     return false;
   }
 
-  // The loudness of what is being said, for the indicator's meter: 0..1, at most ~30 times a second. Measured against the
-  // room's own noise (the cutter's floor), in decibels: 0 at the noise, 1 at 30 dB above it. So the meter fills with the
-  // person's voice whether the microphone is quiet (noise at 15, speech at 400) or loud (noise at 150, speech at 5000).
+  // The loudness of what is being said, for the indicator's meter: 0..1, about 30 times a second. In decibels above the room's
+  // own noise (the cutter's floor), shown on a window of METER_RANGE_DB whose top follows the loudest speech of this take
+  // (and comes down slowly). So the meter moves with the voice on any microphone: on a quiet one (noise at 15, speech at 400)
+  // and on one where speech is 45 dB above the room, where a fixed scale sat at the top and the bars stood still at full height.
   meter(T, buf) {
     T.peak = Math.max(T.peak, rms(buf));
     const t = Date.now();
     if (t - T.levelAt < LEVEL_EVERY_MS) return;
+    const dt = T.levelAt ? (t - T.levelAt) / 1000 : 0;
     T.levelAt = t;
-    const base = Math.max(20, (T.cutter.floor || 0) * 1.5);
-    const level = T.peak <= base ? 0 : Math.min(1, (20 * Math.log10(T.peak / base)) / 30);
+    const base = Math.max(20, (T.cutter.floor || 0) * 1.5);   // under this it is the room, not the voice
+    const room = 20 * Math.log10(base), db = 20 * Math.log10(Math.max(1, T.peak));
+    // the top of the scale: the loudest recent sound, coming down slowly, never less than the window above the room. Kept in
+    // absolute decibels: the room's estimate creeps up during a long phrase and must not drag the scale with it.
+    T.top = Math.max(db, (T.top ?? room + METER_START_DB) - METER_FALL_DB_S * dt, room + METER_RANGE_DB);
+    const level = T.peak <= base ? 0 : Math.max(0, Math.min(1, (db - (T.top - METER_RANGE_DB)) / METER_RANGE_DB));
     this.emit('level', level);
     T.peak = 0;
   }

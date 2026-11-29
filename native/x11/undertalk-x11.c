@@ -4,7 +4,9 @@
  *                               With "grab", that key (with those modifiers) is also taken as a global shortcut, so the
  *                               focused app never sees it, and the keyboard is given back at once on every press: other
  *                               keys (the paste of text typed while the key is held) still reach the focused window.
- *                               "xtest" also reports faked keys (tests).
+ *                               The key's auto-repeat is cancelled at the press (see listen_mode).
+ *                               "xtest" also reports faked keys and prints "G <keycode>" each time the shortcut takes
+ *                               the keyboard (tests).
  *   undertalk-x11 paste [term]  envia Ctrl+V (ou Ctrl+Shift+V com "term") via XTest
  *   undertalk-x11 keycode <keysym>...  imprime o keycode de cada keysym (0 = desconhecido), um por linha
  *   undertalk-x11 fake <keysym> down|up  simula uma tecla (para testes)
@@ -17,20 +19,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 /* A shortcut another program already owns cannot be grabbed (BadAccess): the listener carries on without swallowing it. */
 static int quiet_errors(Display *d, XErrorEvent *e) { (void)d; fprintf(stderr, "x error %d (request %d)\n", e->error_code, e->request_code); return 0; }
 
-/* Auto-repeat of one key: off while the shortcut is held (each repeat would take the keyboard again for a moment), back to
- * the default when it is let go. */
-static void key_repeat(Display *d, int keycode, int on) {
+/* Auto-repeat of one key back to the default. Earlier versions switched it off while the shortcut was held (which does not
+ * stop a repeat already under way, see listen_mode) and could leave it off when stopped mid-press: this undoes that. */
+static void key_repeat_default(Display *d, int keycode) {
   XKeyboardControl c;
   c.key = keycode;
-  c.auto_repeat_mode = on ? AutoRepeatModeDefault : AutoRepeatModeOff;
+  c.auto_repeat_mode = AutoRepeatModeDefault;
   XChangeKeyboardControl(d, KBKey | KBAutoRepeatMode, &c);
   XFlush(d);
 }
+
+/* A key code that nothing is mapped to (the highest one), or 0 when every code means something. */
+static int spare_keycode(Display *d) {
+  int lo, hi, per, found = 0;
+  XDisplayKeycodes(d, &lo, &hi);
+  KeySym *map = XGetKeyboardMapping(d, lo, hi - lo + 1, &per);
+  if (!map) return 0;
+  for (int k = hi; k >= lo && !found; k--) {
+    int any = 0;
+    for (int i = 0; i < per; i++) if (map[(k - lo) * per + i] != NoSymbol) any = 1;
+    if (!any) found = k;
+  }
+  XFree(map);
+  return found;
+}
+
+static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
 
 static int listen_mode(Display *d, int grab_code, unsigned grab_mods, int with_xtest) {
   int op, ev, err;
@@ -56,20 +76,34 @@ static int listen_mode(Display *d, int grab_code, unsigned grab_mods, int with_x
     static const unsigned locks[] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask };
     XSetErrorHandler(quiet_errors);
     for (int i = 0; i < 4; i++) XGrabKey(d, grab_code, grab_mods | locks[i], DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync);
-    key_repeat(d, grab_code, 1);   /* in case an earlier run was stopped while the key was down */
+    key_repeat_default(d, grab_code);
   }
+  int a, b, c, dd;
+  int spare = grab_code > 0 && XTestQueryExtension(d, &a, &b, &c, &dd) ? spare_keycode(d) : 0;
+  double tapped = 0;
   setvbuf(stdout, NULL, _IOLBF, 0);
   for (;;) {
     XEvent e;
     XNextEvent(d, &e);
-    /* our shortcut was pressed (or repeats while held): the press is ours, the keyboard goes straight back, so what is typed
-     * for the person meanwhile lands in the window they are in */
-    if (e.type == KeyPress) { XUngrabKeyboard(d, CurrentTime); key_repeat(d, grab_code, 0); continue; }
+    /* Our shortcut was pressed: the press is ours, and the keyboard goes straight back, so what is typed for the person
+     * meanwhile lands in the window they are in.
+     * While the key stays down the server repeats it 25-30 times a second, and every repeat would take the keyboard again:
+     * on a real desktop that kept the X server at 90% of a core and windows stopped being redrawn for as long as the key was
+     * held. Switching auto-repeat off does not stop a repeat that is already under way; the press of another key does. So one
+     * tap of a key nothing is mapped to, made while the keyboard is still ours (no window sees it), ends the repeat. */
+    if (e.type == KeyPress) {
+      if ((int)e.xkey.keycode != grab_code) continue;   /* the spare key's own press, which came to us */
+      double t = now_s();
+      if (spare && t - tapped > 0.2) { tapped = t; XTestFakeKeyEvent(d, spare, True, 0); XTestFakeKeyEvent(d, spare, False, 0); }
+      XUngrabKeyboard(d, CurrentTime);
+      XFlush(d);
+      if (with_xtest) { printf("G %d\n", grab_code); fflush(stdout); }
+      continue;
+    }
     if (e.xcookie.type != GenericEvent || e.xcookie.extension != op || !XGetEventData(d, &e.xcookie)) continue;
     if (e.xcookie.evtype == XI_RawKeyPress || e.xcookie.evtype == XI_RawKeyRelease) {
       XIRawEvent *r = (XIRawEvent *)e.xcookie.data;
       if (r->sourceid == xtest) { XFreeEventData(d, &e.xcookie); continue; }
-      if (grab_code > 0 && r->detail == grab_code && e.xcookie.evtype == XI_RawKeyRelease) key_repeat(d, grab_code, 1);
       printf("%c %d %d\n", e.xcookie.evtype == XI_RawKeyPress ? 'D' : 'U', r->detail, (r->flags & XIKeyRepeat) ? 1 : 0);
       fflush(stdout);
     }

@@ -257,3 +257,25 @@ test('dictation, as I speak: letting go mid-phrase keeps what was typed and adds
   assert.deepEqual(pasted, ['one two', ' three four.']);
   assert.equal(r.text, 'one two three four.');
 });
+
+test('the meter moves with a loud voice too: its scale follows the speaker instead of sitting at the top', () => {
+  // A microphone where speech is ~50 dB above the room (noise 10, syllables between 2500 and 8000): on a fixed 30 dB scale every
+  // update was 1.00 and the indicator's bars stood still at full height for as long as the person spoke.
+  const { PhraseCutter } = require('../src/dictation/phrases');
+  const tone = (amp, ms) => { const b = Buffer.alloc(Math.round(ms * 32)); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(amp * Math.sin(i / 2 / 3)), i); return b; };
+  const T = { cutter: new PhraseCutter(), levelAt: 0, peak: 0 };
+  const out = []; let clock = 1e12; const realNow = Date.now;
+  Date.now = () => clock;
+  try {
+    const feed = (buf) => { for (let i = 0; i < buf.length; i += 320) { const b = buf.subarray(i, i + 320); T.cutter.push(b); clock += 10; Dictation.prototype.meter.call({ emit: (n, v) => out.push(v) }, T, b); } };
+    feed(tone(14, 1000));                                             // the room
+    const quiet = out.length;
+    for (let i = 0; i < 12; i++) { feed(tone(8000, 150)); feed(tone(2500, 150)); }   // loud and softer syllables
+    const speech = out.slice(quiet + 2);
+    assert.ok(out.slice(0, quiet).every((v) => v < 0.1), 'the room alone shows nothing');
+    assert.ok(Math.max(...speech) > 0.95, 'the loudest syllables reach the top');
+    assert.ok(speech.filter((v) => v >= 0.98).length < speech.length * 0.7, 'but it does not sit there');
+    assert.ok(Math.min(...speech) < 0.75 && Math.min(...speech) > 0.3, `softer syllables show lower, not silent (${Math.min(...speech).toFixed(2)})`);
+    assert.ok(speech.every((v) => v >= 0 && v <= 1));
+  } finally { Date.now = realNow; }
+});
