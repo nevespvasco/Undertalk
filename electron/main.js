@@ -476,7 +476,7 @@ function updatePill(state) {
   const w = ensurePill();
   if (state === 'listening') {
     const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    w.setBounds({ x: Math.round(wa.x + (wa.width - PILL.width) / 2), y: wa.y + wa.height - PILL.height - 28, ...PILL });
+    w.setBounds({ x: Math.round(wa.x + (wa.width - PILL.width) / 2), y: wa.y + 10, ...PILL });   // top centre of that screen
   }
   const say = () => { pillCall(`pill.state(${JSON.stringify(state)})`); if (!w.isDestroyed() && !w.isVisible()) w.showInactive(); };
   if (pillLoaded) say(); else w.webContents.once('did-finish-load', say);
