@@ -17,7 +17,7 @@ export async function api(method, path, body, { signal } = {}) {
     if (body instanceof Blob || body instanceof ArrayBuffer || ArrayBuffer.isView(body)) { init.body = body; init.headers['Content-Type'] = 'application/octet-stream'; }
     else { init.body = JSON.stringify(body); init.headers['Content-Type'] = 'application/json'; }
   }
-  const res = await fetch(url, init);
+  const res = await fetch(url, init); // NOSONAR same-origin '/api/' path, checked by appPath(); values in it are encodeURIComponent()'d by the callers
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
@@ -28,7 +28,7 @@ export async function api(method, path, body, { signal } = {}) {
 
 // POST that answers with Server-Sent Events (LLM streaming). Calls handlers per event; resolves with the `done` payload.
 export async function stream(path, body, { onDelta, onStage, signal } = {}) {
-  const res = await fetch(appPath(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal });
+  const res = await fetch(appPath(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal }); // NOSONAR same-origin '/api/' path, checked by appPath()
   if (!res.ok) { const d = await res.json().catch(() => ({})); throw new ApiError(d.error || res.statusText, res.status, d.code); }
   const reader = res.body.getReader();
   const dec = new TextDecoder();

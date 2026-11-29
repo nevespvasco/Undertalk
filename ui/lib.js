@@ -483,3 +483,68 @@ export async function postDownload(path, body, fallbackName) {
 }
 
 export const go = (h) => { if (location.hash === h) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = h; };
+
+// ---------- info tips ----------
+// The "what is this / how does it work" text sits behind a small (i) next to a title or label instead of on the page.
+// tip(html): html is trusted markup the caller built (t() strings, esc()'d data, links). Hover or keyboard focus shows it; a
+// click pins it (so a link inside can be clicked), Esc or a click elsewhere closes it. One shared bubble in the top layer
+// (popover), so it shows above dialogs too and is never clipped by a scrolling panel.
+export const tip = (html, label = t('More about this')) => `<span class="tipwrap"><button type="button" class="tip" aria-label="${esc(label)}" aria-expanded="false">${icon('info', 'sm')}</button><template class="tip-body">${html}</template></span>`;
+
+let tipBox = null, tipFor = null, tipPinned = false, tipHide = 0;
+function tipEl() {
+  if (tipBox?.isConnected) return tipBox;
+  tipBox = document.createElement('div');
+  tipBox.id = 'tipbox'; tipBox.className = 'tipbox'; tipBox.setAttribute('role', 'tooltip');
+  if ('popover' in tipBox) tipBox.popover = 'manual';
+  tipBox.addEventListener('mouseenter', () => clearTimeout(tipHide));
+  tipBox.addEventListener('mouseleave', () => { if (!tipPinned) hideTipSoon(); });
+  document.body.append(tipBox);
+  return tipBox;
+}
+function placeTip(btn) {
+  const box = tipEl(), r = btn.getBoundingClientRect(), m = 8;
+  box.style.left = '0px'; box.style.top = '0px';
+  const w = box.offsetWidth, h = box.offsetHeight;
+  let left = Math.min(Math.max(m, r.left + r.width / 2 - 24), innerWidth - w - m);
+  let top = r.bottom + 8;
+  if (top + h > innerHeight - m && r.top - h - 8 > m) top = r.top - h - 8;
+  box.style.left = `${Math.max(m, left)}px`; box.style.top = `${Math.max(m, top)}px`;
+}
+function showTip(btn, pin = false) {
+  clearTimeout(tipHide);
+  const body = btn.parentElement?.querySelector('.tip-body');
+  if (!body) return;
+  if (tipFor && tipFor !== btn) tipFor.setAttribute('aria-expanded', 'false');
+  const box = tipEl();
+  box.innerHTML = body.innerHTML;
+  tipFor = btn; tipPinned = pin;
+  btn.setAttribute('aria-expanded', String(pin));
+  btn.setAttribute('aria-describedby', 'tipbox');
+  box.classList.toggle('pinned', pin);
+  try { if (box.popover && !box.matches(':popover-open')) box.showPopover(); } catch { /* not in the document yet */ }
+  box.hidden = false;
+  placeTip(btn);
+}
+function hideTip() {
+  clearTimeout(tipHide);
+  if (!tipBox) return;
+  try { if (tipBox.popover && tipBox.matches(':popover-open')) tipBox.hidePopover(); } catch { /* already gone */ }
+  tipBox.hidden = true;
+  if (tipFor) { tipFor.setAttribute('aria-expanded', 'false'); tipFor.removeAttribute('aria-describedby'); }
+  tipFor = null; tipPinned = false;
+}
+function hideTipSoon() { clearTimeout(tipHide); tipHide = setTimeout(hideTip, 160); }
+const tipBtn = (el) => el?.closest?.('button.tip');
+document.addEventListener('mouseover', (e) => { const b = tipBtn(e.target); if (b && !tipPinned) showTip(b); });
+document.addEventListener('mouseout', (e) => { const b = tipBtn(e.target); if (b && b === tipFor && !tipPinned) hideTipSoon(); });
+document.addEventListener('focusin', (e) => { const b = tipBtn(e.target); if (b && b.matches(':focus-visible')) showTip(b); });
+document.addEventListener('focusout', (e) => { if (tipBtn(e.target) === tipFor && !tipPinned && !tipBox?.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener('click', (e) => {
+  const b = tipBtn(e.target);
+  if (b) { e.preventDefault(); e.stopPropagation(); if (tipFor === b && tipPinned) hideTip(); else showTip(b, true); return; }
+  if (tipPinned && !tipBox?.contains(e.target)) hideTip();
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && tipFor) { const b = tipFor, pinned = tipPinned; e.preventDefault(); hideTip(); if (pinned) b.focus(); } });   // closes the tip, not the dialog it is in
+window.addEventListener('scroll', () => { if (tipFor && !tipPinned) hideTip(); else if (tipFor) placeTip(tipFor); }, true);
+window.addEventListener('hashchange', hideTip);

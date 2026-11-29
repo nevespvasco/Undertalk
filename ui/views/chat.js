@@ -1,7 +1,7 @@
 // Chat with one meeting, or across everything in the app (answers link back to the meetings, documents and records they cite).
 // The answers sit in a fixed-height box with its own scrollbar (ui/follow.js): a new answer is followed as it is written, scrolling
 // up to re-read stops that and shows a floating arrow back to the newest message. The page around it never moves.
-import { S, $, api, t, esc, safeUrl, icon, fail, toast, confirmDialog, throttleFrame } from '../lib.js';
+import { S, $, api, t, esc, safeUrl, icon, fail, toast, confirmDialog, throttleFrame, tip } from '../lib.js';
 import { stream } from '../api.js';
 import { renderMarkdown } from '../md.js';
 import { follow } from '../follow.js';
@@ -93,6 +93,6 @@ export function renderChat(root, history, { noteId, suggestions, placeholder, on
 export async function render(main, { alive = () => true } = {}) {
   const history = await api('GET', '/api/chat');
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
-  main.innerHTML = `<div class="page narrow chat-page"><div class="page-head"><div><h1>${t('Ask AI')}</h1><div class="sub">${t('Questions across everything — meetings, documents, messages, action items, decisions, people, projects and your calendar. Answers cite where they come from.')}</div></div></div><div class="panel" id="gchat"></div></div>`;
+  main.innerHTML = `<div class="page narrow chat-page"><div class="page-head"><div><div class="h1row"><h1>${t('Ask AI')}</h1>${tip(t('Questions across everything — meetings, documents, messages, action items, decisions, people, projects and your calendar. Answers cite where they come from.'))}</div><div class="sub">${t('Ask across everything; answers show their sources.')}</div></div></div><div class="panel" id="gchat"></div></div>`;
   renderChat($('#gchat'), history, { noteId: null, suggestions: [t('Summarise the last meeting'), t('What did we decide this week?'), t('What do I owe people?'), t('Open action items'), t('What is on my calendar this week?'), t('Summarise my latest e-mails'), t('Which topics keep coming up?')], placeholder: t('Ask about anything in Undertalk…') });
 }

@@ -2,7 +2,7 @@
 // meeting records it shows the question the other side just asked and the suggestion as it is written ([GAP] lines marked), an
 // "ask about this call" box, the live summary and term cards; afterwards, what the assistant showed. The panel element is kept
 // across the side column's redraws (note.js puts the same node back), so a suggestion being written is never lost.
-import { api, t, esc, icon, fail, done, toast, switchEl, pickFrom } from '../lib.js';
+import { api, t, esc, icon, fail, done, toast, switchEl, pickFrom, tip } from '../lib.js';
 import { editor } from './briefings.js';
 import { stream } from '../api.js';
 import { openSetup } from './setup.js';
@@ -65,7 +65,7 @@ function draw(p) {
   p.el.querySelector('.as-switch').innerHTML = switchEl(`as-on-${p.noteId}`, st.enabled, t('Assistant for this meeting'));
   const body = p.el.querySelector('.as-body');
   const blocked = st.enabled && st.blocked ? `<div class="banner small warn">${icon('alert')}<div class="grow">${esc(blockedText(st.blocked))}</div><a class="btn xs" href="#/settings/${st.blocked === 'no-llm' ? 'ai' : 'assistant'}">${t('Settings')}</a></div>` : '';
-  const intro = !st.enabled ? `<div class="small muted">${recording(p) ? t('Switch it on to get suggestions when somebody asks a question.') : t('Switch it on and record: when somebody on the call asks a question, a short suggestion from your briefings appears here.')}</div>` : '';
+  const intro = !st.enabled ? `<div class="small muted">${t('Switch it on to get suggestions when somebody asks a question.')}${recording(p) ? '' : ` ${tip(t('Switch it on and record: when somebody on the call asks a question, a short suggestion from your briefings appears here.'))}`}</div>` : '';
   body.innerHTML = `${blocked}${intro}
     <div class="as-current"></div>
     ${recording(p) && st.enabled && !st.blocked ? `<div class="row as-actions">

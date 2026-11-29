@@ -1,6 +1,6 @@
 // Activity: the work Undertalk does in the background (src/jobs). What is waiting, running, done or failed, which meeting
 // it is for, and a way to run a failed step again. Lives under the Setup door.
-import { S, api, t, esc, icon, fail, debounce, empty, fmtDate } from '../lib.js';
+import { S, api, t, esc, icon, fail, debounce, empty, fmtDate, tip } from '../lib.js';
 
 let onEvent = null;   // the live listener of the page on screen (one at a time)
 
@@ -26,7 +26,7 @@ export async function render(main, { alive = () => true } = {}) {
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
     const busy = counts.queued + counts.running;
     main.innerHTML = `<div class="page">
-      <div class="page-head"><div><h1>${t('Activity')}</h1><div class="sub">${t('What Undertalk does in the background after a meeting. If the app closes in the middle, it carries on the next time it opens.')}</div></div></div>
+      <div class="page-head"><div><div class="h1row"><h1>${t('Activity')}</h1>${tip(t('What Undertalk does in the background after a meeting. If the app closes in the middle, it carries on the next time it opens.'))}</div><div class="sub">${t('What Undertalk does in the background after a meeting.')}</div></div></div>
       <div class="stats-row">${[['running', counts.running], ['queued', counts.queued], ['failed', counts.failed], ['done', counts.done]].map(([k, n]) => `<div class="card stat"><b>${n}</b><span>${t(STATE[k][1])}</span></div>`).join('')}</div>
       ${counts.failed ? `<div class="banner warn mt">${icon('alert')}<div class="grow">${t('Some steps failed. Open the meeting to see what is missing, or run the step again.')}</div></div>` : ''}
       <section class="panel mt">${jobs.length ? `<div class="stack tight" data-cap data-page="30">${jobs.map(row).join('')}</div>`

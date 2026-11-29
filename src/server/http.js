@@ -10,9 +10,10 @@ const { diarizeOwned } = require('../speakers/owned');
 const { nameFromTranscript } = require('../speakers/transcript-names');
 const { LANGUAGES, isLanguage } = require('../llm/languages');
 
-// Where the ?token= entry point may send the browser: a path on this server only. A path that would read as another host
-// ('//host', '/\\host', e.g. from /.//host after URL normalisation) goes to the start page instead.
-const sameOriginPath = (p) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') && !p.startsWith('/\\') ? p : '/');
+// Where the ?token= entry point may send the browser: one of this app's own pages, taken from this list (never the path the
+// request carried, which after URL normalisation could read as another host: /.//host -> //host). Anything else: the start page.
+const ENTRY_PAGES = ['/', '/index.html', '/prompter.html', '/widget.html'];
+const entryPage = (pathname) => ENTRY_PAGES.find((p) => p === pathname) ?? '/';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 const COOKIE = 'wb_token';
@@ -447,8 +448,7 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
       // Entry point: ?token= sets the cookie, then redirects to a clean URL.
       if (url.searchParams.has('token') && req.method === 'GET' && !url.pathname.startsWith('/api/')) {
         if (!safeEqual(url.searchParams.get('token'), token)) throw new HttpError(401, 'bad token');
-        url.searchParams.delete('token');
-        res.writeHead(302, { 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`, Location: sameOriginPath(url.pathname + url.search) });
+        res.writeHead(302, { 'Set-Cookie': `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/`, Location: entryPage(url.pathname) });
         return res.end();
       }
       const authed = [cookies[COOKIE], bearer, req.headers['x-wb-token']].some((t) => t && safeEqual(t, token));

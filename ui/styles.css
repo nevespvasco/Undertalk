@@ -629,9 +629,21 @@ a.quote:hover { border-color: var(--accent-line); background: var(--accent-softe
 .int-sec { margin-bottom: 26px; }
 .int-sec h2 { font-size: 15px; font-weight: 620; letter-spacing: -.01em; margin: 0 0 8px; color: var(--text); }
 .int-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 4px 20px; }
-.int-item { border-radius: var(--r-lg); min-width: 0; transition: background-color .15s; }
+/* every row has the same 1px border (transparent until open), so opening one moves nothing: no border or margin appears */
+.int-item { border-radius: var(--r-lg); min-width: 0; border: 1px solid transparent; transition: background-color .15s, border-color .15s, box-shadow .15s; }
 .int-item:hover:not(.open) { background: var(--sunken); }
-.int-item.open { grid-column: 1 / -1; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); margin: 6px 0 10px; }
+.int-item:has([data-int-open][aria-expanded="true"]) { background: var(--sunken); border-color: var(--line); }
+/* an integration's settings: a panel from the right, above the list, so nothing in the list moves */
+dialog.int-drawer { margin: 0 0 0 auto; width: min(560px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: var(--r-xl) 0 0 var(--r-xl); border-right: 0; padding: 0; display: none; flex-direction: column; }
+dialog.int-drawer[open] { display: flex; animation: none; }
+dialog.int-drawer.anim[open] { animation: drawin .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes drawin { from { transform: translateX(40px); } to { transform: none; } }   /* a slide only: never invisible if the animation is held */
+.int-dhead { display: flex; align-items: center; gap: 14px; padding: 18px 18px 14px 20px; border-bottom: 1px solid var(--line); }
+.int-dhead h2 { font-size: 17px; font-weight: 620; margin: 0; display: flex; align-items: center; gap: 2px; }
+.int-dbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 28px; }
+.int-dbody > .int-body { padding: 0; max-width: none; }
+@media (max-width: 680px) { dialog.int-drawer { border-radius: 0; } }
+@media (prefers-reduced-motion: reduce) { dialog.int-drawer.anim[open] { animation: none; } }
 .int-row { display: flex; align-items: center; gap: 14px; padding: 12px; min-height: 64px; }
 .int-txt { flex: 1; min-width: 0; }
 .int-txt h3 { font-size: 14.5px; font-weight: 600; letter-spacing: -.01em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -639,9 +651,8 @@ a.quote:hover { border-color: var(--accent-line); background: var(--accent-softe
 .int-sub .ellipsis { min-width: 0; }
 .int-on { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; box-shadow: 0 0 0 3px var(--ok-soft); }
 .int-row > .btn { flex: none; min-width: 84px; justify-content: center; }
-.int-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 18px 18px 66px; max-width: 880px; overflow-wrap: anywhere; }
+.int-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow-wrap: anywhere; }
 @media (max-width: 680px) {
-  .int-body { padding: 4px 14px 16px; }
   .int-row { padding: 10px; gap: 12px; }
   .int-row > .btn { min-width: 0; }
 }
@@ -665,7 +676,7 @@ a.quote:hover { border-color: var(--accent-line); background: var(--accent-softe
 .set-row:first-child { border-top: 0; padding-top: 0; }
 .set-row .l { min-width: 220px; flex: 1; }
 .set-row .l b { display: block; font-weight: 600; }
-.set-row .l span { font-size: 13px; color: var(--muted); }
+.set-row .l > span { font-size: 13px; color: var(--muted); }
 .set-row > select, .set-row > input { max-width: 260px; }
 .danger-zone { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
 .dz-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -1039,3 +1050,28 @@ a.cite:hover { background: var(--primary); color: var(--primary-ink); }
   .note-grid, .cols-main { grid-template-columns: minmax(0, 1fr); }
   .note-aside { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 }
+
+/* ---------- info tips: the explanation behind an (i), not on the page (lib.js tip()) ---------- */
+.tipwrap { display: inline-flex; vertical-align: middle; }
+.tip { display: inline-grid; place-items: center; width: 22px; height: 22px; margin: -3px 0 -3px 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: help; flex: none; }
+.tip .ic { width: 15px; height: 15px; }
+.tip:hover, .tip[aria-expanded="true"] { color: var(--accent-text); background: var(--voice-soft); }
+.tipbox { position: fixed; inset: auto; margin: 0; z-index: 1000; max-width: min(340px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface-solid); color: var(--text-2); box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 450; line-height: 1.5; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.tipbox[hidden] { display: none; }
+.tipbox p { margin: 0; } .tipbox p + p, .tipbox ol, .tipbox ul { margin-top: 6px; }
+.tipbox ol, .tipbox ul { padding-left: 18px; display: grid; gap: 3px; }
+.tipbox a { color: var(--accent-text); }
+.tipbox code { font-family: var(--mono); font-size: 12px; background: var(--sunken); padding: 1px 5px; border-radius: 5px; }
+.howto { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--sunken); }
+.howto > summary { cursor: pointer; padding: 9px 0; font-size: 13px; font-weight: 600; color: var(--text-2); list-style: none; display: flex; align-items: center; gap: 6px; }
+.howto > summary::-webkit-details-marker { display: none; }
+.howto > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+.howto[open] > summary::before { transform: rotate(45deg); }
+.howto[open] { padding-bottom: 12px; }
+.howto > p { margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.int-txt h3 .tipwrap { margin-left: 2px; }
+.page-head h1 .tipwrap, .door-head h2 .tipwrap { margin-left: 2px; }
+.door-head h2 { display: flex; align-items: center; gap: 2px; }
+.h1row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.h1row > h1 { margin: 0; }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

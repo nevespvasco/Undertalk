@@ -92,7 +92,8 @@ function standIn() {
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await wait(6000);
   let t = 0;
-  while (!stopping) {
+  // one pass of the dialog, then the next until Ctrl+C (stop() sets stopping): chained, so there is no loop waiting on a flag
+  const round = async () => {
     app.bus.publish('recording.started', { noteId: note.id });
     for (const [gap, speaker, text] of DIALOG) {
       await wait(gap);
@@ -104,5 +105,7 @@ function standIn() {
     await wait(8000);
     app.bus.publish('recording.stopped', { noteId: note.id });
     await wait(10000);
-  }
+  };
+  const again = () => { if (!stopping) round().then(again, (e) => { console.error(e); process.exit(1); }); };
+  again();
 })().catch((e) => { console.error(e); process.exit(1); });

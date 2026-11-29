@@ -1,6 +1,6 @@
 // Briefings: the user's own material (project notes, an agenda, client or company notes) that the live assistant grounds
 // its suggestions on. Added by pasting text or importing a file (PDF, Word, Markdown, text); attached to a meeting from its page.
-import { api, t, esc, icon, fail, done, modal, confirmDialog, fmtDate, empty } from '../lib.js';
+import { api, t, esc, icon, fail, done, modal, confirmDialog, fmtDate, empty, tip } from '../lib.js';
 
 const KINDS = [['project', 'Project'], ['agenda', 'Agenda'], ['client', 'Client'], ['company', 'Company'], ['notes', 'Notes']];
 const kindLabel = (k) => t((KINDS.find(([v]) => v === k) || [k, k])[1]);
@@ -9,7 +9,7 @@ export async function render(main, { alive = () => true } = {}) {
   const list = await api('GET', '/api/briefings');
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   main.innerHTML = `<div class="page">
-    <div class="page-head row between"><div><h1>${t('Briefings')}</h1><p class="muted small" style="margin:4px 0 0">${t('Your own material for the live assistant: suggestions only use facts found here and in the conversation. It stays on this computer.')}</p></div>
+    <div class="page-head row between"><div><div class="h1row"><h1>${t('Briefings')}</h1>${tip(t('Your own material for the live assistant: suggestions only use facts found here and in the conversation. It stays on this computer.'))}</div><p class="muted small" style="margin:4px 0 0">${t('Your own material for the live assistant. It stays on this computer.')}</p></div>
       <div class="row"><label class="btn">${icon('upload', 'sm')} ${t('Import file')}<input type="file" id="br-file" accept=".pdf,.docx,.md,.markdown,.txt,.html,.htm" hidden></label><button class="btn primary" data-act="new">${icon('plus', 'sm')} ${t('New briefing')}</button></div></div>
     ${list.length ? `<div class="list">${list.map((b) => `<div class="li">
         <div class="grow" style="min-width:0"><div class="main-t">${icon('doc', 'sm')} ${esc(b.title || t('Untitled'))} <span class="badge">${esc(kindLabel(b.kind))}</span></div>

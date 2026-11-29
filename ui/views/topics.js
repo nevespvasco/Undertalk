@@ -2,7 +2,7 @@
 // discussed together are linked; by default only the links that hold the map together are drawn), themes
 // (clusters of topics that travel together), trends (rising, new, gone quiet, and a heatmap over time) and a
 // sortable list. The topic page has the meetings, who said what, related topics, activity and an AI synthesis.
-import { S, $, $$, api, t, esc, icon, fail, done, go, debounce, empty, fmtDate, fmtClock, avatar, menu, promptDialog, confirmDialog, safeSnippet, plural, seg, throttleFrame } from '../lib.js';
+import { S, $, $$, api, t, esc, icon, fail, done, go, debounce, empty, fmtDate, fmtClock, avatar, menu, promptDialog, confirmDialog, safeSnippet, plural, seg, throttleFrame, tip } from '../lib.js';
 import { stream } from '../api.js';
 import { renderMarkdown } from '../md.js';
 
@@ -28,10 +28,10 @@ export async function render(main, ctx) {
   const ov = await api('GET', `/api/topics/overview?since=${days ? Date.now() - days * DAY : 0}`);
   if (ctx.alive && !ctx.alive()) return;   // the user moved on meanwhile (app.js route())
   const d = prepare(ov, days);
-  const head = `<div class="page-head"><div><h1>${t('Topics')}</h1><div class="sub">${t('Subjects that come up across your meetings. Lines join topics discussed in the same meeting.')}</div></div>
+  const head = `<div class="page-head"><div><div class="h1row"><h1>${t('Topics')}</h1>${tip(t('Subjects that come up across your meetings. Lines join topics discussed in the same meeting.'))}</div><div class="sub">${t('Subjects that come up across your meetings.')}</div></div>
     <div class="actions">${seg('mode', [['map', t('Map'), 'network'], ['themes', t('Themes'), 'layers'], ['trends', t('Trends'), 'graph'], ['list', t('List'), 'list']], mode)}</div></div>`;
   if (!d.topics.length && period === 'all') {
-    main.innerHTML = `<div class="page">${head}<div class="panel">${empty('network', t('No topics yet'), t('Topics are extracted after each recording or import, and when you analyse a meeting. They connect meetings that talk about the same things.'), `<a class="btn primary" href="#/meetings">${t('Open a meeting')}</a>`)}</div></div>`;
+    main.innerHTML = `<div class="page">${head}<div class="panel">${empty('network', t('No topics yet'), t('Topics appear after you record, import or analyse a meeting.'), `<a class="btn primary" href="#/meetings">${t('Open a meeting')}</a>`)}</div></div>`;
     return;
   }
   const top = d.topics[0];

@@ -1,6 +1,6 @@
 // Import (files, pasted text, Notion, Obsidian, Linear) and export/share (files, clipboard, email, print,
 // Notion, Obsidian, Linear, webhooks) dialogs.
-import { S, $, $$, api, t, esc, icon, modal, toast, fail, done, go, download, postDownload, debounce, fmtDate } from '../lib.js';
+import { S, $, $$, api, t, esc, icon, modal, toast, fail, done, go, download, postDownload, debounce, fmtDate, tip } from '../lib.js';
 
 const bump = () => window.dispatchEvent(new Event('wb:refresh'));
 const ACCEPT = 'audio/*,video/*,.wav,.mp3,.m4a,.ogg,.opus,.flac,.webm,.mp4,.mov,.mkv,.vtt,.srt,.txt,.md,.markdown,.json,.docx,.html,.htm,.csv,.tsv';
@@ -36,7 +36,7 @@ export async function openImport({ files = [], tab = 'files', space = '' } = {})
 
 function filesTab(body, opts, close, preset = []) {
   body.innerHTML = `<label class="dropzone" id="dz">${icon('upload')}<b>${t('Drop files here or click to choose')}</b>
-      <span class="small">${t('Audio & video are transcribed on this device. Transcripts and documents: VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV.')}</span>
+      <span class="small">${t('Audio & video are transcribed on this device.')} ${tip(t('Audio & video are transcribed on this device. Transcripts and documents: VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV.'))}</span>
       <input type="file" multiple accept="${ACCEPT}" hidden></label>
     <div class="field"><label for="imp-me">${t('Your name in these transcripts (optional)')}</label><input id="imp-me" value="${esc(S.settings.userName || '')}" placeholder="${t('So your lines are labelled “Me”')}"></div>
     <div id="imp-list" class="stack tight"></div>`;
@@ -70,8 +70,7 @@ function filesTab(body, opts, close, preset = []) {
 
 function pasteTab(body, opts, close) {
   body.innerHTML = `<div class="field"><label for="imp-title">${t('Title')}</label><input id="imp-title" placeholder="${t('Untitled meeting')}"></div>
-    <div class="field"><label for="imp-text">${t('Transcript or notes')}</label><textarea id="imp-text" class="imp-text" placeholder="Ana: Let's start with the roadmap…&#10;Rui: Sure, the API is almost done…"></textarea>
-    <div class="hint">${t('Lines like “Name: text” or “[00:01] Name: text” become a transcript with speakers; anything else is kept as notes.')}</div></div>
+    <div class="field"><label for="imp-text">${t('Transcript or notes')} ${tip(t('Lines like “Name: text” or “[00:01] Name: text” become a transcript with speakers; anything else is kept as notes.'))}</label><textarea id="imp-text" class="imp-text" placeholder="Ana: Let's start with the roadmap…&#10;Rui: Sure, the API is almost done…"></textarea></div>
     <div class="row dlg-actions" style="justify-content:flex-end"><button class="btn primary" id="imp-go">${icon('upload', 'sm')} ${t('Import')}</button></div>`;
   $('#imp-go', body).onclick = async () => {
     try {

@@ -1,6 +1,6 @@
 // Home: start a meeting (online / in person / upload), recent meetings, today's calendar with auto-capture
 // toggles, and open action items.
-import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc } from '../lib.js';
+import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
 import { startRecording, takeNotesFor, recordDetected } from '../recording.js';
 import { openImport } from './transfer.js';
 import { openBrief } from '../brief.js';
@@ -62,7 +62,7 @@ export async function render(main, { alive = () => true } = {}) {
           <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/actions">${t('Go to Action items')} ${icon('chevright', 'sm')}</a></div>
           <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('No open action items. They are extracted from your meetings automatically.')}</div>`}</div>
         </section>
-        ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')}</h3></div><p class="small muted" style="margin:0 0 10px">${t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.')}</p><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
+        ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')} ${tip(t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.'))}</h3></div><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
       </aside>
     </div></div>`;
   renderMode();

@@ -1,5 +1,5 @@
 // Promises: what you owe, what others owe you, and what was decided: only what a person accepted. Each line opens the words it came from.
-import { S, api, t, esc, icon, fail, done, empty, fmtDate, fmtClock, menu, pickFrom } from '../lib.js';
+import { S, api, t, esc, icon, fail, done, empty, fmtDate, fmtClock, menu, pickFrom, tip } from '../lib.js';
 import { todayIso, dueChip, ownerChip, dueClick, setDue } from '../task-chips.js';
 
 let tab = 'mine';
@@ -18,7 +18,7 @@ export async function render(main, { alive = () => true } = {}) {
       <div class="grow"><div class="${a.state === 'superseded' ? 'muted' : ''}" style="${a.state === 'superseded' ? 'text-decoration:line-through' : ''}">${esc(a.text)}</div>
         <div class="xsmall muted">${[a.owner.name && esc(a.owner.name), a.to.name && `→ ${esc(a.to.name)}`, a.dueAt && `${icon('clock', 'sm')} ${day(a.dueAt)}${a.dueAt < Date.now() && a.state === 'accepted' ? ` <span style="color:var(--danger)">${t('late')}</span>` : ''}`, a.state === 'superseded' && t('replaced by a later decision'), a.origin === 'ai' && `<span class="ai-mark">✦</span> ${t('found by AI, accepted by you')}`].filter(Boolean).join(' · ')} · ${src(a)}</div></div>${ready.length && a.kind === 'commitment' && a.state === 'accepted' ? `<button class="btn xs ghost" data-send="${a.id}" data-kinds="${esc(ready.map((k) => `${k.kind}|${k.label}`).join(','))}" title="${esc(t('Proposes it. Nothing is sent until you approve it in the Inbox.'))}">${icon('external', 'sm')} ${t('Send to…')}</button>` : ''}</div>`;
     main.innerHTML = `<div class="page narrow">
-      <div class="page-head"><div><h1>${t('Promises')}</h1><div class="sub">${t('What you owe, what others owe you, and what was decided. Only what you accepted is here.')}</div></div></div>
+      <div class="page-head"><div><div class="h1row"><h1>${t('Promises')}</h1>${tip(t('What you owe, what others owe you, and what was decided. Only what you accepted is here.'))}</div><div class="sub">${t('What you owe, what others owe you, and what was decided.')}</div></div></div>
       <div class="seg-ctl mb" role="tablist">${[['mine', t('I owe'), open.mine.length], ['theirs', t('Owed to me'), open.theirs.length], ['decisions', t('Decisions'), decisions.length], ['finished', t('Done'), finished.length]].map(([k, l, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${l}${n ? ` <span class="faint">${n}</span>` : ''}</button>`).join('')}</div>
       <section class="panel">${rows.length ? rows.map(row).join('') : empty('check', t('Nothing here'), tab === 'decisions' ? t('Decisions you accept from the Inbox are listed here.') : t('Promises you accept from the Inbox appear here.'))}</section>
       <section class="panel mt"><div class="panel-head"><h3>${icon('plus')} ${t('Add one yourself')}</h3></div>

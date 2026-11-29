@@ -1,7 +1,7 @@
 // Inbox: everything that wants a decision, in one list. What the AI found in a meeting is only a suggestion: it shows the exact words
 // it rests on and where they were said, and nothing counts until you accept it. Also: promises that are overdue (yours, and others'
 // to you), reminders that came due, and people who may be the same.
-import { S, $, $$, api, t, esc, icon, fail, done, modal, empty, fmtDate, fmtClock, go } from '../lib.js';
+import { S, $, $$, api, t, esc, icon, fail, done, modal, empty, fmtDate, fmtClock, go, tip } from '../lib.js';
 import { composeMail } from '../compose.js';
 
 const KIND = { decision: 'Possible decision', commitment: 'Possible promise' };
@@ -82,8 +82,8 @@ export async function render(main, { alive = () => true, signal = S.route.signal
     const { counts, cards } = await api('GET', '/api/inbox');
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
     main.innerHTML = `<div class="page narrow">
-      <div class="page-head"><div><h1>${t('Inbox')}</h1><div class="sub">${t('What needs a decision from you. The AI only suggests: each suggestion shows the words it rests on, and nothing counts until you accept it.')}</div></div></div>
-      ${cards.length ? `<div class="stack">${cards.map(card).join('')}</div>` : `<div class="panel">${empty('inbox', t('All clear'), t('Nothing needs you. Decisions and promises found in your meetings appear here for you to accept.'))}</div>`}
+      <div class="page-head"><div><div class="h1row"><h1>${t('Inbox')}</h1>${tip(t('What needs a decision from you. The AI only suggests: each suggestion shows the words it rests on, and nothing counts until you accept it.'))}</div><div class="sub">${t('What needs a decision from you.')}</div></div></div>
+      ${cards.length ? `<div class="stack">${cards.map(card).join('')}</div>` : `<div class="panel">${empty('inbox', t('All clear'), t('Decisions and promises from your meetings wait here for you.'))}</div>`}
       ${counts.total ? `<div class="xsmall muted mt-s">${t('Keys: A accept · D dismiss · E edit')}</div>` : ''}</div>`;
     window.dispatchEvent(new Event('wb:refresh'));
   };

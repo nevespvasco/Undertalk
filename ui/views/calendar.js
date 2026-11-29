@@ -1,5 +1,5 @@
 // Upcoming meetings from Google Calendar and iCal feeds, with per-meeting "record automatically" switches.
-import { S, $, api, t, esc, safeUrl, icon, fail, done, dayStart, fmtHour, relDay, groupBy, switchEl, empty, avatarStack, menu } from '../lib.js';
+import { S, $, api, t, esc, safeUrl, icon, fail, done, dayStart, fmtHour, relDay, groupBy, switchEl, empty, avatarStack, menu, tip } from '../lib.js';
 import { takeNotesFor } from '../recording.js';
 
 let offset = 0; // weeks from now
@@ -18,9 +18,9 @@ export async function render(main, { alive = () => true } = {}) {
   const events = cal.events.filter((e) => !e.allDay);
   const allDay = cal.events.filter((e) => e.allDay);
   main.innerHTML = `<div class="page narrow">
-    <div class="page-head"><div><h1>${t('Calendar')}</h1><div class="sub">${t('Meetings are recognised when they start; switch on the ones Undertalk should record by itself.')}</div></div>
+    <div class="page-head"><div><div class="h1row"><h1>${t('Calendar')}</h1>${tip(t('Meetings are recognised when they start; switch on the ones Undertalk should record by itself.'))}</div><div class="sub">${t('Meetings from your connected calendars.')}</div></div>
       <div class="actions"><button class="btn icon" data-act="prev" aria-label="${t('Previous week')}">${icon('chevleft')}</button><button class="btn" data-act="today">${t('This week')}</button><button class="btn icon" data-act="next" aria-label="${t('Next week')}">${icon('chevright')}</button><button class="btn icon" data-act="refresh" title="${t('Refresh')}" aria-label="${t('Refresh')}">${icon('refresh')}</button></div></div>
-    ${!connected ? `<div class="panel">${empty('calendar', t('No calendar connected'), t('Connect Google Calendar (or any iCal feed) to see your meetings, get reminded, and record them automatically.'), `<a class="btn primary" href="#/integrations">${icon('plug', 'sm')} ${t('Connect a calendar')}</a>`)}</div>` : `
+    ${!connected ? `<div class="panel">${empty('calendar', t('No calendar connected'), t('Connect Google Calendar or an iCal feed to see your meetings here.'), `<a class="btn primary" href="#/integrations">${icon('plug', 'sm')} ${t('Connect a calendar')}</a>`)}</div>` : `
     <div class="banner mb"><span>${icon('mic')}</span><div class="grow"><b>${t('Automatic recording')}</b><div class="small muted">${mode === 'all' ? t('Every meeting with a time is recorded when it starts.') : mode === 'selected' ? t('Only meetings you switch on are recorded.') : t('Off — you get a reminder and choose.')}</div></div><button class="btn sm" data-act="mode">${mode === 'all' ? t('Capture all') : mode === 'selected' ? t('Capture selected') : t('Capture off')} ${icon('chevdown', 'sm')}</button></div>
     ${cal.errors?.length ? `<div class="banner warn mb">${icon('alert')}<div class="grow small">${cal.errors.map((e) => `${esc(e.source)}: ${esc(e.error)}`).join('<br>')}</div><a class="btn sm" href="#/integrations">${t('Fix')}</a></div>` : ''}
     ${allDay.length ? `<div class="chips mb">${allDay.map((e) => `<span class="chip static">${icon('calendar', 'sm')}${esc(relDay(e.start))} · ${esc(e.summary)}</span>`).join('')}</div>` : ''}

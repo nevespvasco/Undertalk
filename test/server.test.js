@@ -73,7 +73,9 @@ test('auth: the ?token= redirect stays on this server', async (t) => {
     req.end();
   });
   assert.deepEqual(await redirect(`/?token=${s.token}`), [302, '/']);
-  assert.deepEqual(await redirect(`/note/7?token=${s.token}&x=1`), [302, '/note/7?x=1']);
+  assert.deepEqual(await redirect(`/prompter.html?token=${s.token}`), [302, '/prompter.html'], 'the teleprompter and the floating recorder open on their own page');
+  assert.deepEqual(await redirect(`/widget.html?token=${s.token}&x=1`), [302, '/widget.html']);
+  assert.deepEqual(await redirect(`/note/7?token=${s.token}`), [302, '/'], 'not one of the entry pages (meetings are #/ routes)');
   assert.deepEqual(await redirect(`/.//evil.example/?token=${s.token}`), [302, '/'], '/.//host normalises to //host: another site');
   assert.deepEqual(await redirect(`/a/..//evil.example?token=${s.token}`), [302, '/']);
 });

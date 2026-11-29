@@ -1,4 +1,4 @@
-import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel } from './lib.js';
+import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel, tip } from './lib.js';
 import { logo } from './icons.js';
 import { setLang } from './i18n.js';
 import { events, ApiError } from './api.js';
@@ -147,7 +147,7 @@ export function renderSidebar() {
       <button class="rail-user" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}" aria-label="${esc(name)}">${avatar(name)}</button>
     </nav>
     <div class="door-panel">
-      <div class="door-head"><h2>${esc(t(open.label))}</h2><p>${esc(t(open.hint))}</p></div>
+      <div class="door-head"><h2>${esc(t(open.label))} ${tip(esc(t(open.hint)))}</h2></div>
       <div class="side-scroll">${open.sections.map(section).join('')}</div>
       <div class="side-foot">
         <button class="usercard" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}">${avatar(name, { cls: 'lg' })}<span class="who"><b>${esc(name)}</b><span>${esc(S.settings?.userEmail || S.settings?.google?.email || t('Everything stays on this device'))}</span></span><span class="chev">${icon('chevdown', 'sm')}</span></button>

@@ -1,7 +1,7 @@
 // "Is this computer ready?": what Undertalk needs from the operating system (PipeWire on Linux, permissions on macOS and
 // Windows, ffmpeg…), with the command or the setting that fixes each one. Shown once on the first launch, and any time from
 // Settings → Setup check. The list comes from GET /api/setup (src/platform/setup.js), so each system only sees its own.
-import { S, api, t, esc, icon, modal, done, fail } from '../lib.js';
+import { S, api, t, esc, icon, modal, done, fail, tip } from '../lib.js';
 
 const LEVEL = { required: 'Needed to record', recommended: 'Recommended', optional: 'Optional' };
 const STATE = { ok: ['ok', 'Ready'], missing: ['warn', 'Missing'], unknown: ['', 'Asked on first use'] };
@@ -13,8 +13,7 @@ function itemHtml(i) {
   return `<div class="su-item ${i.status}">
     <span class="su-ic">${icon(i.status === 'ok' ? 'check' : 'alert', 'sm')}</span>
     <div class="grow">
-      <div class="row"><b>${esc(t(i.title))}</b><span class="badge ${cls}">${t(label)}</span></div>
-      <div class="small muted">${esc(t(i.why))}</div>
+      <div class="row"><b>${esc(t(i.title))}</b>${i.why ? tip(esc(t(i.why))) : ''}<span class="badge ${cls}">${t(label)}</span></div>
       ${bad && i.fix?.text ? `<div class="small su-fix">${esc(t(i.fix.text))}</div>` : ''}
       ${bad && i.fix?.settings ? `<a class="btn sm mt-s" href="#/settings/${i.fix.settings}" data-close-setup>${t('Open settings')}</a>` : ''}
       ${bad ? cmds : ''}
