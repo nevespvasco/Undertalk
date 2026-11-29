@@ -72,7 +72,7 @@ const browser = process.env.WB_BROWSER_BIN || BROWSERS.map(which).find((p) => p 
 const missing = process.platform !== 'linux' ? 'not Linux' : process.env.WB_SKIP_BROWSER ? 'WB_SKIP_BROWSER is set' : !which('Xvfb') ? 'no Xvfb' : !browser ? 'no Brave or Chromium that is not a snap (branded Chrome and Edge ignore --load-extension)' : '';
 
 test('live: the extension in a real browser tells the app the call, the people, the speaker and the captions', { skip: missing || false, timeout: 90000 }, () => {
-  const out = cp.spawnSync(process.execPath, [path.join(ROOT, 'test/support/extension-live.js')], { env: { ...process.env, WB_BROWSER: browser, WB_ROOT: ROOT, WB_RUN_MS: '7000' }, encoding: 'utf8', timeout: 60000 });
+  const out = cp.spawnSync(process.execPath, [path.join(ROOT, 'test/support/extension-live.js')], { env: { ...process.env, WB_BROWSER: browser, WB_ROOT: ROOT, WB_RUN_MS: '40000' }, encoding: 'utf8', timeout: 60000 });
   const line = out.stdout.split('\n').filter((l) => l.startsWith('{')).pop();
   assert.ok(line, `the runner printed nothing: ${out.stderr.slice(-400)}`);
   const r = JSON.parse(line);

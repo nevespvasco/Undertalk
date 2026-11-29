@@ -9,7 +9,9 @@ const path = require('node:path');
 const { SignalHub } = require('../../src/meet/hub');
 const { createIntake } = require('../../src/meet/intake');
 
-const { WB_BROWSER, WB_ROOT, WB_RUN_MS = '7000' } = process.env;
+// WB_RUN_MS is the longest it waits: it stops as soon as everything the test checks has been heard, so a slow start
+// on a busy CI runner (the browser and the extension can take several seconds to come up) does not fail the test
+const { WB_BROWSER, WB_ROOT, WB_RUN_MS = '40000' } = process.env;
 const display = `:${200 + (process.pid % 90)}`;
 const kids = [];
 const run = (cmd, args) => { const c = cp.spawn(cmd, args, { stdio: 'ignore' }); kids.push(c); return c; };
@@ -47,7 +49,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(1000);
   process.env.DISPLAY = display;
   run(WB_BROWSER, [`--user-data-dir=${path.join(tmp, 'profile')}`, `--load-extension=${ext}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--password-store=basic', ...(process.env.CI ? ['--no-sandbox'] : []), `http://127.0.0.1:${web.address().port}/abc-defg-hij`]);
-  await sleep(Number(WB_RUN_MS));
+  const heardAll = () => heard.meeting.length > 0 && heard.roster.length > 0 && heard.speakers.length >= 4
+    && heard.captions.some((c) => c.name === 'Bruno Costa' && c.text === 'good morning to you')
+    && hub.status().sources.some((s) => s.id === 'extension' && s.state === 'connected');
+  for (const end = Date.now() + Number(WB_RUN_MS); Date.now() < end && !heardAll();) await sleep(250);
   console.log(JSON.stringify({ ...heard, hub: hub.status().sources.map((s) => [s.id, s.kind, s.state]) }));
   await intake.close();
   web.close();
