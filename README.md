@@ -14,7 +14,7 @@
 **Type your notes, record the call, get a transcript that says _who_ said what.**<br>
 Then enhance the notes and chat with them using any LLM you choose.
 
-[Website](https://undertalk-site.vercel.app) · [What's new](#whats-new-in-0110) · [Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
+[Website](https://undertalk-site.vercel.app) · [What's new](#whats-new-in-0120) · [Tour](#a-quick-tour) · [Quick start](#quick-start) · [Features](#features) · [How it works](#how-it-works) · [Privacy](#privacy) · [Docs](#documentation) · [Development](#development)
 
 </div>
 
@@ -30,15 +30,16 @@ Undertalk (formerly WhisperBrain) is a meeting notepad that keeps everything on 
 
 </div>
 
-## What's new in 0.11.0
+## What's new in 0.12.0
 
+- **Use the AI you already have.** Settings → AI now has three ways: on this computer (Ollama or any OpenAI-compatible server), with an API key (Claude, OpenAI, Gemini, Grok, OpenRouter, Groq), or with your own subscription through its command-line program (connect the Claude Code, Codex or Gemini CLI you already have). A company's small model can handle the quick jobs (title, term cards, rules), and nothing is sent anywhere you did not choose.
 - **Dictation types as you speak.** Words appear where your cursor is while you talk, not only when you let go, and nothing you say is dropped. A small indicator at the top of the screen shows it is listening, with bars that follow your voice and the words it hears. Choose how it types in Settings → Dictation: word by word, after each pause, or all at the end.
 - **The right speech model for each feature, explained.** Setup → Models & performance picks the speech model for meetings and for dictation from your computer and your languages, with the reason one tap away. It is automatic by default, or only suggests; every choice can be set by hand. "Measure on this computer" times each installed model. The dictation engine now loads at the first dictation and unloads after a while (about 780 MB less in memory when you are not dictating); "Keep ready" in the same page changes that.
 - **A lighter text AI for small jobs.** With a local Ollama, the meeting title, term cards, rules and excerpt ordering can run on a smaller model of yours, never while the live assistant is working. Activity now shows which feature asked each AI call and how long it took.
 - **Settings you can find.** Setup is grouped, ⌘K / Ctrl K searches every setting and jumps to it, long explanations moved into small ⓘ tips, and Integrations is a catalogue.
 - **Linux (X11):** holding the dictation shortcut no longer keeps the screen from redrawing.
 
-All releases: [Releases page](https://github.com/nevespvasco/Undertalk/releases) · [0.11.0 notes](https://github.com/nevespvasco/Undertalk/releases/tag/v0.11.0)
+All releases: [Releases page](https://github.com/nevespvasco/Undertalk/releases) · [0.12.0 notes](https://github.com/nevespvasco/Undertalk/releases/tag/v0.12.0)
 
 ## Highlights
 
