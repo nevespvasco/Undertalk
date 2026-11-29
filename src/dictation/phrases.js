@@ -25,6 +25,18 @@ class PhraseCutter {
     this.quietMs = 0;              // silence right now
     this.started = false;          // speech has begun in this phrase
     this.level = 0;                // loudness of the last frame (RMS), for a meter
+    this.levels = [];              // loudness of each frame since the last cut
+    this.settled = false;          // the room has been heard at least once (a frame quieter than the first estimate)
+  }
+
+  // How much of the audio since the last cut stands out of the room (ms), judged now, with the room as it is known at the end
+  // of the phrase. Infinity until the room has been heard at all: then nothing can be called silence.
+  voiceMs() {
+    if (!this.settled) return Infinity;
+    const over = this.floor * 3;
+    let n = 0;
+    for (const l of this.levels) if (l > over) n++;
+    return n * FRAME_MS;
   }
 
   // Feed audio; returns the phrases completed by it (Buffers of PCM, each with .seq), usually none or one.
@@ -44,7 +56,9 @@ class PhraseCutter {
 
   frame(level) {
     this.level = level;
-    if (this.floor === null) this.floor = Math.min(level, 200);   // the person may start talking at once: never start the floor at speech level
+    this.levels.push(level);
+    if (this.floor === null) this.floor = Math.min(level, 200);
+    else if (level < this.floor) this.settled = true;   // the person may start talking at once: never start the floor at speech level
     const speech = level > Math.max(this.floor * 3, 80);   // 80: above the hiss of a quiet microphone, below a soft voice on one
     // The room's noise is the quietest the microphone gets: the estimate drops at once toward anything quieter and otherwise
     // only creeps up (about 3% a second, for a room that really gets louder). It never follows what is merely "not speech":
@@ -65,7 +79,8 @@ class PhraseCutter {
     const out = Buffer.concat(this.frames);
     out.seq = this.seq;
     out.speechMs = this.speechMs;
-    this.frames = []; this.bytes = 0; this.seq++;
+    out.voiceMs = this.voiceMs();
+    this.frames = []; this.bytes = 0; this.seq++; this.levels = [];
     this.speechMs = 0; this.quietMs = 0; this.started = false;
     return out;
   }
@@ -78,7 +93,8 @@ class PhraseCutter {
     const rest = Buffer.concat([...this.frames, this.pending]);
     rest.seq = this.seq;
     rest.speechMs = this.speechMs;
-    this.frames = []; this.bytes = 0; this.seq++;
+    rest.voiceMs = this.voiceMs();
+    this.frames = []; this.bytes = 0; this.seq++; this.levels = [];
     this.pending = Buffer.alloc(0); this.speechMs = 0; this.quietMs = 0; this.started = false;
     return rest.length ? rest : null;
   }

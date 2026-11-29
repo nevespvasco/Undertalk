@@ -218,7 +218,7 @@ test('dictation: a cancel drops what was still being read, and a take with nothi
 test('dictation, as I speak: words are typed while the person is still talking, before any pause', async () => {
   const { d, say, pasted, saved, settle } = rig({ cfg: { typing: 'words' }, readings: ['hello', 'hello there my', 'Hello there my friend how', 'Hello there, my friend how are you.'] });
   await d.start();
-  say(tone(400)); await settle();
+  say(tone(700)); await settle();
   assert.deepEqual(pasted, [], 'one reading alone types nothing: it may still change');
   say(tone(300)); await settle();
   assert.deepEqual(pasted, ['hello'], 'what two readings agree on, but never the last word');
@@ -239,7 +239,7 @@ test('dictation, as I speak: a reading that splits or joins a word does not type
   assert.equal(typedUpTo(['x', 'y', 'z'], ['q']), 1, 'nothing in common: by the count, within what there is');
   const { d, say, pasted, settle } = rig({ cfg: { typing: 'words' }, readings: ['see it anymore observed', 'see it anymore observed Phoebe turning', 'See it any more, observed Phoebe, turning away.'] });
   await d.start();
-  say(tone(400)); await settle();
+  say(tone(700)); await settle();
   say(tone(300)); await settle();
   assert.deepEqual(pasted, ['see it anymore observed']);
   say(quiet(700)); await settle();
@@ -250,7 +250,7 @@ test('dictation, as I speak: a reading that splits or joins a word does not type
 test('dictation, as I speak: letting go mid-phrase keeps what was typed and adds the rest once', async () => {
   const { d, say, pasted, settle } = rig({ cfg: { typing: 'words' }, readings: ['one two', 'one two three', 'One two three four.'] });
   await d.start();
-  say(tone(400)); await settle();
+  say(tone(700)); await settle();
   say(tone(300)); await settle();
   assert.deepEqual(pasted, ['one two']);
   const r = await d.stop();
@@ -303,4 +303,43 @@ test('a minute of talking does not turn the voice into "the room": soft syllable
     feed(tone(27, 700));                                // a real pause
     assert.ok(T.cutter.quietMs >= 500 || cuts > 0, 'and a real pause is still heard as one');
   } finally { Date.now = realNow; }
+});
+
+test('silence is not read: the recognizer invents a word for it ("Yeah."), and it used to be typed', async () => {
+  // Measured on a real take: the 1.9 s of room after the last sentence, with no speech in it, came back as "Yeah." and was typed.
+  const invents = { start: async () => {}, transcribe: async (pcm) => (peakOf(pcm) < 1000 ? 'Yeah.' : 'olá mundo') };
+  const r = rig();
+  r.d.engine = invents;
+  await r.d.start();
+  r.say(quiet(300)); r.say(tone(1200)); r.say(quiet(700));   // a sentence and the pause that ends it
+  r.say(quiet(2500));                                         // the key is still held, nothing is said
+  await r.settle();
+  const out = await r.d.finish();
+  assert.equal(out.text, 'olá mundo', 'only what was said');
+  assert.ok(!r.pasted.join(' ').includes('Yeah'), `nothing invented was typed: ${JSON.stringify(r.pasted)}`);
+  // a take with nothing but the room in it gives nothing
+  const s = rig();
+  s.d.engine = invents;
+  await s.d.start();
+  s.say(quiet(3000));
+  const none = await s.d.finish();
+  assert.equal(none.text, '');
+  assert.deepEqual(s.pasted, []);
+});
+
+test('what counts as silence is judged against the room, so a very quiet microphone is still read', async () => {
+  // a voice at rms 64, under the cutter's absolute speech threshold (80), in a room at 12: it stands out of the room five times over
+  const r = rig();
+  r.d.engine = { start: async () => {}, transcribe: async (pcm) => (peakOf(pcm) > 60 ? 'baixinho' : 'Yeah.') };
+  await r.d.start();
+  r.say(quiet(400)); r.say(tone(1200, 90)); r.say(quiet(300));
+  const out = await r.d.finish();
+  assert.equal(out.text, 'baixinho', 'the whole take is read, as before');
+  // and until the room has been heard at all, nothing is called silence
+  const c = new PhraseCutter();
+  feed(c, tone(900, 300));
+  assert.equal(c.flush().voiceMs, Infinity, 'talking from the first instant: no room to compare with yet');
+  const c2 = new PhraseCutter();
+  feed(c2, quiet(5000));
+  assert.ok(c2.flush().voiceMs < 100, 'the room alone: nothing stands out');
 });

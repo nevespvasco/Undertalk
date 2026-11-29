@@ -12,8 +12,12 @@ const MIN_READ_BYTES = 16000 * 2 * 1.5;         // the recognizer (Parakeet TDT)
                                                 // a shorter stretch is filled up with silence, so a short word is heard too
 const READ_EVERY_BYTES = 16000 * 2 * 0.25;      // read the phrase again after this much new audio (a quarter of a second)...
 const READ_REST = 1.5;                          // ...and never sooner than this many times what the last reading took: at most ~40% of the time is spent reading
-const READ_MIN_SPEECH_MS = 300;                 // ...once this much of it is speech
-const TRACE = !!process.env.WB_DICTATION_TRACE;   // a recorded test: every meter reading is also emitted with what it was made from
+const READ_MIN_SPEECH_MS = 600;                 // ...once this much of it is speech (from less, the recognizer answers nothing or "Yeah.")
+const MIN_VOICE_MS = 100;                       // a finished phrase in which less than this stands out of the room is not read:
+                                                // the recognizer invents a word for silence ("Yeah.", "Fine."), and it was typed
+const TRACE = process.env.WB_DICTATION_TRACE || '';   // a recorded test: every meter reading is also emitted with what it was made from;
+                                                    // when it is a folder, each take's audio and every reading of it are saved there
+const TRACE_DIR = TRACE.includes('/') ? TRACE : '';
 const METER_RANGE_DB = 28;                      // the meter shows the top 28 dB under the loudest recent speech
 const METER_START_DB = 30;                      // where its top starts, above the room's noise, before anyone has spoken
 const METER_FALL_DB_S = 1.5;                    // how fast the top comes back down
@@ -133,9 +137,11 @@ class Dictation extends EventEmitter {
       parts: [], raw: [], queue: Promise.resolve(), pasted: 0, method: '', clip: undefined, failed: null, error: null,
       phrase: null, reading: false, readAt: 0, readSeq: -1, readNext: 0, levelAt: 0, peak: 0,
     };
+    if (TRACE_DIR) T.dbg = { pcm: [], ev: [], cut: 0, t0: Date.now() };
     src.on('pcm', (b) => {
       if (this.take !== T) return;
-      for (const phrase of T.cutter.push(b)) this.enqueue(T, phrase);
+      T.dbg?.pcm.push(b);
+      for (const phrase of T.cutter.push(b)) { if (T.dbg) { phrase.at = T.dbg.cut; T.dbg.cut += phrase.length; } this.enqueue(T, phrase); }
       this.readSoFar(T);
       this.meter(T, b);
     });
@@ -198,9 +204,12 @@ class Dictation extends EventEmitter {
     return T.phrase;
   }
 
-  transcribe(T, pcm) {
+  transcribe(T, pcm, kind = 'phrase') {
     const audio = pcm.length < MIN_READ_BYTES ? Buffer.concat([pcm, Buffer.alloc(MIN_READ_BYTES - pcm.length)]) : pcm;
-    return T.ready.then(() => this.engine.transcribe(audio, { terms: this.vocabulary?.() || [] })).then(tidy);
+    const read = T.ready.then(() => this.engine.transcribe(audio, { terms: this.vocabulary?.() || [] })).then(tidy);
+    if (!T.dbg) return read;
+    const asked = Date.now(), ev = { kind, askedMs: asked - T.dbg.t0, at: pcm.at ?? T.dbg.cut, bytes: pcm.length, speechMs: Math.round(pcm.speechMs ?? T.cutter.speechMs), seq: pcm.seq ?? T.cutter.seq };
+    return read.then((text) => { T.dbg.ev.push({ ...ev, readMs: Date.now() - asked, text }); return text; });
   }
 
   // Read the phrase so far (never two readings at once): the indicator's live text, and in 'words' mode what gets typed.
@@ -219,7 +228,7 @@ class Dictation extends EventEmitter {
 
   async typeSoFar(T, seq, pcm) {
     if (T.session !== this.session || seq !== T.cutter.seq) return;   // cancelled, or the phrase has ended: its whole text is coming
-    const text = this.fixed(await this.transcribe(T, pcm));
+    const text = this.fixed(await this.transcribe(T, pcm, 'so-far'));
     if (T.session !== this.session || seq !== T.cutter.seq || !text) return;
     const words = text.split(' ');
     const P = this.phraseOf(T, seq);
@@ -252,6 +261,7 @@ class Dictation extends EventEmitter {
   // something was typed before). A failure stops the typing: everything ends up on the clipboard instead.
   async type(T, P, words) {
     if (!words.length) return;
+    T.dbg?.ev.push({ kind: 'typed', askedMs: Date.now() - T.dbg.t0, seq: P.seq, text: words.join(' ') });
     if (T.canType && T.typing !== 'end') {
       if (T.clip === undefined) T.clip = this.platform.clipboard?.read ? await Promise.resolve().then(() => this.platform.clipboard.read()).catch(() => null) : null;
       const r = await this.platform.paste((T.pasted ? ' ' : '') + words.join(' '), { restore: false });
@@ -269,6 +279,11 @@ class Dictation extends EventEmitter {
 
   async typePhrase(T, seq, pcm) {
     if (T.session !== this.session) return;   // cancelled meanwhile
+    if (pcm.voiceMs < MIN_VOICE_MS) {         // only the room: there is nothing to read (see PhraseCutter.voiceMs for when this can be said)
+      T.dbg?.ev.push({ kind: 'silent', askedMs: Date.now() - T.dbg.t0, at: pcm.at, bytes: pcm.length, seq, text: '' });
+      this.closePhrase(T);
+      return;
+    }
     const raw = await this.transcribe(T, pcm);
     if (T.session !== this.session) return;
     const text = this.fixed(raw, true);
@@ -303,6 +318,7 @@ class Dictation extends EventEmitter {
     this.source = null;
     const cuts = T.cutter.seq;   // phrases that already ended (some may still be waiting to be read)
     const rest = T.cutter.flush();
+    if (T.dbg && rest) rest.at = T.dbg.cut;
     const heard = T.parts.length || T.phrase || cuts > 0 || (rest && rest.length >= 16000 * 2 * 0.2);
     if (duration < MIN_MS || !heard) { this.take = null; this.ending = false; this.set('idle'); return { state: 'idle', text: '', skipped: 'too short' }; }
     if (rest && rest.length >= 16000 * 2 * 0.1) this.enqueue(T, rest);
@@ -333,11 +349,23 @@ class Dictation extends EventEmitter {
       if (e !== T.error) this.bus.publish('dictation.error', { message: e.message });
       throw e;
     } finally {
+      if (T.dbg) saveTrace(T);
       this.take = null;
       this.ending = false;
       this.set('idle');
     }
   }
+}
+
+// A recorded test (WB_DICTATION_TRACE=<folder>): the take's audio and every reading of it, to replay what was heard.
+function saveTrace(T) {
+  try {
+    const fs = require('node:fs'), path = require('node:path');
+    fs.mkdirSync(TRACE_DIR, { recursive: true });
+    const name = path.join(TRACE_DIR, `take-${T.dbg.t0}`);
+    fs.writeFileSync(`${name}.wav`, pcm16ToWav(Buffer.concat(T.dbg.pcm)));
+    fs.writeFileSync(`${name}.json`, JSON.stringify({ t0: T.dbg.t0, typing: T.typing, parts: T.parts, events: T.dbg.ev }, null, 1));
+  } catch { /* a test aid: never in the way of the take */ }
 }
 
 // A word as it sounds: no capitals, no punctuation.
