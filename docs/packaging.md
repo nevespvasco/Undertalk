@@ -5,7 +5,7 @@ right machine or credentials. Nothing here changes the build; the recommendation
 
 ## 1. Encrypting the database at rest
 
-**What is stored:** `whisperbrain.sqlite` holds transcripts, notes, summaries, the names of other people, voice prints and (since
+**What is stored:** `undertalk.sqlite` holds transcripts, notes, summaries, the names of other people, voice prints and (since
 1.1) sealed API keys. The secrets are already encrypted (`src/core/secret-box.js`); everything else is plain SQLite. The file is
 created with mode 0600 (`src/core/db.js`).
 
@@ -45,16 +45,16 @@ validation off for the native speech engine, microphone, audio input, Apple even
 
 **Things specific to this app to check on the first signed build:**
 
-- The helper programs (`whisperbrain-ax`, `whisperbrain-tap`) and the `sherpa-onnx` `.node` and `.dylib` files are Mach-O files
+- The helper programs (`undertalk-ax`, `undertalk-tap`) and the `sherpa-onnx` `.node` and `.dylib` files are Mach-O files
   inside the bundle: all must be signed with the hardened runtime and the same team. electron-builder signs what it finds in the
-  app; verify, do not assume: `codesign --verify --deep --strict --verbose=2 WhisperBrain.app`.
-- Gatekeeper and notarization: `spctl --assess --type execute -vv WhisperBrain.app` and `xcrun stapler validate WhisperBrain.dmg`.
+  app; verify, do not assume: `codesign --verify --deep --strict --verbose=2 Undertalk.app`.
+- Gatekeeper and notarization: `spctl --assess --type execute -vv Undertalk.app` and `xcrun stapler validate Undertalk.dmg`.
 - The system-audio permission is attributed to the *responsible process*. The tap helper runs as a child of the app, so the grant
   should be the app's; this needs trying on a Mac with a signed build, since an unsigned or ad-hoc build can behave differently.
 - `com.apple.security.cs.disable-library-validation` is kept while the speech engine ships third-party dylibs (sherpa-onnx,
   onnxruntime, sqlite-vec, unsigned as published); it weakens the hardened runtime. When a Developer ID is set up, electron-builder
   (osx-sign) signs every Mach-O file in the bundle, `app.asar.unpacked` included, with the team ID, so try a signed build without
-  it (`codesign -d --entitlements - WhisperBrain.app`, then record a meeting and run the owned speaker pipeline) and drop it if
+  it (`codesign -d --entitlements - Undertalk.app`, then record a meeting and run the owned speaker pipeline) and drop it if
   everything still loads.
 - Electron fuses (`electronFuses` in `electron-builder.yml`) are flipped before signing: no `NODE_OPTIONS`, no `--inspect`, the
   app only from `app.asar`, asar integrity checked (macOS and Windows). `runAsNode` stays on because the speech and speaker
@@ -76,8 +76,8 @@ validation off for the native speech engine, microphone, audio input, Apple even
 - Update relaunch (`electron/updates.js` `relaunchOptions`): the new AppImage is started through the same launcher, with no
   arguments, so it makes the same decision instead of being forced off.
 - `.deb` updates (`electron/deb-update.js`): the app never writes into `/opt` itself. A copy counts as installed from the `.deb`
-  when `/var/lib/dpkg/info/whisperbrain.list` lists the running binary. It reads the latest release from the GitHub API,
-  downloads `whisperbrain_<version>_<arch>.deb` into `<userData>/updates` (mode 0700), refuses it unless its SHA-256 equals the
+  when `/var/lib/dpkg/info/undertalk.list` lists the running binary. It reads the latest release from the GitHub API,
+  downloads `undertalk_<version>_<arch>.deb` into `<userData>/updates` (mode 0700), refuses it unless its SHA-256 equals the
   `digest` GitHub lists for that asset, and installs it with `pkexec apt-get install -y` while the app still runs (closing the
   password dialog changes nothing). Only after apt succeeds does the app shut down and relaunch the binary at the same path.
   No `pkexec` (rare): the app shows the downloaded file so it can be opened in the software installer.

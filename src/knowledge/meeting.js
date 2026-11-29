@@ -100,7 +100,7 @@ const pad = (n, w = 2) => String(n).padStart(w, '0');
 function stamp(ms, sep) { const h = Math.floor(ms / 3600000), mi = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60; return `${pad(h)}:${pad(mi)}:${pad(s)}${sep}${pad(ms % 1000, 3)}`; }
 function toSrt(m) { return m.transcript.map((s, i) => `${i + 1}\n${stamp(s.startMs, ',')} --> ${stamp(Math.max(s.endMs, s.startMs + 500), ',')}\n${s.label}: ${s.text}\n`).join('\n'); }
 function toVtt(m) { return `WEBVTT\n\n${m.transcript.map((s) => `${stamp(s.startMs, '.')} --> ${stamp(Math.max(s.endMs, s.startMs + 500), '.')}\n<v ${s.label.replace(/[<>]/g, '')}>${s.text}\n`).join('\n')}`; }
-function toJson(m) { const { speakers, userName, ...rest } = m; return JSON.stringify({ app: 'whisperbrain', format: 2, meeting: { ...rest, speakers } }, null, 2); }
+function toJson(m) { const { speakers, userName, ...rest } = m; return JSON.stringify({ app: 'undertalk', format: 2, meeting: { ...rest, speakers } }, null, 2); }
 
 const FORMATS = {
   md: { ext: 'md', type: 'text/markdown; charset=utf-8', render: (m, o) => toMarkdown(m, o) },

@@ -484,7 +484,7 @@ test('Zoom desktop on Linux: a Qt app shows its tree only when its accessibility
   assert.equal(r.state, 'on');
   const text = written['/home/u/.local/share/applications/Zoom.desktop'];
   assert.match(text, /^Exec=env QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QT_ACCESSIBILITY=1 \/opt\/zoom\/ZoomLauncher %U$/m);
-  assert.match(text, /X-WhisperBrain-Accessibility=true/);
+  assert.match(text, /X-Undertalk-Accessibility=true/);
   assert.doesNotMatch(text, /force-renderer-accessibility/, 'the browser flag is for browsers');
   assert.equal(launcher.browsers(io).find((b) => b.file === 'Zoom.desktop').state, 'on');
   let removed = null;

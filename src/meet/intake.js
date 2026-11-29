@@ -59,7 +59,7 @@ function createIntake({ hub, getToken, info = () => ({}), onAudio = null }) {
       const given = req.headers['x-wb-signal-token'] || /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] || '';
       const paired = !!token && !!given && safeEqual(given, token);
       const url = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && url.pathname === '/meet/hello') return send(res, 200, { app: 'whisperbrain', paired, ...(paired ? info() : {}) });
+      if (req.method === 'GET' && url.pathname === '/meet/hello') return send(res, 200, { app: 'undertalk', paired, ...(paired ? info() : {}) });
       if (!paired) return send(res, 401, { error: 'not paired' });
       if (req.method === 'POST' && url.pathname === '/meet/signals') {
         const b = await body(req);

@@ -299,7 +299,7 @@ const addr = (a) => (typeof a === 'string' ? a : a.name ? `${encodeWord(cleanHea
 
 // { from, to, cc, subject, text, inReplyTo, references, messageId, date, headers } -> Buffer (CRLF, ASCII headers, utf-8 body)
 function composeMessage({ from, to = [], cc = [], subject = '', text = '', inReplyTo = '', references = [], messageId, date = new Date(), headers = {} } = {}) {
-  const id = messageId || `<${require('node:crypto').randomBytes(12).toString('hex')}@whisperbrain.local>`;
+  const id = messageId || `<${require('node:crypto').randomBytes(12).toString('hex')}@undertalk.local>`;
   const lines = [
     `From: ${addr(from)}`,
     to.length ? `To: ${to.map(addr).join(', ')}` : null,

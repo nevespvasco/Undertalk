@@ -54,7 +54,7 @@ test('MCP: the handshake, the tool list, and a search that finds meetings and no
   const c = client(dataDir);
   t.after(() => { c.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
   const init = await c.rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
-  assert.equal(init.result.serverInfo.name, 'whisperbrain');
+  assert.equal(init.result.serverInfo.name, 'undertalk');
   assert.ok(init.result.capabilities.tools);
   c.notify('notifications/initialized');
   assert.deepEqual((await c.rpc('tools/list')).result.tools.map((x) => x.name).sort(), ['get_note', 'get_person', 'list_people', 'open_commitments', 'recent_decisions', 'search']);
@@ -91,7 +91,7 @@ test('MCP: the database is opened read-only, and an old schema is refused with a
   const { dataDir } = await makeData();
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   const { BrainReader } = require('../src/mcp/server');
-  const r = BrainReader.open(path.join(dataDir, 'whisperbrain.sqlite'));
+  const r = BrainReader.open(path.join(dataDir, 'undertalk.sqlite'));
   assert.throws(() => r.db.exec("INSERT INTO index_meta (key, value) VALUES ('x', 'y')"), /readonly/i);
   r.db.close();
   const { DatabaseSync } = require('node:sqlite');
@@ -119,7 +119,7 @@ test('MCP: a source with MCP off gives nothing through people, one person, promi
   app.close(); await app.settled;
 
   const { BrainReader } = require('../src/mcp/server');
-  const r = BrainReader.open(path.join(dataDir, 'whisperbrain.sqlite'));
+  const r = BrainReader.open(path.join(dataDir, 'undertalk.sqlite'));
   t.after(() => r.db.close());
   const people = await r.call('list_people', {});
   assert.ok(people.some((p) => p.name === 'Rui Costa'));

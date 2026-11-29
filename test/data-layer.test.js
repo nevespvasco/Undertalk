@@ -145,7 +145,7 @@ test('a meeting queued again with the same pieces keeps its chunks and their vec
 
 test('an existing database is queued once on upgrade: every meeting, stale items and what was deleted', () => {
   const dir = tmpDir();
-  const file = path.join(dir, 'whisperbrain.sqlite');
+  const file = path.join(dir, 'undertalk.sqlite');
   const v = MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE dirty_owners'));
   assert.ok(v > 0);
   const old = new DatabaseSync(file);
@@ -271,7 +271,7 @@ test('deleting every transcript empties the transcript column in one statement; 
 
 test('an existing search table gets its rowid map on upgrade: duplicates and rows of deleted notes go', () => {
   const dir = tmpDir();
-  const file = path.join(dir, 'whisperbrain.sqlite');
+  const file = path.join(dir, 'undertalk.sqlite');
   const v = MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE search_rowid'));
   assert.ok(v > 0);
   const old = new DatabaseSync(file);
@@ -300,13 +300,13 @@ test('"Delete everything" leaves no forgotten addresses, bookkeeping or queue be
   assert.equal(app.db.prepare("SELECT value FROM index_meta WHERE key = 'lock:salt'").get()?.value, 'keep');
   assert.equal(count('dirty_owners'), 0);
   assert.equal(count('search_rowid'), 0);
-  const wal = `${require('node:path').join(dataDir, 'whisperbrain.sqlite')}-wal`;
+  const wal = `${require('node:path').join(dataDir, 'undertalk.sqlite')}-wal`;
   assert.ok(!fs.existsSync(wal) || fs.statSync(wal).size === 0, 'the old pages do not linger in the WAL file');
 });
 
 test('item search hits still point at the right items after VACUUM (items_fts is keyed on the hidden rowid of items)', () => {
   const dir = tmpDir();
-  const db = open(path.join(dir, 'whisperbrain.sqlite'));
+  const db = open(path.join(dir, 'undertalk.sqlite'));
   const items = new ItemStore(db);
   const src = items.addSource({ kind: 'folder', name: 'docs' });
   for (let i = 0; i < 30; i++) items.upsert(src.id, { externalId: `d${i}`, title: `Doc ${i}`, text: `w${i}z body` });

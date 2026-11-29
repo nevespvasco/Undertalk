@@ -547,7 +547,7 @@ class RecordingManager {
     if (level > SYSTEM_HEARD) { a.sysWarned = true; return; }   // it works
     if (now - a.sysSince < SYSTEM_SILENT_MS) return;
     a.sysWarned = true;
-    const message = 'Nothing has played on this computer for 30 seconds, so the other people on the call are not being transcribed. If they are talking, macOS is blocking the capture: System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch on Undertalk, listed as WhisperBrain (press + to add it if it is not listed), then quit and reopen Undertalk.';
+    const message = 'Nothing has played on this computer for 30 seconds, so the other people on the call are not being transcribed. If they are talking, macOS is blocking the capture: System Settings → Privacy & Security → Screen & System Audio Recording → under "System Audio Recording Only" switch Undertalk on (press + to add it if it is not listed), then quit and reopen Undertalk.';
     a.warnings.push(`system: ${message}`);
     this.bus.publish('recording.warning', { message });
   }

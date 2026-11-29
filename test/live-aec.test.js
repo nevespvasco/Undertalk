@@ -33,7 +33,7 @@ function record(args, ms) {
   return done.then(() => Buffer.concat(chunks));
 }
 const rms = (buf) => { const n = buf.length >> 1; let s = 0; for (let i = 0; i < n; i++) { const v = buf.readInt16LE(i * 2); s += v * v; } return Math.sqrt(s / Math.max(1, n)); };
-const tmpLeft = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('whisperbrain-aec-')).length;
+const tmpLeft = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('undertalk-aec-')).length;
 const defaults = async () => { const d = await dump(); return `${d?.defaultSink}|${d?.defaultSource}`; };
 
 test('PipeWire really cancels what the speakers played, and leaves nothing behind', async (t) => {
@@ -93,5 +93,5 @@ test('the helper does not outlive a crashed app', async (t) => {
   let gone = false;
   for (let i = 0; i < 20 && !gone; i++) { await wait(300); gone = !(await dump())?.sources.some((s) => s.id === name); }
   assert.ok(gone, 'the echo-cancelled source disappeared within 6 s of the app dying');
-  for (const n of fs.readdirSync(os.tmpdir()).filter((x) => x.startsWith('whisperbrain-aec-'))) fs.rmSync(path.join(os.tmpdir(), n), { recursive: true, force: true }); // a SIGKILLed app cannot clean its own temp config
+  for (const n of fs.readdirSync(os.tmpdir()).filter((x) => x.startsWith('undertalk-aec-'))) fs.rmSync(path.join(os.tmpdir(), n), { recursive: true, force: true }); // a SIGKILLed app cannot clean its own temp config
 });

@@ -99,15 +99,15 @@ class EchoCanceller extends EventEmitter {
   }
 
   // Resolves with the node name of the echo-cancelled source once PipeWire lists it. Rejects (after cleaning up) otherwise.
-  async start({ mic, sink, noiseSuppression, autoGain, captureSink, name = `whisperbrain-aec-${this.pid}-${Date.now().toString(36)}` }) {
+  async start({ mic, sink, noiseSuppression, autoGain, captureSink, name = `undertalk-aec-${this.pid}-${Date.now().toString(36)}` }) {
     this.name = name;
-    this.dir = this.fsImpl.mkdtempSync(path.join(this.tmpdir, 'whisperbrain-aec-'));
+    this.dir = this.fsImpl.mkdtempSync(path.join(this.tmpdir, 'undertalk-aec-'));
     const conf = path.join(this.dir, 'echo-cancel.conf');
     this.fsImpl.writeFileSync(conf, buildConfig({ name, mic, sink, noiseSuppression, autoGain, captureSink }), { mode: 0o600 });
     let stderr = '';
     let child;
     try {
-      child = this.spawnFn('sh', ['-c', WATCHDOG, 'whisperbrain-aec', conf, String(this.pid)], { stdio: ['ignore', 'ignore', 'pipe'] });
+      child = this.spawnFn('sh', ['-c', WATCHDOG, 'undertalk-aec', conf, String(this.pid)], { stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) { this.cleanup(); throw e; }
     this.child = child;
     child.stderr?.on('data', (d) => { stderr = (stderr + d).slice(-1500); });

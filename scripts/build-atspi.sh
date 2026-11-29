@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/atspi
-gcc -O2 -Wall -o build/atspi/whisperbrain-atspi native/atspi/whisperbrain-atspi.c $(pkg-config --cflags --libs atspi-2 gobject-2.0)
-echo "built build/atspi/whisperbrain-atspi"
+gcc -O2 -Wall -o build/atspi/undertalk-atspi native/atspi/undertalk-atspi.c $(pkg-config --cflags --libs atspi-2 gobject-2.0)
+echo "built build/atspi/undertalk-atspi"

@@ -392,7 +392,7 @@ test('more actions, same gate: a webhook with the exact payload, and a note writ
   const http = require('node:http');
   const app = await boot(t);
   const got = [];
-  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ url: req.url, body: JSON.parse(b), sig: req.headers['x-whisperbrain-signature'] }); res.writeHead(200); res.end('ok'); }); });
+  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ url: req.url, body: JSON.parse(b), sig: req.headers['x-undertalk-signature'] }); res.writeHead(200); res.end('ok'); }); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   t.after(() => srv.close());
   const vault = tmpDir('wb-vault-');

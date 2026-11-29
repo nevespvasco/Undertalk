@@ -78,7 +78,7 @@ test('meetingToMarkdown frontmatter and wikilinks', () => {
   assert.deepEqual(data.tags, ['planning', 'q4']);
   assert.deepEqual(data.topics, ['Roadmap', 'Budget']);
   assert.equal(data.source, 'recorded');
-  assert.equal(data.whisperbrain_id, 'm-123');
+  assert.equal(data.undertalk_id, 'm-123');
   assert.equal(data.duration_minutes, 45);
   assert.match(body, /^- \[\[Roadmap\]\]$/m);
   assert.match(body, /\*\*People:\*\* \[\[Alice Smith\]\], \[\[Bob\]\]/);
@@ -390,7 +390,7 @@ test('obsidian: writeNote creates, updates in place and avoids collisions', (t) 
   assert.equal(a.relPath, 'Work/Meetings/2026-11-24 Q4 planning roadmap budget.md');
   assert.equal(a.uri, `obsidian://open?vault=${encodeURIComponent(path.basename(dir))}&file=${encodeURIComponent('Work/Meetings/2026-11-24 Q4 planning roadmap budget')}`);
   const text = fs.readFileSync(a.path, 'utf8');
-  assert.match(text, /^whisperbrain_id: m-123$/m);
+  assert.match(text, /^undertalk_id: m-123$/m);
   assert.match(text, /\[\[Roadmap\]\]/);
   assert.match(text, /## Transcript/);
   // re-export with a new title overwrites the same file
@@ -437,7 +437,7 @@ test('obsidian: listNotes and readNote', (t) => {
   const out = v.writeNote(meeting());
   const back = v.readNote(out.relPath);
   assert.equal(back.title, 'Q4 planning: roadmap/budget?');
-  assert.equal(back.frontmatter.whisperbrain_id, 'm-123');
+  assert.equal(back.frontmatter.undertalk_id, 'm-123');
   assert.match(back.body, /^# Q4 planning/);
   assert.throws(() => v.readNote('Meetings/nope.md'), /not found/);
 });
@@ -472,15 +472,17 @@ test('webhook: signs the exact body and sends the event header', async (t) => {
   assert.equal(r.method, 'POST');
   assert.equal(r.url, '/hook');
   assert.equal(r.headers['content-type'], 'application/json');
-  assert.equal(r.headers['x-whisperbrain-event'], 'meeting.completed');
+  assert.equal(r.headers['x-undertalk-event'], 'meeting.completed');
   assert.deepEqual(r.json, payload);
   const expected = 'sha256=' + crypto.createHmac('sha256', 's3cret').update(r.body).digest('hex');
-  assert.equal(r.headers['x-whisperbrain-signature'], expected);
-  assert.ok(verifySignature(r.body, 's3cret', r.headers['x-whisperbrain-signature']));
-  assert.ok(!verifySignature(r.body, 'wrong', r.headers['x-whisperbrain-signature']));
+  assert.equal(r.headers['x-undertalk-signature'], expected);
+  assert.equal(r.headers['x-whisperbrain-signature'], expected, 'the old names are sent too, for receivers made before the rename');
+  assert.equal(r.headers['x-whisperbrain-event'], 'meeting.completed');
+  assert.ok(verifySignature(r.body, 's3cret', r.headers['x-undertalk-signature']));
+  assert.ok(!verifySignature(r.body, 'wrong', r.headers['x-undertalk-signature']));
   await postWebhook({ url: srv.base, payload: { hello: 1 } });
-  assert.equal(srv.reqs[1].headers['x-whisperbrain-signature'], undefined);
-  assert.equal(srv.reqs[1].headers['x-whisperbrain-event'], undefined);
+  assert.equal(srv.reqs[1].headers['x-undertalk-signature'], undefined);
+  assert.equal(srv.reqs[1].headers['x-undertalk-event'], undefined);
 });
 
 test('webhook: rejects bad URLs, non-2xx and timeouts', async (t) => {
@@ -493,7 +495,7 @@ test('webhook: rejects bad URLs, non-2xx and timeouts', async (t) => {
   const fetchImpl = async (url, init) => { seen = { url, init }; return new Response('', { status: 200 }); };
   assert.deepEqual(await postWebhook({ url: 'https://hooks.example.com/x', payload: { event: 'e' }, fetchImpl }), { ok: true, status: 200 });
   assert.equal(seen.url, 'https://hooks.example.com/x');
-  assert.equal(seen.init.headers['X-WhisperBrain-Event'], 'e');
+  assert.equal(seen.init.headers['X-Undertalk-Event'], 'e');
   // a redirect is never followed (a 307 would re-POST the signed payload to wherever it points): it is a failure that says so
   assert.equal(seen.init.redirect, 'manual');
   const redirecting = async () => new Response('', { status: 307, headers: { Location: 'https://elsewhere.example.net/steal' } });

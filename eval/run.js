@@ -48,7 +48,7 @@ const CONFIGS = {
   refine: { speakerRefine: true, speakerDiarize: false },             // MFCC/F0 split, merge, reassign
   diarize: { speakerRefine: false, speakerDiarize: true, speakerPipeline: 'sherpa' },            // pyannote segmentation + global clustering, per word
   'diarize+refine': { speakerRefine: true, speakerDiarize: true, speakerPipeline: 'sherpa' },
-  owned: { speakerRefine: false, speakerDiarize: true, speakerPipeline: 'owned' },          // WhisperBrain's own pipeline, windows computed while recording
+  owned: { speakerRefine: false, speakerDiarize: true, speakerPipeline: 'owned' },          // Undertalk's own pipeline, windows computed while recording
   'owned+refine': { speakerRefine: true, speakerDiarize: true, speakerPipeline: 'owned' },
 };
 

@@ -556,7 +556,7 @@ test('composeMessage: accents, header injection, Message-ID and threading header
   assert.equal(p.to[0].name, 'João');
   assert.equal(p.from.name, 'Ana "A" Costa');
   assert.ok(p.subject.startsWith('Olá'));
-  assert.ok(/^Message-ID: <[0-9a-f]+@whisperbrain\.local>$/m.test(raw));
+  assert.ok(/^Message-ID: <[0-9a-f]+@undertalk\.local>$/m.test(raw));
   assert.equal(p.inReplyTo, 'a@x');
 });
 

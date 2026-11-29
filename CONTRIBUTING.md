@@ -34,10 +34,10 @@ voices the speaker tests play. `npm run models -- --list` shows the catalog. `WB
 Several changes at once are easiest in separate worktrees, one branch each:
 
 ```bash
-git worktree add ../whisperbrain-my-fix -b my-fix main
-cd ../whisperbrain-my-fix
-ln -s ../whisperbrain/node_modules node_modules   # optional: share the install
-ln -s ../whisperbrain/.models .models             # share the models (hundreds of MB)
+git worktree add ../undertalk-my-fix -b my-fix main
+cd ../undertalk-my-fix
+ln -s ../undertalk/node_modules node_modules   # optional: share the install
+ln -s ../undertalk/.models .models             # share the models (hundreds of MB)
 ```
 
 A shared `node_modules` is read by every worktree: do not run `npm install` or `npm ci` in one that links it (use

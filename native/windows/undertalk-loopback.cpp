@@ -1,18 +1,18 @@
-// whisperbrain-loopback: captures audio for WhisperBrain and writes it to stdout as raw PCM (s16le, 16 kHz, mono).
+// undertalk-loopback: captures audio for Undertalk and writes it to stdout as raw PCM (s16le, 16 kHz, mono).
 //
-//   whisperbrain-loopback system [--pid N | --exe NAME]
+//   undertalk-loopback system [--pid N | --exe NAME]
 //                         the audio of that process and its children (WASAPI process loopback, Windows build 20348+;
 //                         --exe picks the main process of that program), without either: everything the default output plays
-//   whisperbrain-loopback probe       one line of JSON: what this PC can do
-//   whisperbrain-loopback selftest    converts a synthetic tone and checks the result; needs no audio hardware
+//   undertalk-loopback probe       one line of JSON: what this PC can do
+//   undertalk-loopback selftest    converts a synthetic tone and checks the result; needs no audio hardware
 //
 // Exit codes: 0 stopped normally, 1 failed, 2 could not start (nothing to follow, not supported), 3 the followed process
-// ended. The text on stderr says why. WhisperBrain reads this as it reads pw-record on Linux, and when this program ends on
+// ended. The text on stderr says why. Undertalk reads this as it reads pw-record on Linux, and when this program ends on
 // its own while following a process it carries on with the whole output.
 //
 // NOTE: written without access to Windows. CI builds it and runs `selftest`; capturing needs a real machine and a call.
 //
-// Build (x64 Native Tools prompt):  cl /EHsc /O2 whisperbrain-loopback.cpp ole32.lib mmdevapi.lib /Fe:whisperbrain-loopback.exe
+// Build (x64 Native Tools prompt):  cl /EHsc /O2 undertalk-loopback.cpp ole32.lib mmdevapi.lib /Fe:undertalk-loopback.exe
 
 #include <windows.h>
 #include <audioclient.h>
@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
 
     if (mode == "selftest") SelfTest();
     if (mode == "probe") { printf("{\"processLoopback\":%s,\"endpoint\":true,\"build\":%lu}\n", BuildNumber() >= 20348 ? "true" : "false", BuildNumber()); return 0; }
-    if (mode != "system") Fail("usage: whisperbrain-loopback system [--pid N | --exe NAME] | probe | selftest", 64);
+    if (mode != "system") Fail("usage: undertalk-loopback system [--pid N | --exe NAME] | probe | selftest", 64);
 
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) Fail("could not start COM", 1);
     DWORD pid = 0;

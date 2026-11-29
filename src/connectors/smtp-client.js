@@ -14,7 +14,7 @@ const SAFE_ADDRESS = /^[^\s<>\r\n"]+@[^\s<>\r\n"]+$/;
 class SmtpClient {
   // security: 'tls' (implicit, 465) | 'starttls' (587) | 'none'; authMethod: 'plain' | 'login' | 'xoauth2'
   constructor(opts = {}) {
-    this.opts = { port: 587, security: 'starttls', authMethod: 'plain', name: 'whisperbrain.local', rejectUnauthorized: true, timeoutMs: DEFAULT_TIMEOUT, ...opts };
+    this.opts = { port: 587, security: 'starttls', authMethod: 'plain', name: 'undertalk.local', rejectUnauthorized: true, timeoutMs: DEFAULT_TIMEOUT, ...opts };
     this.buf = '';
     this.lines = [];
     this.waiter = null;

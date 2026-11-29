@@ -21,7 +21,7 @@ const BROWSERS = /\b(chrome|chromium|brave|firefox|edge|msedge|vivaldi|opera|saf
 const MEETING_TITLE = /(meet\.google\.com|meet\s*[-–]|zoom|teams|webex|whereby|jitsi|huddle|call)/i;
 
 // Apps that record or capture rather than converse (our own capture, other recorders). Never a "meeting".
-const IGNORE = /(whisperbrain|pw-record|pw-cat|arecord|parec|obs|audacity|ffmpeg|pipewire|wireplumber|pulseaudio|speech-dispatcher|sd_dummy|screencast|xdg-desktop-portal|gnome-shell|krunner|dictation)/i;
+const IGNORE = /(undertalk|whisperbrain|pw-record|pw-cat|arecord|parec|obs|audacity|ffmpeg|pipewire|wireplumber|pulseaudio|speech-dispatcher|sd_dummy|screencast|xdg-desktop-portal|gnome-shell|krunner|dictation)/i;
 
 function classify(app) {
   const hay = [app.name, app.binary, app.title].filter(Boolean).join(' ');

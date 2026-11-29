@@ -12,7 +12,7 @@
 //   --local <folder> [--name pt-meeting-1]
 //                  Your own recording (e.g. a pt-PT meeting, recorded with everyone's consent; never commit it): the folder
 //                  holds system.wav and/or mic.wav (any format ffmpeg reads) and ref.tsv, one line per utterance:
-//                  start<TAB>end<TAB>speaker<TAB>text (seconds; a corrected transcript exported from WhisperBrain will do).
+//                  start<TAB>end<TAB>speaker<TAB>text (seconds; a corrected transcript exported from Undertalk will do).
 //                  Words inside an utterance are spread by character count, as for libri-call, so WDER/cpWER/DER are exact
 //                  per utterance and approximate inside it.
 // Each recording is a folder with <channel>.wav (16 kHz mono s16le) and ref.json { name, channels, words }.

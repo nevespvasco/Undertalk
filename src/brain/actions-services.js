@@ -36,7 +36,7 @@ function messageText(v, max, what = 'The message') {
 const short = (t, n = 80) => { const s = String(t).replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
 const base = (deps, key, dflt) => deps.bases?.[key] || dflt;
 const call = (deps, service, url, { method = 'POST', headers, body }) => request(url, { service, method, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers }, body: body === undefined ? undefined : JSON.stringify(body), fetchImpl: deps.fetchImpl, sleep: deps.sleep });
-const ghHeaders = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', 'User-Agent': 'WhisperBrain' });
+const ghHeaders = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', 'User-Agent': 'Undertalk' });
 
 const HANDLERS = {
   // chat.postMessage with the bot token of the person's own Slack app (it needs the chat:write scope, and the bot must be in the channel)
@@ -124,7 +124,7 @@ const HANDLERS = {
     },
     async run(args, deps) {
       // allowed_mentions: none, so a text with @everyone or <@id> notifies nobody; flags 4 = no link embeds
-      const r = await call(deps, 'Discord', `${base(deps, 'discord', DISCORD)}/channels/${args.channelId}/messages`, { headers: { Authorization: `Bot ${deps.settings.get('discord').token}`, 'User-Agent': 'WhisperBrain (local)' }, body: { content: args.text, allowed_mentions: { parse: [] }, flags: 4 } });
+      const r = await call(deps, 'Discord', `${base(deps, 'discord', DISCORD)}/channels/${args.channelId}/messages`, { headers: { Authorization: `Bot ${deps.settings.get('discord').token}`, 'User-Agent': 'Undertalk (local)' }, body: { content: args.text, allowed_mentions: { parse: [] }, flags: 4 } });
       return { url: `https://discord.com/channels/${r.json?.guild_id || '@me'}/${args.channelId}/${r.json?.id || ''}` };
     },
   },

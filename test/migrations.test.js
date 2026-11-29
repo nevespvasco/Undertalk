@@ -1,6 +1,6 @@
 'use strict';
 // How the schema moves forward (src/core/db.js): a migration may rebuild a table other tables point at without losing their rows, a
-// migration that leaves a dangling reference is undone, and a database made by a newer WhisperBrain is refused instead of opened.
+// migration that leaves a dangling reference is undone, and a database made by a newer Undertalk is refused instead of opened.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -72,9 +72,9 @@ test('every real migration applies on an empty database with no foreign key left
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
 });
 
-test('a database made by a newer WhisperBrain is refused, and left as it was', () => {
+test('a database made by a newer Undertalk is refused, and left as it was', () => {
   const dir = tmpDir();
-  const file = path.join(dir, 'whisperbrain.sqlite');
+  const file = path.join(dir, 'undertalk.sqlite');
   const newer = new DatabaseSync(file);
   newer.exec(`CREATE TABLE notes (id TEXT); PRAGMA user_version = ${MIGRATIONS.length + 3}`);
   newer.close();
@@ -88,7 +88,7 @@ test('a database made by a newer WhisperBrain is refused, and left as it was', (
 
 test('the copies written before schema updates are pruned to the newest two (in a temp dir only)', () => {
   const dir = tmpDir();
-  const file = path.join(dir, 'whisperbrain.sqlite');
+  const file = path.join(dir, 'undertalk.sqlite');
   for (const v of [3, 12, 20]) fs.writeFileSync(`${file}.before-v${v}`, `old ${v}`);
   fs.writeFileSync(path.join(dir, 'other.sqlite.before-v1'), 'not ours');
   fs.writeFileSync(`${file}.before-vX`, 'not a copy name');
@@ -98,6 +98,6 @@ test('the copies written before schema updates are pruned to the newest two (in 
   old.close();
   open(file).close();
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.before-v')).sort(),
-    ['other.sqlite.before-v1', `whisperbrain.sqlite.before-v${MIGRATIONS.length}`, 'whisperbrain.sqlite.before-v20', 'whisperbrain.sqlite.before-vX'].sort());
+    ['other.sqlite.before-v1', `undertalk.sqlite.before-v${MIGRATIONS.length}`, 'undertalk.sqlite.before-v20', 'undertalk.sqlite.before-vX'].sort());
   fs.rmSync(dir, { recursive: true, force: true });
 });

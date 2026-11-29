@@ -116,14 +116,15 @@ class ObsidianVault {
     return { ok: true, isVault: fs.existsSync(path.join(root, '.obsidian')), path: root, notes: fs.existsSync(dir) ? this.walk(dir).length : 0 };
   }
 
-  // The note previously exported for this meeting (by whisperbrain_id in its frontmatter), if any.
+  // The note previously exported for this meeting (by undertalk_id in its frontmatter, or whisperbrain_id from before the rename), if any.
   findById(dir, id) {
     if (id == null || id === '' || !fs.existsSync(dir)) return null;
     for (const { abs } of this.walk(dir)) {
       const h = this.head(abs);
-      if (!h.includes('whisperbrain_id')) continue;
+      if (!h.includes('undertalk_id') && !h.includes('whisperbrain_id')) continue;
       const { data } = parseFrontmatter(h);
-      if (data.whisperbrain_id != null && String(data.whisperbrain_id) === String(id)) return abs;
+      const was = data.undertalk_id ?? data.whisperbrain_id;
+      if (was != null && String(was) === String(id)) return abs;
     }
     return null;
   }

@@ -1,5 +1,5 @@
 'use strict';
-// Admin policy: a read-only file (/etc/whisperbrain/policy.json, %ProgramData%, /Library/Application Support) that an organisation
+// Admin policy: a read-only file (/etc/undertalk/policy.json, %ProgramData%, /Library/Application Support) that an organisation
 // puts on a computer to fix some settings: voice prints off, the AI model kept on local servers, how long meetings are kept.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,9 +21,9 @@ function policyFile(obj) {
 }
 
 test('policyFiles: where each OS looks; WB_POLICY_FILE is only a fallback after it', () => {
-  assert.deepEqual(policyFiles({ platform: 'linux', env: {} }), ['/etc/whisperbrain/policy.json']);
-  assert.deepEqual(policyFiles({ platform: 'darwin', env: {} }), ['/Library/Application Support/WhisperBrain/policy.json']);
-  assert.deepEqual(policyFiles({ platform: 'win32', env: { ProgramData: 'C:\\ProgramData' } }), [path.win32.join('C:\\ProgramData', 'WhisperBrain', 'policy.json')]);
+  assert.deepEqual(policyFiles({ platform: 'linux', env: {} }), ['/etc/undertalk/policy.json', '/etc/whisperbrain/policy.json']);
+  assert.deepEqual(policyFiles({ platform: 'darwin', env: {} }), ['/Library/Application Support/Undertalk/policy.json', '/Library/Application Support/WhisperBrain/policy.json']);
+  assert.deepEqual(policyFiles({ platform: 'win32', env: { ProgramData: 'C:\\ProgramData' } }), [path.win32.join('C:\\ProgramData', 'Undertalk', 'policy.json'), path.win32.join('C:\\ProgramData', 'WhisperBrain', 'policy.json')]);
 });
 
 test('loadPolicy: no file is no policy; a broken file is reported and locks nothing; unknown keys are reported', () => {
@@ -153,7 +153,7 @@ test('an organisation\'s file wins: pointing WB_POLICY_FILE elsewhere does not s
   const dir = tmpDir('wb-pol-'); const sys = path.join(dir, 'system.json'); const user = path.join(dir, 'user.json');
   fs.writeFileSync(sys, JSON.stringify({ lock: { voiceprints: false } })); fs.writeFileSync(user, JSON.stringify({ lock: {} }));
   assert.deepEqual(loadPolicy({ files: [sys, user] }).locked, { voiceprints: false });
-  assert.deepEqual(policyFiles({ platform: 'linux', env: { WB_POLICY_FILE: '/x/p.json' } }), ['/etc/whisperbrain/policy.json', '/x/p.json']);
+  assert.deepEqual(policyFiles({ platform: 'linux', env: { WB_POLICY_FILE: '/x/p.json' } }), ['/etc/undertalk/policy.json', '/etc/whisperbrain/policy.json', '/x/p.json']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

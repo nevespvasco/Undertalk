@@ -307,11 +307,11 @@ test('HTTP: send to Obsidian and to a signed webhook; integrations report what i
   const r1 = await s.json('POST', `/api/notes/${a.id}/send`, { target: 'obsidian' });
   const r2 = await s.json('POST', `/api/notes/${a.id}/send`, { target: 'obsidian' });
   assert.equal(r1.path, r2.path, 're-export updates the same file');
-  assert.match(fs.readFileSync(r1.path, 'utf8'), /whisperbrain_id: "?[0-9a-f-]{36}/);
+  assert.match(fs.readFileSync(r1.path, 'utf8'), /undertalk_id: "?[0-9a-f-]{36}/);
   assert.equal((await s.json('GET', `/api/notes/${a.id}/links`)).length, 1);
   // webhook receives the meeting, signed
   const got = [];
-  const hook = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ body: b, sig: req.headers['x-whisperbrain-signature'] }); res.end('ok'); }); });
+  const hook = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ body: b, sig: req.headers['x-undertalk-signature'] }); res.end('ok'); }); });
   await new Promise((r) => hook.listen(0, '127.0.0.1', r));
   t.after(() => hook.close());
   await s.json('PUT', '/api/settings', { webhooks: [{ id: 'h1', name: 'Test', url: `http://127.0.0.1:${hook.address().port}/in`, secret: 'k3y' }] });

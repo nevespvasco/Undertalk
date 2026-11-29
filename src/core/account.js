@@ -48,7 +48,7 @@ class Account {
     for (const k of ['google', 'microsoft', 'googleMeet', 'zoom', 'notion', 'linear']) delete settings[k];
     settings.webhooks = settings.webhooks.map(({ secret, ...w }) => w);
     const glossary = this.knowledge ? this.knowledge.glossary().map(({ id, noteId, noteTitle, ...g }) => g) : [];
-    return { app: 'whisperbrain', format: 2, exportedAt: new Date().toISOString(), spaces: this.notes.folders(), notes, glossary, templates: this.db.prepare('SELECT id, name, prompt FROM templates').all(), voices: this.speakers.publicVoices(), settings };
+    return { app: 'undertalk', format: 2, exportedAt: new Date().toISOString(), spaces: this.notes.folders(), notes, glossary, templates: this.db.prepare('SELECT id, name, prompt FROM templates').all(), voices: this.speakers.publicVoices(), settings };
   }
 
   exportMarkdown() {
@@ -91,7 +91,7 @@ class Account {
   // Everything read from sources (mail, chat, files), what was worked out from it (people, promises, the search index), and the
   // records of AI calls, actions and access go too: "everything" that left the brain's own meetings behind would only look deleted.
   // The app lock's passphrase stays (its index_meta keys; every other key goes), so the emptied app is still locked. The copies the app made of the database
-  // before each update (whisperbrain.sqlite.before-vN, next to it) are deleted too; backups in a folder you chose are yours and
+  // before each update (undertalk.sqlite.before-vN, next to it) are deleted too; backups in a folder you chose are yours and
   // are listed, not deleted (Settings > Backups).
   deleteEverything({ removeModels = false, removeCopies = true } = {}) {
     const has = new Set(this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
@@ -120,7 +120,7 @@ class Account {
   }
 }
 
-// The database copies the app wrote before updating its schema (db.js backupBeforeMigrating): whisperbrain.sqlite.before-vN.
+// The database copies the app wrote before updating its schema (db.js backupBeforeMigrating): undertalk.sqlite.before-vN.
 Account.prototype.copies = function copies() {
   const file = this.dbFile;
   if (!file) return [];

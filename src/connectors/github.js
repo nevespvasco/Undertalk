@@ -18,7 +18,7 @@ const MAX_COMMENT_PAGES = 5;
 const MAX_ALL_REPOS = 200;
 
 const every = 15 * 60_000;
-const headers = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', 'User-Agent': 'WhisperBrain' });
+const headers = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github+json', 'User-Agent': 'Undertalk' });
 
 // grant: the grant the source is being added with, when the caller has it (level 'all' reads every repository the token sees: no list needed)
 function validate(config, grant = {}) {

@@ -9,14 +9,25 @@ const { SIZE, shouldShow, placeWithin, defaultBounds, expandedSize } = require('
 const { planHotkeys } = require('../src/assistant/hotkeys');
 const { shouldShowPrompter, defaultPrompterBounds, restorePrompterBounds, MIN: PROMPTER_MIN } = require('./prompter');
 const { sameOrigin } = require('./origin');
+const { FLAG: SECRETS_HELPER, PENDING: SECRETS_PENDING, runHelper: runSecretsHelper, openWithHelper, resealLegacySecrets } = require('./legacy-secrets');
+const { moveAppData, renameLegacyDb, DB_FILE } = require('../src/core/data-files');
 
 const ROOT = path.join(__dirname, '..');
 const SMOKE = process.env.WB_SMOKE === '1';
 
-// The internal name stays WhisperBrain: it decides the data folder and the key that encrypts saved secrets (safeStorage),
-// so renaming it would start the app empty. The visible name is Undertalk. docs/rebrand.md.
-app.setName('WhisperBrain');
+// The helper that opens secrets sealed under the old name (electron/legacy-secrets.js) is this same app, started with a flag.
+if (process.argv.includes(SECRETS_HELPER)) { runSecretsHelper({ app, safeStorage }); return; }
+
+// The name decides the data folder and the keystore entry that seals saved secrets. The app was called WhisperBrain before:
+// its folder is moved to Undertalk the first time (unless WhisperBrain is still running from it), and the secrets are sealed
+// again under the new name in start(). docs/rebrand.md.
+app.setName('Undertalk');
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA);
+else {
+  const data = moveAppData(app.getPath('appData'));
+  app.setPath('userData', data.dir);
+  if (data.moved) { try { fs.writeFileSync(path.join(data.dir, SECRETS_PENDING), ''); } catch { /* the secrets will be asked for again */ } }
+}
 if (!app.requestSingleInstanceLock() && !SMOKE) { app.quit(); process.exit(0); }
 
 // A log to read when something goes wrong: this process's console plus the page's errors and warnings (wired in the
@@ -92,8 +103,27 @@ function osPermissions() {
   };
 }
 
+// After the move from WhisperBrain: seal the saved secrets again under this name (see electron/legacy-secrets.js). Once.
+async function moveLegacySecrets(dataDir) {
+  const marker = path.join(dataDir, SECRETS_PENDING);
+  if (!fs.existsSync(marker)) return;
+  try {
+    renameLegacyDb(dataDir);
+    if (process.platform !== 'win32' && safeStorage.isEncryptionAvailable()) {
+      const r = await resealLegacySecrets(path.join(dataDir, DB_FILE), {
+        open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
+        seal: (text) => safeStorage.encryptStringAsync(text),
+        openLegacy: (blobs) => openWithHelper(blobs, { args: app.isPackaged ? [] : [app.getAppPath()] }),
+      });
+      console.log(`moved from WhisperBrain: ${r.moved} saved secret(s) sealed again, ${r.unreadable} to enter again`);
+    }
+  } catch (e) { console.error('moving the saved secrets failed; they will be asked for again:', e); }
+  try { fs.unlinkSync(marker); } catch { /* gone */ }
+}
+
 async function start() {
   const dataDir = app.getPath('userData');
+  await moveLegacySecrets(dataDir);
   // API keys and tokens rest sealed by the OS keystore (safeStorage); on Linux without a real one the person is asked, see Settings.
   core = createApp({ dataDir, secretBox: electronSecretBox(safeStorage), permissions: osPermissions, clipboard: hostClipboard, version: app.getVersion(), detect: true, openExternal: (u) => shell.openExternal(u), renderPdf, captureWindow: captureMeetingWindow });
   await core.ready;
@@ -339,7 +369,7 @@ function openAskInApp(noteId) {
 }
 // A picture of the screen under the pointer, without the floating window in it, for "question on screen".
 async function captureScreenQuestion(noteId) {
-  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') throw new Error('Allow Undertalk (listed as WhisperBrain) to record the screen (System Settings → Privacy & Security → Screen Recording), then try again.');
+  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') throw new Error('Allow Undertalk to record the screen (System Settings → Privacy & Security → Screen Recording), then try again.');
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const hid = float && !float.isDestroyed() && float.isVisible();
   if (hid) float.hide();

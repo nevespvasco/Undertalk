@@ -187,11 +187,11 @@ at once are not simulated here. Measuring the real delays and gaps per platform 
 
 ## Latency per platform (`latency.js`)
 
-How late does each source show who is speaking? WhisperBrain keeps the evidence about every recorded meeting (highlights, captions,
+How late does each source show who is speaking? Undertalk keeps the evidence about every recorded meeting (highlights, captions,
 roster), so the delays can be measured on real calls after the fact:
 
 ```bash
-node eval/latency.js --db ~/.config/WhisperBrain/whisperbrain.sqlite
+node eval/latency.js --db ~/.config/Undertalk/undertalk.sqlite
 ```
 
 Per platform and source it reports the delay the aligner estimates (`est.lag`), how long after a person started speaking their name
@@ -376,8 +376,8 @@ Reproduce: see the header of `eval/overlap.js`. `eval/run.js --dump DIR` writes 
 
 The eval recordings above are meetings and audiobooks; Discord sounds different (Opus, Krisp noise suppression, short turns, laughter). A **speaker test recording** gives a scored recording of a real call with no hand labelling:
 
-1. Settings → Integrations → Discord (bot set up, your user ID filled in) → **Start a speaker test**, while you are in a voice channel with 2+ people (ask them first). Talk normally for 5-10 minutes, then Stop. The bot hears each person on their own and the computer's mixed sound is recorded too; only the bot's people are transcribed. Both are kept in `<data>/speaker-tests/<time>-<note>/` (`system.pcm`, `person-<id>.pcm`, `meta.json`, `src/recording/speaker-test.js`) until you delete the folder. On Linux `<data>` is `~/.config/WhisperBrain`.
-2. `WB_MODELS_DIR=~/.config/WhisperBrain/models node eval/discord-test.js <folder> --name discord-1`: aligns the people's streams on the mixed sound (speech activity, best lag within ±3 s; it warns when the match is weak), leaves out your own voice (Discord does not play it back to you), transcribes each person's stream and writes `.eval/data/discord-1/` (system.wav + ref.json, every word with its real speaker).
+1. Settings → Integrations → Discord (bot set up, your user ID filled in) → **Start a speaker test**, while you are in a voice channel with 2+ people (ask them first). Talk normally for 5-10 minutes, then Stop. The bot hears each person on their own and the computer's mixed sound is recorded too; only the bot's people are transcribed. Both are kept in `<data>/speaker-tests/<time>-<note>/` (`system.pcm`, `person-<id>.pcm`, `meta.json`, `src/recording/speaker-test.js`) until you delete the folder. On Linux `<data>` is `~/.config/Undertalk`.
+2. `WB_MODELS_DIR=~/.config/Undertalk/models node eval/discord-test.js <folder> --name discord-1`: aligns the people's streams on the mixed sound (speech activity, best lag within ±3 s; it warns when the match is weak), leaves out your own voice (Discord does not play it back to you), transcribes each person's stream and writes `.eval/data/discord-1/` (system.wav + ref.json, every word with its real speaker).
 3. `node eval/run.js --only discord-1 --configs online,owned`, and `--same 0.45` / `0.55` to tune the live labels' same-voice threshold.
 
 Rehearsal: libri-call turned into a fake speaker test (each person's stream = the call cut to their words, the mixed sound 0.25 s late) gave lag 0.25 s found exactly (correlation 1.00, next best 0.40) and owned WDER 17.4 (libri-call itself: 17.1), so building the reference adds no error of its own.

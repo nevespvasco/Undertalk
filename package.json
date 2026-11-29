@@ -1,11 +1,11 @@
 {
-  "name": "whisperbrain",
-  "version": "0.9.0",
+  "name": "undertalk",
+  "version": "0.9.1",
   "description": "Local-first AI notepad: record meetings, transcribe on-device, summarize and chat with your own LLM.",
   "main": "electron/main.js",
   "private": true,
   "license": "MIT",
-  "author": "WhisperBrain",
+  "author": "Undertalk",
   "engines": {
     "node": ">=24"
   },
@@ -44,8 +44,8 @@
     "electron": "45.5.0",
     "electron-builder": "26.18.0"
   },
-  "homepage": "https://github.com/nevespvasco/WhisperBrain",
-  "desktopName": "whisperbrain.desktop",
+  "homepage": "https://github.com/nevespvasco/Undertalk",
+  "desktopName": "undertalk.desktop",
   "optionalDependencies": {
     "sqlite-vec": "^0.1.9"
   }

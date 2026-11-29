@@ -1,6 +1,6 @@
 'use strict';
-// System audio captured by a small native helper instead of the renderer (macOS: whisperbrain-tap, Core Audio process tap;
-// Windows: whisperbrain-loopback.exe, WASAPI process loopback). Both speak the same command line and write raw PCM
+// System audio captured by a small native helper instead of the renderer (macOS: undertalk-tap, Core Audio process tap;
+// Windows: undertalk-loopback.exe, WASAPI process loopback). Both speak the same command line and write raw PCM
 // (s16le, 16 kHz, mono) to stdout, so they are read like pw-record is on Linux:
 //   <helper> system [--pid N | --exe NAME]    the audio of that process (and its children), else everything that plays
 //   <helper> mic                              the microphone with echo cancellation (macOS only; off for now)
@@ -11,8 +11,8 @@ const path = require('node:path');
 const { ProcessSource, FallbackSource } = require('../audio/source');
 
 const FILES = {
-  darwin: ['tap/whisperbrain-tap', 'bin/whisperbrain-tap'],
-  win32: ['loopback/whisperbrain-loopback.exe', 'bin/whisperbrain-loopback.exe'],
+  darwin: ['tap/undertalk-tap', 'bin/undertalk-tap'],
+  win32: ['loopback/undertalk-loopback.exe', 'bin/undertalk-loopback.exe'],
 };
 
 // roots: the folders to look in (the build output, the packaged app's resources). -> { file, command, prefixArgs } | null

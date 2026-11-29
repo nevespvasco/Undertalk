@@ -40,7 +40,7 @@ test('intake: hello says who is there, and only tells the details to a paired ex
   const r = await rig();
   try {
     const open_ = await call(r.port);
-    assert.equal(open_.json.app, 'whisperbrain');
+    assert.equal(open_.json.app, 'undertalk');
     assert.equal(open_.json.paired, false);
     assert.equal(open_.json.recording, undefined, 'nothing about the app to the unpaired');
     const paired = await call(r.port, { headers: auth });

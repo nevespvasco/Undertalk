@@ -4,7 +4,8 @@ const crypto = require('node:crypto');
 
 const sign = (body, secret) => `sha256=${crypto.createHmac('sha256', String(secret)).update(body).digest('hex')}`;
 
-// For receivers (and tests): constant-time check of an X-WhisperBrain-Signature header.
+// For receivers (and tests): constant-time check of an X-Undertalk-Signature header (also sent as X-WhisperBrain-Signature,
+// its name before the app was called Undertalk, so receivers made for it keep working).
 function verifySignature(body, secret, header) {
   const want = Buffer.from(sign(body, secret));
   const got = Buffer.from(String(header || ''));
@@ -16,9 +17,9 @@ async function postWebhook({ url, secret, payload, fetchImpl = globalThis.fetch,
   try { u = new URL(String(url || '').trim()); } catch { throw new Error('The webhook URL is not valid'); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('Webhook URLs must start with http:// or https://');
   const body = JSON.stringify(payload ?? {});
-  const headers = { 'Content-Type': 'application/json', 'User-Agent': 'WhisperBrain' };
-  if (payload?.event) headers['X-WhisperBrain-Event'] = String(payload.event);
-  if (secret) headers['X-WhisperBrain-Signature'] = sign(body, secret);
+  const headers = { 'Content-Type': 'application/json', 'User-Agent': 'Undertalk' };
+  if (payload?.event) headers['X-Undertalk-Event'] = headers['X-WhisperBrain-Event'] = String(payload.event);
+  if (secret) headers['X-Undertalk-Signature'] = headers['X-WhisperBrain-Signature'] = sign(body, secret);
   let res;
   try {
     // redirects are not followed: a 307/308 would re-POST the signed payload to wherever the receiver (or someone who took over

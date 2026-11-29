@@ -1,5 +1,5 @@
 'use strict';
-// Plays the part of whisperbrain-tap / whisperbrain-loopback.exe for the tests: same command line, same stdout protocol
+// Plays the part of undertalk-tap / undertalk-loopback.exe for the tests: same command line, same stdout protocol
 // (raw s16le, 16 kHz, mono). "--pid 666" and "--exe broken.exe" stand for an application the helper cannot follow.
 const mode = process.argv[2];
 const args = process.argv.slice(3);

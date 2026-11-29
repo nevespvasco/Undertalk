@@ -1,6 +1,6 @@
 # Speaker-embedding bake-off and voice-match calibration (2026-11-26)
 
-Two questions. (A) Should WhisperBrain keep WeSpeaker ResNet34-LM as its voice model, or switch? (B) How can the voice-match
+Two questions. (A) Should Undertalk keep WeSpeaker ResNet34-LM as its voice model, or switch? (B) How can the voice-match
 score become a probability with three outcomes (match / ask the user / no match), and where should the cut-offs be?
 
 Every figure below comes from a command run on 2026-11-26 in this worktree (`eval/voices.js`, `eval/offline.js`). Nothing

@@ -74,11 +74,13 @@ const { ItemStore } = require('../items/store');
 const { SourceManager } = require('../connectors/manager');
 const { pdfToText } = require('../importers/pdf');
 
+const { DB_FILE, renameLegacyDb } = require('../core/data-files');
 function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipboard, version = '0.0.0', detect = false, openExternal = null, renderPdf = null, discordLibs = null, captureWindow = null, secretBox = null, policy = loadPolicy(), permissions = () => ({}) } = {}) {
   if (!dataDir) throw new Error('dataDir is required');
   fs.mkdirSync(dataDir, { recursive: true });
   const bus = new Bus();
-  const conn = db.open(path.join(dataDir, 'whisperbrain.sqlite'), { allowExtension: true });   // only so that sqlite-vec can be loaded once, on purpose
+  renameLegacyDb(dataDir);   // whisperbrain.sqlite (the app's name before Undertalk) -> undertalk.sqlite, once
+  const conn = db.open(path.join(dataDir, DB_FILE), { allowExtension: true });   // only so that sqlite-vec can be loaded once, on purpose
   const notes = new Notes(conn, bus);
   const settings = new Settings(conn, bus, secretBox, policy);
   const templates = new Templates(conn);
@@ -207,7 +209,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
   const embedder = new LlmEmbedder({ getConfig: () => settings.get('llm'), getModel: () => settings.get('embeddingModel'), onRun: (r) => aiRuns.record(r) });   // in the egress ledger too
   const chunkIndex = new ChunkIndex({ db: conn, notes, items, embedder });
-  account.chunkIndex = chunkIndex; account.dbFile = path.join(dataDir, 'whisperbrain.sqlite');
+  account.chunkIndex = chunkIndex; account.dbFile = path.join(dataDir, DB_FILE);
   // What may be shown to the AI server in use (src/access/grants.js): an item by its own and its source's grant, a meeting by the
   // source it came from (the recorder, or a Notion / Linear / Obsidian import, which a person can keep on this computer too).
   // A meeting not yet filed under a source is the recorder's. Anything unknown is not shared.

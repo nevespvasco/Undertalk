@@ -35,7 +35,7 @@ function fakeSpawn() {
 }
 const dumpWith = (...names) => async () => ({ sources: names.map((id) => ({ id, name: id })), sinks: [], inputStreams: [], defaultSink: 'speakers', defaultSource: 'mic' });
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wb-aec-test-'));
-const leftovers = (dir) => fs.readdirSync(dir).filter((n) => n.startsWith('whisperbrain-aec-'));
+const leftovers = (dir) => fs.readdirSync(dir).filter((n) => n.startsWith('undertalk-aec-'));
 
 // ---- detection ----
 test('detection: needs the module, the WebRTC plugin, monitor mode and the pipewire binary', async () => {
@@ -120,7 +120,7 @@ test('canceller: starts a private helper, waits for the source, and removes ever
   assert.ok(polls >= 3, 'waited for PipeWire to list the node');
   const call = spawnFn.calls[0];
   assert.equal(call.cmd, 'sh');
-  assert.deepEqual(call.args.slice(0, 3), ['-c', WATCHDOG, 'whisperbrain-aec']);
+  assert.deepEqual(call.args.slice(0, 3), ['-c', WATCHDOG, 'undertalk-aec']);
   assert.equal(call.args[4], '4242', 'the helper watches our pid');
   assert.match(call.args[3], /echo-cancel\.conf$/);
   assert.ok(path.resolve(call.args[3]).startsWith(dir), 'the config lives in a private temp dir, not in ~/.config/pipewire');

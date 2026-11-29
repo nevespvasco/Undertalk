@@ -183,14 +183,14 @@ test('source: a denied permission and a missing helper are reported, not thrown'
 
 test('helper spec: each system has its own helper and way to call it', () => {
   const have = (...files) => (p) => files.some((f) => p.endsWith(f));
-  const lin = helperSpec('linux', { roots: ['/b'], exists: have('atspi/whisperbrain-atspi') });
-  assert.equal(lin.command, path.join('/b', 'atspi/whisperbrain-atspi'));
+  const lin = helperSpec('linux', { roots: ['/b'], exists: have('atspi/undertalk-atspi') });
+  assert.equal(lin.command, path.join('/b', 'atspi/undertalk-atspi'));
   assert.deepEqual(lin.args('watch', { intervalMs: 700 }), ['--interval-ms', '700']);
   assert.ok(lin.args('dump').includes('--dump'));
-  const mac = helperSpec('darwin', { roots: ['/r'], exists: have('bin/whisperbrain-ax') });
+  const mac = helperSpec('darwin', { roots: ['/r'], exists: have('bin/undertalk-ax') });
   assert.deepEqual(mac.args('watch'), ['watch', '--interval-ms', '500']);
   assert.equal(mac.args('windows')[0], 'windows');
-  const win = helperSpec('win32', { roots: ['/r'], exists: have('bin/whisperbrain-uia.ps1') });
+  const win = helperSpec('win32', { roots: ['/r'], exists: have('bin/undertalk-uia.ps1') });
   assert.equal(win.command, 'powershell.exe');
   assert.deepEqual(win.args('watch').slice(0, 4), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass']);
   assert.ok(win.args('watch').includes('-IntervalMs'));

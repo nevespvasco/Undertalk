@@ -821,7 +821,7 @@ function open(file, { allowExtension = false } = {}) {
 }
 
 // Before an existing database moves to a newer schema, a copy of it as it was is written next to it
-// (whisperbrain.sqlite.before-v15), once per schema version: the way back if an update goes wrong. A new, empty database has
+// (undertalk.sqlite.before-v15), once per schema version: the way back if an update goes wrong. A new, empty database has
 // nothing to keep. A copy that cannot be written stops the update: better an app that does not open than data at risk.
 function backupBeforeMigrating(db, file) {
   const { user_version: current } = db.prepare('PRAGMA user_version').get();

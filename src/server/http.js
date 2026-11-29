@@ -308,8 +308,8 @@ function createRoutes(app) {
   add('GET', '/api/account', async () => app.account.summary());
   add('GET', '/api/account/export', async ({ query }) => {
     const day = new Date().toISOString().slice(0, 10);
-    if (query.format === 'md') return { raw: app.account.exportMarkdown(), type: 'text/markdown; charset=utf-8', filename: `whisperbrain-${day}.md` };
-    return { raw: JSON.stringify(app.account.exportJson(), null, 2), type: 'application/json', filename: `whisperbrain-${day}.json` };
+    if (query.format === 'md') return { raw: app.account.exportMarkdown(), type: 'text/markdown; charset=utf-8', filename: `undertalk-${day}.md` };
+    return { raw: JSON.stringify(app.account.exportJson(), null, 2), type: 'application/json', filename: `undertalk-${day}.json` };
   });
   const confirmed = (body, word) => { if (body.confirm !== word) throw new HttpError(400, `type ${word} to confirm`); };
   add('POST', '/api/account/delete-transcripts', async ({ body }) => { confirmed(body, 'DELETE'); if (app.recording.status().active) throw new HttpError(409, 'stop the recording first'); return { deleted: app.account.deleteTranscripts() }; });

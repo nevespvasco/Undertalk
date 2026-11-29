@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/ax
-swiftc -O -o build/ax/whisperbrain-ax native/macos/whisperbrain-ax.swift -framework ApplicationServices -framework AppKit
-echo "built build/ax/whisperbrain-ax"
+swiftc -O -o build/ax/undertalk-ax native/macos/undertalk-ax.swift -framework ApplicationServices -framework AppKit
+echo "built build/ax/undertalk-ax"

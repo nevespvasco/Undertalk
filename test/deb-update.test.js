@@ -14,8 +14,8 @@ const SHA = crypto.createHash('sha256').update(DEB).digest('hex');
 const release = (over = {}) => ({
   tag_name: 'v0.8.0', draft: false, prerelease: false,
   assets: [
-    { name: 'WhisperBrain-0.8.0.AppImage', browser_download_url: `${DOWNLOADS}v0.8.0/WhisperBrain-0.8.0.AppImage`, digest: `sha256:${'a'.repeat(64)}`, size: 9 },
-    { name: 'whisperbrain_0.8.0_amd64.deb', browser_download_url: `${DOWNLOADS}v0.8.0/whisperbrain_0.8.0_amd64.deb`, digest: `sha256:${SHA}`, size: DEB.length },
+    { name: 'Undertalk-0.8.0.AppImage', browser_download_url: `${DOWNLOADS}v0.8.0/Undertalk-0.8.0.AppImage`, digest: `sha256:${'a'.repeat(64)}`, size: 9 },
+    { name: 'undertalk_0.8.0_amd64.deb', browser_download_url: `${DOWNLOADS}v0.8.0/undertalk_0.8.0_amd64.deb`, digest: `sha256:${SHA}`, size: DEB.length },
   ],
   ...over,
 });
@@ -34,8 +34,8 @@ function github({ rel = release(), file = DEB, status = 200 } = {}) {
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wb-deb-'));
 
 test('a copy counts as installed from the .deb only when dpkg lists the running binary', () => {
-  const list = '/.\n/opt\n/opt/WhisperBrain\n/opt/WhisperBrain/whisperbrain\n/usr/share/applications/whisperbrain.desktop\n';
-  const base = { platform: 'linux', packaged: true, env: {}, execPath: '/opt/WhisperBrain/whisperbrain' };
+  const list = '/.\n/opt\n/opt/Undertalk\n/opt/Undertalk/undertalk\n/usr/share/applications/undertalk.desktop\n';
+  const base = { platform: 'linux', packaged: true, env: {}, execPath: '/opt/Undertalk/undertalk' };
   const readFile = (f) => { assert.equal(f, DPKG_LIST); return list; };
   assert.equal(installedFromDeb({ ...base, readFile }), true);
   assert.equal(installedFromDeb({ ...base, execPath: '/home/a/dev/node_modules/electron/dist/electron', readFile }), false, 'a copy run from elsewhere');
@@ -55,27 +55,27 @@ test('versions: only a strictly newer plain release counts', () => {
 });
 
 test('the asset is the .deb for this machine, from this project, with a checksum', () => {
-  assert.deepEqual(pickAsset(release(), 'x64'), { version: '0.8.0', name: 'whisperbrain_0.8.0_amd64.deb', url: `${DOWNLOADS}v0.8.0/whisperbrain_0.8.0_amd64.deb`, size: DEB.length, sha256: SHA });
+  assert.deepEqual(pickAsset(release(), 'x64'), { version: '0.8.0', name: 'undertalk_0.8.0_amd64.deb', url: `${DOWNLOADS}v0.8.0/undertalk_0.8.0_amd64.deb`, size: DEB.length, sha256: SHA });
   assert.equal(pickAsset(release(), 'arm64'), null, 'no arm64 .deb in this release');
   const noDigest = release(); delete noDigest.assets[1].digest;
   assert.equal(pickAsset(noDigest, 'x64'), null, 'without a checksum nothing is installed as root');
-  const elsewhere = release(); elsewhere.assets[1].browser_download_url = 'https://evil.example/whisperbrain_0.8.0_amd64.deb';
+  const elsewhere = release(); elsewhere.assets[1].browser_download_url = 'https://evil.example/undertalk_0.8.0_amd64.deb';
   assert.equal(pickAsset(elsewhere, 'x64'), null, 'only files of this project\'s releases');
 });
 
 test('check: a newer release is downloaded, verified and announced; the same version is not downloaded twice', async () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, 'whisperbrain_0.7.5_amd64.deb'), 'old');
+  fs.writeFileSync(path.join(dir, 'undertalk_0.7.5_amd64.deb'), 'old');
   const gh = github();
   const u = createDebUpdater({ dir, currentVersion: '0.7.0', arch: 'x64', fetchImpl: gh.fetchImpl });
   const events = [];
   for (const e of ['update-available', 'update-downloaded', 'update-not-available', 'error']) u.on(e, (i) => events.push([e, i?.version]));
   await u.checkForUpdates();
   assert.deepEqual(events, [['update-available', '0.8.0'], ['update-downloaded', '0.8.0']]);
-  const file = path.join(dir, 'whisperbrain_0.8.0_amd64.deb');
+  const file = path.join(dir, 'undertalk_0.8.0_amd64.deb');
   assert.deepEqual(fs.readFileSync(file), DEB);
   assert.equal(fs.statSync(file).mode & 0o077, 0, 'only this user can read or replace the file');
-  assert.equal(fs.existsSync(path.join(dir, 'whisperbrain_0.7.5_amd64.deb')), false, 'older downloads are cleaned up');
+  assert.equal(fs.existsSync(path.join(dir, 'undertalk_0.7.5_amd64.deb')), false, 'older downloads are cleaned up');
   assert.match(gh.calls[0].opts.headers['User-Agent'], /updater/i);
   assert.ok(!JSON.stringify(gh.calls).match(/@|token/i), 'nothing personal is sent');
 
@@ -135,7 +135,7 @@ test('install: pkexec apt-get with the downloaded file; a closed password dialog
   await u.checkForUpdates();
   const r = await u.install();
   assert.equal(r.ok, true);
-  assert.equal(seen.at(-1).at(-1), path.join(dir, 'whisperbrain_0.8.0_amd64.deb'));
+  assert.equal(seen.at(-1).at(-1), path.join(dir, 'undertalk_0.8.0_amd64.deb'));
   assert.equal(fs.existsSync(r.file), false, 'the installed file is removed');
 });
 

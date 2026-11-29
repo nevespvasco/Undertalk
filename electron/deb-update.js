@@ -17,10 +17,12 @@ const { pipeline } = require('node:stream/promises');
 const { execFile } = require('node:child_process');
 
 const OWNER = 'nevespvasco';
-const REPO = 'WhisperBrain';
-const PACKAGE = 'whisperbrain';
+const REPO = 'Undertalk';
+const PACKAGE = 'undertalk';
 const LATEST = `https://api.github.com/repos/${OWNER}/${REPO}/releases/latest`;
 const DOWNLOADS = `https://github.com/${OWNER}/${REPO}/releases/download/`;
+// the repository was called WhisperBrain until 0.9.0; GitHub may still hand out download links under that name
+const LEGACY_DOWNLOADS = `https://github.com/${OWNER}/WhisperBrain/releases/download/`;
 const DPKG_LIST = `/var/lib/dpkg/info/${PACKAGE}.list`;
 const DEB_ARCH = { x64: 'amd64', arm64: 'arm64', arm: 'armhf' };
 
@@ -48,7 +50,8 @@ function pickAsset(release, arch) {
   const name = `${PACKAGE}_${version}_${DEB_ARCH[arch] || arch}.deb`;
   const a = (release?.assets || []).find((x) => x.name === name);
   const sha256 = /^sha256:([0-9a-f]{64})$/i.exec(a?.digest || '')?.[1]?.toLowerCase();
-  if (!a || !sha256 || !String(a.browser_download_url || '').startsWith(DOWNLOADS)) return null;
+  const from = String(a?.browser_download_url || '');
+  if (!a || !sha256 || !(from.startsWith(DOWNLOADS) || from.startsWith(LEGACY_DOWNLOADS))) return null;
   return { version, name, url: a.browser_download_url, size: a.size, sha256 };
 }
 
