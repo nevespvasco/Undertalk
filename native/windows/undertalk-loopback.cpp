@@ -251,7 +251,7 @@ static void CaptureEndpoint() {
 int main(int argc, char** argv) {
     _setmode(_fileno(stdout), _O_BINARY);
     std::string mode = argc > 1 ? argv[1] : "";
-    auto value = [&](const char* flag) -> const char* { for (int i = 2; i + 1 < argc; i++) if (!strcmp(argv[i], flag)) return argv[i + 1]; return nullptr; };
+    auto value = [&](const char* flag) -> const char* { for (int i = 2; i + 1 < argc; i++) if (flag && argv[i] && !strcmp(argv[i], flag)) return argv[i + 1]; return nullptr; };
 
     if (mode == "selftest") SelfTest();
     if (mode == "probe") { printf("{\"processLoopback\":%s,\"endpoint\":true,\"build\":%lu}\n", BuildNumber() >= 20348 ? "true" : "false", BuildNumber()); return 0; }

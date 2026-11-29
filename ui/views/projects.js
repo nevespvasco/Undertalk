@@ -1,5 +1,5 @@
 // Projects: a name and the words that belong to it. Meetings, notes, decisions and promises that mention them are gathered here by themselves.
-import { S, $, api, t, esc, icon, fail, done, empty, fmtDate, fmtClock, go, confirmDialog, promptDialog } from '../lib.js';
+import { S, $, api, t, esc, icon, fail, done, empty, fmtDate, fmtClock, go, confirmDialog, promptDialog, tip } from '../lib.js';
 
 const day = (ms) => fmtDate(ms, { day: 'numeric', month: 'short', year: 'numeric' });
 const link = (a) => `<a href="#/note/${a.noteId}?tab=transcript${a.segmentId ? `&seg=${a.segmentId}` : ''}">${icon('quote', 'sm')}${a.startMs != null ? ` ${fmtClock(a.startMs)}` : ''}</a>`;
@@ -9,9 +9,9 @@ export async function render(main, { name, parts, alive = () => true }) {
   const projects = await api('GET', '/api/projects');
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   main.innerHTML = `<div class="page">
-    <div class="page-head"><div><h1>${t('Projects')}</h1><div class="sub">${t('A project is a name and the words that belong to it. Meetings, notes, decisions and promises that mention them are gathered here by themselves.')}</div></div></div>
+    <div class="page-head"><div><div class="h1row"><h1>${t('Projects')}</h1>${tip(t('A project is a name and the words that belong to it. Meetings, notes, decisions and promises that mention them are gathered here by themselves.'))}</div><div class="sub">${t('Everything about one piece of work, gathered in one place.')}</div></div></div>
     <section class="panel mb"><div class="panel-head"><h3>${icon('plus')} ${t('New project')}</h3></div>
-      <form id="pj-form" class="formgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="field"><label for="pj-name">${t('Name')}</label><input id="pj-name" autocomplete="off" placeholder="${t('e.g. {x}', { x: 'Orion' })}"></div><div class="field"><label for="pj-kw">${t('Words that belong to it')} <span class="faint">(${t('optional')})</span></label><input id="pj-kw" autocomplete="off" placeholder="${t('e.g. {x}', { x: 'orion, launch plan' })}"><div class="hint">${t('Separated by commas. If you leave it empty, the name is used.')}</div></div></form>
+      <form id="pj-form" class="formgrid"><div class="field"><label for="pj-name">${t('Name')}</label><input id="pj-name" autocomplete="off" placeholder="${t('e.g. {x}', { x: 'Orion' })}"></div><div class="field"><label for="pj-kw">${t('Words that belong to it')} <span class="faint">(${t('optional')})</span></label><input id="pj-kw" autocomplete="off" placeholder="${t('e.g. {x}', { x: 'orion, launch plan' })}"><div class="hint">${t('Separated by commas. If you leave it empty, the name is used.')}</div></div></form>
       <div class="row mt-s" style="justify-content:flex-end"><button class="btn primary" data-add disabled>${icon('plus', 'sm')} ${t('Create')}</button></div></section>
     ${projects.length ? `<div class="cards">${projects.map((p) => `<a class="card hover" href="#/project/${p.id}"><div class="strong">${icon('layers')} ${esc(p.name)}</div><div class="small muted">${p.meetings} ${p.meetings === 1 ? t('meeting') : t('meetings')} · ${p.docs} ${t('notes')}${p.openPromises ? ` · ${p.openPromises} ${t('open promises')}` : ''}</div>${p.lastAt ? `<div class="xsmall muted">${t('Last activity')}: ${day(p.lastAt)}</div>` : ''}</a>`).join('')}</div>`
       : `<div class="panel">${empty('layers', t('No projects yet'), t('Make one for something you work on, and everything about it is gathered in one place.'))}</div>`}</div>`;

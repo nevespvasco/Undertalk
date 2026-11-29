@@ -58,7 +58,7 @@ function createIntake({ hub, getToken, info = () => ({}), onAudio = null }) {
       const token = getToken();
       const given = req.headers['x-wb-signal-token'] || /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] || '';
       const paired = !!token && !!given && safeEqual(given, token);
-      const url = new URL(req.url, 'http://x');
+      const url = new URL(req.url, 'http://x'); // NOSONAR parse base only, no request
       if (req.method === 'GET' && url.pathname === '/meet/hello') return send(res, 200, { app: 'undertalk', paired, ...(paired ? info() : {}) });
       if (!paired) return send(res, 401, { error: 'not paired' });
       if (req.method === 'POST' && url.pathname === '/meet/signals') {
@@ -85,7 +85,7 @@ function createIntake({ hub, getToken, info = () => ({}), onAudio = null }) {
     }
   }
 
-  const server = http.createServer((req, res) => { handle(req, res); });
+  const server = http.createServer((req, res) => { void handle(req, res); }); // handle() answers its own errors
   return {
     server,
     get port() { return port; },

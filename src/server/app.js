@@ -393,7 +393,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const wantSemantic = () => settings.get('semanticSearch') && !semantic.available && semantic.init().catch(() => {});
   ready.then(wantSemantic).catch(() => {});
   bus.subscribe((e) => {
-    if (e.type === 'settings' && e.data.keys.includes('semanticSearch')) wantSemantic();
+    if (e.type === 'settings' && e.data.keys.includes('semanticSearch')) void wantSemantic(); // its init() already ends in .catch
     if (e.type === 'note.insights' && semantic.available && settings.get('semanticSearch')) semantic.indexNote(e.data.id).catch(() => {});
   });
   const retentionTimer = detect ? setInterval(sweep, 86400000) : null;
@@ -466,7 +466,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       reminders.stop();
       clearInterval(backupTimer);
       clearInterval(maintenanceTimer);
-      runner.stop();   // takes no new job; one cut short by the closing database runs again at the next start
+      runner.stop().catch(() => {});   // takes no new job; one cut short by the closing database runs again at the next start
       detector.stop();
       assistant.close();
       clearInterval(retentionTimer);

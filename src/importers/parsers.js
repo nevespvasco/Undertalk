@@ -534,7 +534,7 @@ function* elements(s, name) {
     t = openTag(s, name, end + close.length);
   }
 }
-const firstInner = (s, name) => { for (const e of elements(s, name)) return e.inner; return undefined; };
+const firstInner = (s, name) => elements(s, name).next().value?.inner;
 // `s` without its <name>…</name> blocks (an unclosed one is left as it is)
 function dropElements(s, name) {
   const close = `</${name}>`, out = [];

@@ -73,23 +73,23 @@ async function stopTabAudio(detail = '') {
   try { if (await hasOffscreen()) { await chrome.runtime.sendMessage({ target: 'offscreen', type: 'stop' }); await chrome.offscreen.closeDocument(); } } catch (e) { /* already closed */ }
   tabAudio = { on: false, tabId: null, detail };
 }
-chrome.tabs.onRemoved.addListener((id) => { if (tabAudio.on && tabAudio.tabId === id) stopTabAudio('the tab was closed'); });
+chrome.tabs.onRemoved.addListener((id) => { if (tabAudio.on && tabAudio.tabId === id) stopTabAudio('the tab was closed').catch(() => {}); });
 
 chrome.runtime.onMessage.addListener((m, _sender, reply) => {
   if (m && m.type === 'tab-audio-start') { startTabAudio(m.tabId).then(() => reply({ ok: true, ...tabAudio }), (e) => { tabAudio = { on: false, tabId: null, detail: e.message }; reply({ ok: false, ...tabAudio }); }); return true; }
-  if (m && m.type === 'tab-audio-stop') { stopTabAudio('stopped').then(() => reply({ ok: true, ...tabAudio })); return true; }
+  if (m && m.type === 'tab-audio-stop') { stopTabAudio('stopped').then(() => reply({ ok: true, ...tabAudio })).catch(() => {}); return true; }
   if (m && m.type === 'tab-audio-status') { reply(tabAudio); return false; }
-  if (m && (m.type === 'tab-audio-ended' || m.type === 'tab-audio-refused')) { stopTabAudio(m.type === 'tab-audio-refused' ? 'the app is not recording' : 'the tab stopped'); return false; }
+  if (m && (m.type === 'tab-audio-ended' || m.type === 'tab-audio-refused')) { stopTabAudio(m.type === 'tab-audio-refused' ? 'the app is not recording' : 'the tab stopped').catch(() => {}); return false; }
   if (m && Array.isArray(m.signals)) {
     const at = Date.now();
     for (const msg of m.signals) queue.push({ at, msg });
-    flush();
+    flush().catch(() => {});
     return false;
   }
-  if (m && (m.type === 'status' || m.type === 'paired')) { hello().then(() => reply(state)); return true; }
+  if (m && (m.type === 'status' || m.type === 'paired')) { hello().then(() => reply(state)).catch(() => {}); return true; }
   return false;
 });
 chrome.alarms.create('hello', { periodInMinutes: 0.5 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'hello') hello(); });
-chrome.runtime.onInstalled.addListener(() => { hello(); });
-chrome.runtime.onStartup.addListener(() => { hello(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'hello') hello().catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => { hello().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { hello().catch(() => {}); });

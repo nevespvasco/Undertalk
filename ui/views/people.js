@@ -1,6 +1,6 @@
 // People: everyone who spoke in (or was invited to) your meetings — what they said, which topics they care
 // about, how much they talk, and the action items they own.
-import { $, api, t, esc, icon, go, debounce, empty, fmtDate, fmtClock, fmtDur, avatar, meetingRow, modal, fail, done } from '../lib.js';
+import { $, api, t, esc, icon, go, debounce, empty, fmtDate, fmtClock, fmtDur, avatar, meetingRow, modal, fail, done, tip } from '../lib.js';
 
 // why two people are proposed for a merge, in words (the server sends a short code-like reason)
 const REASON = {
@@ -15,7 +15,7 @@ export async function render(main, { name, parts, alive = () => true }) {
   const [people, proposals] = await Promise.all([api('GET', '/api/people'), api('GET', '/api/people/proposals').catch(() => [])]);
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   main.innerHTML = `<div class="page">
-    <div class="page-head"><div><h1>${t('People')}</h1><div class="sub">${t('Named speakers and meeting attendees. Name a speaker in a transcript to see who said what across meetings.')}</div></div></div>
+    <div class="page-head"><div><div class="h1row"><h1>${t('People')}</h1>${tip(t('Named speakers and meeting attendees. Name a speaker in a transcript to see who said what across meetings.'))}</div><div class="sub">${t('Speakers and attendees from your meetings.')}</div></div></div>
     ${proposals.length ? `<div class="banner mb">${icon('users')}<div class="grow"><b>${proposals.length === 1 ? t('1 possible duplicate') : t('{n} possible duplicates', { n: proposals.length })}</b><div class="small muted">${t('The same person may appear under two names. Nothing is merged unless you say so.')}</div></div><button class="btn sm primary" data-act="review">${t('Review')}</button></div>` : ''}
     <div class="toolbar"><div class="search-in">${icon('search', 'sm')}<input id="p-q" type="search" placeholder="${t('Find a person or email…')}"></div><span class="small muted">${t('{n} people', { n: people.length })}</span></div>
     <div id="p-list"></div></div>`;
@@ -49,17 +49,16 @@ async function personPage(main, key) {
     const box = main.querySelector('#p-timeline'); if (!box) return;
     const ic = { meeting: 'video', mail: 'mail', message: 'hash', issue: 'checksq', note: 'file' };
     const href = (e) => (e.type === 'meeting' ? `#/note/${e.id}` : `#/documents/${e.id}`);
-    box.innerHTML = `<div class="panel-head"><h3>${icon('clock')} ${t('Timeline')}</h3><span class="xsmall muted">${tl.meetings} ${t('meetings')} · ${tl.mail} ${t('mail and messages')}${tl.lastContact ? ` · ${t('last contact')} ${fmtDate(tl.lastContact, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span></div>
-      ${tl.entries.length ? `<div class="stack tight">${tl.entries.map((e) => `<a class="row small" style="gap:10px;align-items:center" href="${esc(href(e))}"><span class="muted" style="width:88px">${fmtDate(e.at, { day: 'numeric', month: 'short', year: '2-digit' })}</span>${icon(ic[e.type] || 'file', 'sm')}<span class="grow ellipsis">${esc(e.title)}</span>${e.sourceName ? `<span class="badge">${esc(e.sourceName)}</span>` : ''}</a>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}
-      <div class="xsmall muted mt-s">${t('Meetings, mail and messages in one line. Mail only shows here when its source allows it, and only for people you have met.')} <a href="#/access">${t('Access & privacy')}</a></div>`;
+    box.innerHTML = `<div class="panel-head"><h3>${icon('clock')} ${t('Timeline')} ${tip(`${t('Meetings, mail and messages in one line. Mail only shows here when its source allows it, and only for people you have met.')} <a href="#/access">${t('Access & privacy')}</a>`)}</h3><span class="xsmall muted">${tl.meetings} ${t('meetings')} · ${tl.mail} ${t('mail and messages')}${tl.lastContact ? ` · ${t('last contact')} ${fmtDate(tl.lastContact, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span></div>
+      ${tl.entries.length ? `<div class="stack tight">${tl.entries.map((e) => `<a class="row small" style="gap:10px;align-items:center" href="${esc(href(e))}"><span class="muted" style="width:88px">${fmtDate(e.at, { day: 'numeric', month: 'short', year: '2-digit' })}</span>${icon(ic[e.type] || 'file', 'sm')}<span class="grow ellipsis">${esc(e.title)}</span>${e.sourceName ? `<span class="badge">${esc(e.sourceName)}</span>` : ''}</a>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}`;
   }).catch(() => { main.querySelector('#p-timeline')?.remove(); });
   main.onclick = (e) => {
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'back') history.length > 1 ? history.back() : go('#/people');
     if (b?.dataset.act === 'search') window.wb.openPalette(p.name);
-    if (b?.dataset.act === 'merge') mergeDialog(p);
+    if (b?.dataset.act === 'merge') mergeDialog(p).catch(fail);
     const u = e.target.closest('[data-unmerge]');
-    if (u) undo(u.dataset.unmerge, p);
+    if (u) void undo(u.dataset.unmerge, p);
   };
 }
 
@@ -100,5 +99,5 @@ function reviewProposals(list, after) {
         const el = b.closest('[data-p]');
         try { await api('POST', `/api/people/proposals/${el.dataset.p}/${b.dataset.decide}`); el.remove(); if (!d.querySelector('[data-p]')) { close(); after?.(); window.dispatchEvent(new Event('hashchange')); } } catch (err) { fail(err); }
       };
-    } });
+    } }).catch(fail);
 }

@@ -58,7 +58,7 @@ async function pickOther() {
         for (const o of opts()) { const on = o.dataset.code === code; o.classList.toggle('on', on); o.setAttribute('aria-selected', on ? 'true' : 'false'); if (on && scroll) o.scrollIntoView({ block: 'nearest' }); }
         go.disabled = !code;
       };
-      const submit = () => { if (picked) { choose(picked); close(); } };
+      const submit = () => { if (picked) { void choose(picked); close(); } };
       const filter = () => {
         const n = fold(q.value.trim());
         list.innerHTML = rows(n ? all.filter((l) => fold(l.name).includes(n) || fold(l.native).includes(n) || fold(l.code).includes(n)) : all);
@@ -77,7 +77,7 @@ async function pickOther() {
       select(opts()[0]?.dataset.code || null, false);
       q.focus();
     },
-  });
+  }).catch(fail);
 }
 
 // A meeting that is already recorded: translate its transcript now and show it (the note view reads ?tr=). Translation is

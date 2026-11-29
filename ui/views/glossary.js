@@ -1,6 +1,6 @@
 // Glossary: terms, acronyms and jargon from your meetings (found by the AI or added by you), each with
 // where it was said. Terms are underlined in transcripts with their definition.
-import { S, $, api, t, esc, icon, fail, done, go, debounce, empty, modal, confirmDialog, fmtDate, fmtClock, avatar, safeSnippet, meetingRow } from '../lib.js';
+import { S, $, api, t, esc, icon, fail, done, go, debounce, empty, modal, confirmDialog, fmtDate, fmtClock, avatar, safeSnippet, meetingRow, tip } from '../lib.js';
 
 export async function render(main, { name, parts, alive = () => true }) {
   if (name === 'term' && parts[1]) return termPage(main, parts[1]);
@@ -8,7 +8,7 @@ export async function render(main, { name, parts, alive = () => true }) {
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   const KINDS = [['all', t('All'), () => true], ['auto', t('Found by AI'), (g) => g.auto], ['mine', t('Added by you'), (g) => !g.auto], ['undef', t('Needs a definition'), (g) => !g.definition]];
   main.innerHTML = `<div class="page narrow">
-    <div class="page-head"><div><h1>${t('Glossary')}</h1><div class="sub">${t('The words, acronyms and product names your meetings use — so newcomers (and future you) can follow along.')}</div></div>
+    <div class="page-head"><div><div class="h1row"><h1>${t('Glossary')}</h1>${tip(t('The words, acronyms and product names your meetings use — so newcomers (and future you) can follow along.'))}</div><div class="sub">${t('Words, acronyms and product names from your meetings.')}</div></div>
       <div class="actions"><button class="btn primary" data-act="add">${icon('plus', 'sm')} ${t('Add term')}</button></div></div>
     <div class="toolbar"><div class="search-in">${icon('search', 'sm')}<input id="g-q" type="search" placeholder="${t('Search terms and definitions…')}"></div>
       <div class="seg-ctl" role="tablist">${KINDS.map(([v, l, f]) => `<button type="button" role="tab" data-kind="${v}" aria-selected="${v === 'all'}">${l} <span class="faint">${terms.filter(f).length}</span></button>`).join('')}</div></div>
@@ -26,7 +26,7 @@ export async function render(main, { name, parts, alive = () => true }) {
     // a short glossary is one grid; letters (and the A–Z bar) only once there is enough to look things up in
     const byLetter = list.length > 12;
     $('#g-az', main).innerHTML = byLetter ? [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'].map((L) => `<button type="button" data-jump="${L}" ${letters.has(L) ? '' : 'disabled'}>${L}</button>`).join('') : '';
-    if (!list.length) { box.innerHTML = `<div class="panel">${empty('book', terms.length ? t('No terms match') : t('Your glossary is empty'), t('When a meeting is enhanced, unfamiliar terms are collected here with a definition. You can add your own too.'))}</div>`; return; }
+    if (!list.length) { box.innerHTML = `<div class="panel">${empty('book', terms.length ? t('No terms match') : t('Your glossary is empty'), t('Enhanced meetings add unfamiliar terms here; you can add your own.'))}</div>`; return; }
     const card = (g) => `<article class="gl-card" data-id="${g.id}">
       <div class="gl-top"><a class="term-name" href="#/term/${g.id}">${esc(g.term)}</a>${g.auto ? `<span class="gl-auto" title="${t('Found by AI')}">${icon('sparkles', 'sm')}</span>` : ''}
         <span class="gl-tools"><button class="btn ghost icon xs" data-edit="${g.id}" aria-label="${t('Edit')}" title="${t('Edit')}">${icon('edit', 'sm')}</button><button class="btn ghost icon xs" data-del="${g.id}" aria-label="${t('Delete')}" title="${t('Delete')}">${icon('trash', 'sm')}</button></span></div>
@@ -44,9 +44,9 @@ export async function render(main, { name, parts, alive = () => true }) {
       if (k) { kind = k.dataset.kind; main.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-selected', String(b === k))); draw(); return; }
       const j = e.target.closest('[data-jump]');
       if (j) { $(`#gl-${j.dataset.jump === '#' ? 'num' : j.dataset.jump}`, main)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-      if (e.target.closest('[data-act="add"]')) { if (await editTerm()) render(main, { name, parts }); return; }
+      if (e.target.closest('[data-act="add"]')) { if (await editTerm()) await render(main, { name, parts }); return; }
       const ed = e.target.closest('[data-edit]');
-      if (ed) { if (await editTerm(terms.find((g) => g.id === ed.dataset.edit))) render(main, { name, parts }); return; }
+      if (ed) { if (await editTerm(terms.find((g) => g.id === ed.dataset.edit))) await render(main, { name, parts }); return; }
       const del = e.target.closest('[data-del]');
       if (del) { const g = terms.find((x) => x.id === del.dataset.del); if (await confirmDialog(t('Remove “{term}” from the glossary?', { term: g.term }))) { await api('DELETE', `/api/glossary/${g.id}`); terms.splice(terms.indexOf(g), 1); draw(); window.dispatchEvent(new Event('wb:refresh')); } return; }
       // the whole card opens the term, links and buttons inside keep their own job
@@ -86,7 +86,7 @@ async function termPage(main, id) {
   main.onclick = async (e) => {
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'back') history.length > 1 ? history.back() : go('#/glossary');
-    if (b?.dataset.act === 'edit') { if (await editTerm(g)) termPage(main, id); }
+    if (b?.dataset.act === 'edit') { if (await editTerm(g)) termPage(main, id).catch(fail); }
   };
   void S;
 }

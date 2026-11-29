@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const which = (c) => { try { return cp.execFileSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+const which = (c) => { try { return cp.execFileSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).trim(); } catch { return ''; } }; // NOSONAR test helper: finds a browser on PATH; c is a literal
 function findBrowser() {
   if (process.env.WB_SKIP_BROWSER) return '';
   if (process.env.WB_HEADLESS_BIN) return process.env.WB_HEADLESS_BIN;

@@ -1,6 +1,6 @@
 // ⌘K: one search over meetings, what people said, topics, people, glossary, tags and action items,
 // plus quick commands. Results are grouped by day; arrows + Enter navigate.
-import { S, $, $$, api, t, tHtml, esc, safeUrl, icon, go, fmtClock, dateGroup, groupBy, debounce, safeSnippet, menu, fmtDate } from './lib.js';
+import { S, $, $$, api, t, tHtml, esc, safeUrl, icon, go, fmtClock, dateGroup, groupBy, debounce, safeSnippet, menu, fmtDate, fail } from './lib.js';
 
 const KINDS = [['all', 'All'], ['meetings', 'Meetings'], ['quotes', 'Who said'], ['topics', 'Topics'], ['people', 'People'], ['glossary', 'Glossary'], ['tags', 'Tags'], ['actions', 'Actions'], ['docs', 'Notes & files'], ['dictations', 'Dictations']];
 const KIND_ICON = { live: 'mail', livemore: 'search', meeting: 'link', quote: 'quote', topic: 'hash', person: 'user', term: 'book', tag: 'tag', action: 'checksq', doc: 'file', dictation: 'waves', cmd: 'bolt' };
@@ -144,17 +144,17 @@ export function openPalette(initial = '') {
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg || e.target.closest('[data-close]')) return close();
     const k = e.target.closest('[data-kind]');
-    if (k) { st.kind = k.dataset.kind; $$('[data-kind]', dlg).forEach((b) => b.setAttribute('aria-selected', String(b === k))); search(); input.focus(); return; }
+    if (k) { st.kind = k.dataset.kind; $$('[data-kind]', dlg).forEach((b) => b.setAttribute('aria-selected', String(b === k))); search().catch(fail); input.focus(); return; }
     const pop = e.target.closest('[data-pop]');
     if (pop) {
       const isSort = pop.dataset.pop === 'sort';
-      menu(pop, (isSort ? SORTS : DATES).map(([v, l]) => ({ label: t(l), selected: (isSort ? st.sort : st.days) === v, run: () => { if (isSort) st.sort = v; else st.days = v; $(`[data-lbl="${pop.dataset.pop}"]`, dlg).textContent = v ? t(l) : t(isSort ? 'Sort' : 'Date'); search(); input.focus(); } })), { align: 'end' });
+      menu(pop, (isSort ? SORTS : DATES).map(([v, l]) => ({ label: t(l), selected: (isSort ? st.sort : st.days) === v, run: () => { if (isSort) st.sort = v; else st.days = v; $(`[data-lbl="${pop.dataset.pop}"]`, dlg).textContent = v ? t(l) : t(isSort ? 'Sort' : 'Date'); search().catch(fail); input.focus(); } })), { align: 'end' });
       return;
     }
     const it = e.target.closest('.pal-item');
     if (it) { e.preventDefault(); pick(it); }
   });
-  const onType = debounce(() => { if (input.value.trim() === st.q) return; st.q = input.value.trim(); search(); }, 140);
+  const onType = debounce(() => { if (input.value.trim() === st.q) return; st.q = input.value.trim(); search().catch(fail); }, 140);
   input.addEventListener('input', onType);
   input.addEventListener('keyup', onType);
   dlg.addEventListener('keydown', (e) => {
@@ -167,8 +167,8 @@ export function openPalette(initial = '') {
       st.kind = KINDS[(i + (e.shiftKey ? KINDS.length - 1 : 1)) % KINDS.length][0];
       $$('[data-kind]', dlg).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.kind === st.kind)));
       $(`[data-kind="${st.kind}"]`, dlg).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      search();
+      search().catch(fail);
     }
   });
-  search();
+  search().catch(fail);
 }

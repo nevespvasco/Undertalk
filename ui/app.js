@@ -1,4 +1,4 @@
-import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel } from './lib.js';
+import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel, tip } from './lib.js';
 import { logo } from './icons.js';
 import { setLang } from './i18n.js';
 import { events, ApiError } from './api.js';
@@ -96,7 +96,7 @@ async function route() {
     clearTimeout(slow);
     if (alive()) { appEl.classList.remove('loading'); main.removeAttribute('aria-busy'); shownSeq = seq; if (main.firstElementChild) main.firstElementChild.dataset.route = seq; }
     // A page that does not check alive() came back late and replaced the newer page that was already drawn: draw that one again
-    else if (shownSeq > seq && main.firstElementChild?.dataset.route !== String(shownSeq)) route();
+    else if (shownSeq > seq && main.firstElementChild?.dataset.route !== String(shownSeq)) route().catch(fail);
   }
 }
 window.addEventListener('hashchange', route);
@@ -147,7 +147,7 @@ export function renderSidebar() {
       <button class="rail-user" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}" aria-label="${esc(name)}">${avatar(name)}</button>
     </nav>
     <div class="door-panel">
-      <div class="door-head"><h2>${esc(t(open.label))}</h2><p>${esc(t(open.hint))}</p></div>
+      <div class="door-head"><h2>${esc(t(open.label))} ${tip(esc(t(open.hint)))}</h2></div>
       <div class="side-scroll">${open.sections.map(section).join('')}</div>
       <div class="side-foot">
         <button class="usercard" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}">${avatar(name, { cls: 'lg' })}<span class="who"><b>${esc(name)}</b><span>${esc(S.settings?.userEmail || S.settings?.google?.email || t('Everything stays on this device'))}</span></span><span class="chev">${icon('chevdown', 'sm')}</span></button>
@@ -175,7 +175,7 @@ sidebar.addEventListener('click', async (e) => {
     }
     else if (a === 'side-toggle') { const k = e.target.closest('[data-group]').dataset.group; try { localStorage.setItem(`wb.side.${k}`, sideClosed(k) ? '1' : '0'); } catch { /* remembered for this view only */ } renderSidebar(); }
     else if (a === 'side-all') { const k = e.target.closest('[data-group]').dataset.group; if (!sideAll.delete(k)) sideAll.add(k); renderSidebar(); if (sideAll.has(k)) sidebar.querySelector(`[data-group="${k}"] .side-list`)?.scrollIntoView({ block: 'nearest' }); }
-    else if (a === 'record') startRecording(null);
+    else if (a === 'record') void startRecording(null);   // startRecording reports its own errors
     else if (a === 'rec-open') go(`#/note/${S.rec.noteId}`);
     else if (a === 'collapse') { S.settings = await api('PUT', '/api/settings', { sidebarCollapsed: !S.settings.sidebarCollapsed }); applyTheme(); }
     else if (a === 'new-space') { const name = await promptDialog(t('New space'), '', { placeholder: t('e.g. Customers, Hiring, Product') }); if (name) { const sp = await api('POST', '/api/spaces', { name }); await refreshCounts(); go(`#/meetings?space=${sp.id}`); } }
@@ -188,10 +188,10 @@ sidebar.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const tag = S.tags.find((x) => x.id === tg.dataset.tag);
   menu(tg, [
-    { label: t('Rename'), icon: 'edit', run: async () => { const n = await promptDialog(t('Rename tag'), tag.name); if (n) { await api('PATCH', `/api/tags/${tag.id}`, { name: n }); refreshCounts(); } } },
-    { label: t('Change colour'), icon: 'tag', run: async () => { const cols = ['#7c5cff', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#14b8a6', '#64748b']; const i = (cols.indexOf(tag.color) + 1) % cols.length; await api('PATCH', `/api/tags/${tag.id}`, { color: cols[i] }); refreshCounts(); } },
+    { label: t('Rename'), icon: 'edit', run: async () => { const n = await promptDialog(t('Rename tag'), tag.name); if (n) { await api('PATCH', `/api/tags/${tag.id}`, { name: n }); await refreshCounts(); } } },
+    { label: t('Change colour'), icon: 'tag', run: async () => { const cols = ['#7c5cff', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#14b8a6', '#64748b']; const i = (cols.indexOf(tag.color) + 1) % cols.length; await api('PATCH', `/api/tags/${tag.id}`, { color: cols[i] }); await refreshCounts(); } },
     'sep',
-    { label: t('Delete tag'), icon: 'trash', danger: true, run: async () => { if (await confirmDialog(t('Delete the tag “{name}”? Meetings keep everything else.', { name: tag.name }))) { await api('DELETE', `/api/tags/${tag.id}`); refreshCounts(); } } },
+    { label: t('Delete tag'), icon: 'trash', danger: true, run: async () => { if (await confirmDialog(t('Delete the tag “{name}”? Meetings keep everything else.', { name: tag.name }))) { await api('DELETE', `/api/tags/${tag.id}`); await refreshCounts(); } } },
   ]);
 });
 
@@ -215,15 +215,15 @@ topbar.addEventListener('click', async (e) => {
   if (!a) return;
   if (a === 'drawer') setDrawer(!appEl.classList.contains('drawer'));
   else if (a === 'search') openPalette();
-  else if (a === 'import') openImport();
+  else if (a === 'import') openImport().catch(fail);
   else if (a === 'dictation') api('POST', '/api/dictation/toggle').catch(fail);
   else if (a === 'translate') {
     const noteId = /^#\/note\/([\w-]+)/.exec(location.hash)?.[1];
-    translateMenu(e.target.closest('[data-top]'), { noteId: noteId && !(S.rec.active && S.rec.noteId === noteId) ? noteId : undefined });
+    translateMenu(e.target.closest('[data-top]'), { noteId: noteId && !(S.rec.active && S.rec.noteId === noteId) ? noteId : undefined }).catch(fail);
   }
-  else if (a === 'record') startRecording(null);
+  else if (a === 'record') void startRecording(null);
   else if (a === 'live') go(`#/note/${S.rec.noteId}`);
-  else if (a === 'detected') recordDetected(S.detector);
+  else if (a === 'detected') recordDetected(S.detector).catch(fail);
 });
 $('.scrim').addEventListener('click', () => setDrawer(false));
 
@@ -252,8 +252,8 @@ document.addEventListener('keydown', (e) => {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   else if (mod && e.key === '/') { e.preventDefault(); openPalette(); }
-  else if (mod && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); S.rec.active ? stopRecording().catch(fail) : startRecording(null); }
-  else if (mod && e.key.toLowerCase() === 'i' && !typing) { e.preventDefault(); openImport(); }
+  else if (mod && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); S.rec.active ? stopRecording().catch(fail) : void startRecording(null); }
+  else if (mod && e.key.toLowerCase() === 'i' && !typing) { e.preventDefault(); openImport().catch(fail); }
   else if (!typing && !mod && e.key === '/') { e.preventDefault(); openPalette(); }
   else if (!typing && !mod && e.key === 'g') { awaitingGo = true; setTimeout(() => { awaitingGo = false; }, 900); }
   else if (!typing && awaitingGo) {
@@ -334,7 +334,7 @@ window.addEventListener('drop', (e) => {
   dragDepth = 0; document.body.classList.remove('dragging');
   if (!e.dataTransfer?.files?.length || e.target.closest('.dropzone')) return;
   e.preventDefault();
-  openImport({ files: [...e.dataTransfer.files] });
+  openImport({ files: [...e.dataTransfer.files] }).catch(fail);
 });
 
 // ---------- the app lock ----------
@@ -369,12 +369,12 @@ async function boot() {
     connectEvents();
     // Settings › Appearance › Start page: open on the meetings list instead of Home (only when the app opens on Home)
     if (S.settings.startPage === 'meetings' && /^#?\/?$/.test(location.hash)) history.replaceState(null, '', '#/meetings');   // no hashchange: route() below reads it
-    route();
-    setupOnFirstRun();   // the first launch only, and only if something needs attention
+    route().catch(fail);
+    void setupOnFirstRun();   // the first launch only, and only if something needs attention
   } catch (e) {
     if (e instanceof ApiError && e.status === 423) { showLock(); return; }
     main.innerHTML = `<div class="page"><div class="banner warn mt">${icon('alert')}<div class="grow">${esc(e.message)} — ${e instanceof ApiError && e.status === 401 ? t('open the app from its launcher or the printed login URL.') : t('is the server running?')}</div></div></div>`;
   }
 }
 Object.assign(window, { wb: { openImport, openExport, openPalette, go, startRec: () => startRecording(null) } });
-boot();
+boot().catch(fail);

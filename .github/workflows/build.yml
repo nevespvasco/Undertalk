@@ -27,7 +27,7 @@ jobs:
       # Ubuntu 24.04 blocks unprivileged user namespaces, which Chromium-based browsers need to start (the live browser tests)
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: sudo apt-get update && sudo apt-get install -y xvfb libx11-dev libxi-dev libxtst-dev libatspi2.0-dev at-spi2-core dbus-x11
-      - run: npm ci
+      - run: npm ci # NOSONAR install scripts are needed: electron and native modules
       - run: npm run build:x11
       - run: npm run build:atspi
       # Minimal static check (undefined names fail, unused variables warn): pinned ESLint through npx, no devDependency.
@@ -62,7 +62,7 @@ jobs:
         with: { ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 24, cache: npm }
-      - run: npm ci
+      - run: npm ci # NOSONAR install scripts are needed: electron and native modules
       - run: node --test --test-concurrency=1 test/assistant-*.test.js test/briefings.test.js test/llm-scheduler.test.js test/eval-assistant.test.js test/float.test.js test/llm.test.js
 
   # The helpers that read a browser's Meet window cannot be built or run on the Linux machine the tests run on:
@@ -125,7 +125,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxtst-dev libatspi2.0-dev xvfb
-      - run: npm ci
+      - run: npm ci # NOSONAR install scripts are needed: electron and native modules
       # Each OS builds its own installer so npm installs the matching sherpa-onnx native package.
       - run: npm run ${{ matrix.script }}
         env:

@@ -187,7 +187,7 @@ class LiveNames {
     return this.bus.subscribe((e) => {
       if (e.type === 'recording.started') this.start(e.data.noteId);
       else if (e.type === 'recording.stopped') this.stop(e.data.noteId);
-      else if (e.type === 'transcript.segment') this.hear(e.data.noteId, e.data.segment);
+      else if (e.type === 'transcript.segment') void this.hear(e.data.noteId, e.data.segment); // pass() catches its own failures
     });
   }
 

@@ -6,6 +6,8 @@
 // will do, but it has to be able to see: a text-only model answers nonsense, which is noticed and reported.
 const crypto = require('node:crypto');
 
+// the default sort order (UTF-16 code units), written out: not localeCompare, so keys made before still compare equal
+const byCodeUnit = (a, b) => { if (a < b) return -1; return a > b ? 1 : 0; };
 const SOURCE = 'vision';
 const ASK = (user, known) => `This is a screenshot of a video call window. Read it and answer with JSON only, no other text:
 {"participants": [every person's name that is visible], "speaking": [the names of people whose tile shows they are speaking right now (a highlighted border, a moving sound indicator or a speaking icon)], "confidence": "high" or "low"}
@@ -62,7 +64,7 @@ class VisionSource {
         return;
       }
       if (!frame) { this.hub.report(SOURCE, { kind: 'vision', state: 'waiting', detail: 'no meeting window found' }); return; }
-      const sum = crypto.createHash('md5').update(frame.jpeg).digest('hex');
+      const sum = crypto.createHash('sha256').update(frame.jpeg).digest('hex');
       if (sum === this.lastFrame) return;            // the screen did not change: the answer would not either
       this.lastFrame = sum;
       const text = await this.llm.complete([{ role: 'user', content: [
@@ -86,7 +88,7 @@ class VisionSource {
     a.participants.forEach((n) => this.known.add(n));
     const inCall = a.participants.length > 0;
     if (inCall !== this.inCall) { this.inCall = inCall; send({ type: 'meeting', inCall, code: /([a-z]{3}-[a-z]{4}-[a-z]{3})/i.exec(frame.title || '')?.[1] || '', title: frame.title || '' }); }
-    const rk = [...a.participants].sort().join('|');
+    const rk = [...a.participants].sort(byCodeUnit).join('|');
     if (inCall && rk !== this.roster) { this.roster = rk; send({ type: 'roster', participants: a.participants.map((name) => ({ name })) }); }
     // only a name that is on the screen, and only when the model says it is sure, and only one at a time
     const names = new Map(a.participants.map((n) => [n.toLowerCase(), n]));

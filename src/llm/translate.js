@@ -196,7 +196,7 @@ class Translator {
   attach() {
     return this.bus.subscribe((e) => {
       if (e.type === 'transcript.segment') this.hear(e.data.noteId, e.data.segment);
-      else if (e.type === 'recording.stopped') this.catchUp(e.data.noteId);
+      else if (e.type === 'recording.stopped') this.catchUp(e.data.noteId).catch(() => { /* nothing to catch up: the live lines stay as they are */ });
     });
   }
 

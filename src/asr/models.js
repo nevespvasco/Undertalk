@@ -355,7 +355,7 @@ async function download(url, dest, { signal, onProgress } = {}) {
 function untar(archive, cwd) {
   return new Promise((resolve, reject) => {
     // bsdtar (macOS, Windows 10+) and GNU tar (Linux, with bzip2) both understand -xjf.
-    const p = spawn('tar', ['-xjf', archive, '-C', cwd], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const p = spawn('tar', ['-xjf', archive, '-C', cwd], { stdio: ['ignore', 'ignore', 'pipe'] }); // NOSONAR the system tar on PATH: a desktop app uses the tools the person has installed
     let err = '';
     p.stderr.on('data', (d) => { err += d; });
     p.on('error', reject);

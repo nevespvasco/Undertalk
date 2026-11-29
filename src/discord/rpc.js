@@ -103,7 +103,7 @@ class DiscordRpc extends EventEmitter {
     if (!this.ready) return this.set('not-set-up', 'Add the client id and secret of your Discord application first.');
     this.running = true;
     this.failures = 0;
-    this.open();
+    this.open().catch((e) => this.retry('closed', e.message));
   }
 
   stop(quiet = false) {
@@ -131,7 +131,7 @@ class DiscordRpc extends EventEmitter {
     const wait = this.backoff[Math.min(this.failures, this.backoff.length - 1)];
     this.failures++;
     this.set(state, detail, { retryMs: wait });
-    this.timer = setTimeout(() => { this.timer = null; this.open(); }, wait);
+    this.timer = setTimeout(() => { this.timer = null; this.open().catch((e) => this.retry('closed', e.message)); }, wait);
     this.timer.unref?.();
   }
 
@@ -250,7 +250,7 @@ class DiscordRpc extends EventEmitter {
 
   async follow() {
     await this.sub('VOICE_CHANNEL_SELECT');
-    this.enter(await this.request('GET_SELECTED_VOICE_CHANNEL'));
+    this.enter(await this.request('GET_SELECTED_VOICE_CHANNEL')).catch(() => {}); // not awaited, as before; a failed subscription is dropped like in onEvent
   }
 
   // channel: what GET_SELECTED_VOICE_CHANNEL says (null: not in a voice call)

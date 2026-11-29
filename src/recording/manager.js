@@ -168,7 +168,7 @@ class RecordingManager {
       if (want.mic && cap.mic === 'native') micOpening = this.openMic(s).then((src) => ({ src }), (e) => ({ e }));
       await this.applyVocabulary(noteId);
       going();
-      this.applyDraft(a); // loads in the worker's queue ahead of the first audio; the recording does not wait for it
+      void this.applyDraft(a); // ends in its own .catch; loads in the worker's queue ahead of the first audio; the recording does not wait for it
       a.resumedAt = Date.now();
       const joined = await this.joinDiscord(a, s, want.mic);
       going();
@@ -213,7 +213,7 @@ class RecordingManager {
       return this.status();
     } catch (e) {
       this.teardown(a);
-      micOpening?.then((r) => { try { r.src?.stop(); } catch { /* gone */ } }); // opened in parallel and never attached
+      void micOpening?.then((r) => { try { r.src?.stop(); } catch { /* gone */ } }); // opened in parallel and never attached (micOpening never rejects)
       if (this.active === a) this.active = null;
       this.bus.live?.delete(noteId);
       throw e;
@@ -330,7 +330,7 @@ class RecordingManager {
         this.bus.publish('capture.request', { noteId: a.noteId, channels: [ch] });
         return;
       }
-      this.reopenCapture(a, ch);
+      this.reopenCapture(a, ch).catch((e) => this.bus.publish('recording.warning', { message: `${ch} capture could not be started again (${e.message})` }));
     });
   }
 

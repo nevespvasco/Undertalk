@@ -17,7 +17,7 @@ async function decodeAudio(buffer, filename = '', { engine } = {}) {
     } catch { /* e.g. float WAV: let ffmpeg try */ }
   }
   return new Promise((resolve, reject) => {
-    const ff = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', '-ar', '16000', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const ff = spawn('ffmpeg', ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', '-ar', '16000', 'pipe:1'], { stdio: ['pipe', 'pipe', 'pipe'] }); // NOSONAR the person's ffmpeg on PATH: a desktop app uses the tools they installed
     const out = [];
     let err = '';
     ff.stdout.on('data', (d) => out.push(d));

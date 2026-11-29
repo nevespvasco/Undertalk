@@ -11,7 +11,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const EXT = path.join(ROOT, 'extension', 'meet');
-const which = (c) => { try { return cp.execFileSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).trim(); } catch { return ''; } };
+const which = (c) => { try { return cp.execFileSync('sh', ['-c', `command -v ${c}`], { encoding: 'utf8' }).trim(); } catch { return ''; } }; // NOSONAR test helper: finds a browser on PATH; c is a literal
 // a Chromium-based browser that honours --load-extension is not needed here; one that is not a snap (it cannot read /tmp) is
 const browser = () => (process.platform !== 'linux' || process.env.WB_SKIP_BROWSER || !which('Xvfb') ? '' : ['brave-browser', 'chromium', 'chromium-browser', 'google-chrome'].map(which).find((p) => p && !fs.realpathSync(p).startsWith('/snap/')) || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -33,8 +33,10 @@ function audit({ outbound = {}, context = {} } = {}) {
 
 const needsSecondYes = (flags) => (flags || []).some((f) => f.severity === 'confirm');
 
-// A hash of an action's arguments, made when it is proposed and checked when it runs
-const argsHash = (args) => crypto.createHash('sha256').update(JSON.stringify(args, Object.keys(flatten(args)).sort())).digest('hex');
+// A hash of an action's arguments, made when it is proposed and checked when it runs. The keys are in the default sort order
+// (UTF-16 code units, not localeCompare): a hash made before must still match.
+const byCodeUnit = (a, b) => { if (a < b) return -1; return a > b ? 1 : 0; };
+const argsHash = (args) => crypto.createHash('sha256').update(JSON.stringify(args, Object.keys(flatten(args)).sort(byCodeUnit))).digest('hex');
 function flatten(o, out = {}) { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { out[k] = 1; flatten(v, out); } return out; }
 
 module.exports = { audit, needsSecondYes, argsHash, urlsOf };

@@ -1,5 +1,5 @@
 // Upcoming meetings from Google Calendar and iCal feeds, with per-meeting "record automatically" switches.
-import { S, $, api, t, esc, safeUrl, icon, fail, done, dayStart, fmtHour, relDay, groupBy, switchEl, empty, avatarStack, menu } from '../lib.js';
+import { S, $, api, t, esc, safeUrl, icon, fail, done, dayStart, fmtHour, relDay, groupBy, switchEl, empty, avatarStack, menu, tip } from '../lib.js';
 import { takeNotesFor } from '../recording.js';
 
 let offset = 0; // weeks from now
@@ -7,7 +7,7 @@ let offset = 0; // weeks from now
 export async function render(main, { alive = () => true } = {}) {
   const from = dayStart() + offset * 7 * 86400000, to = from + 7 * 86400000;
   const [cal, prefs, past] = await Promise.all([
-    api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=${offset === 0 ? '0' : '0'}`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),
+    api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=0`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),
     api('GET', '/api/calendar/prefs').catch(() => ({})),
     api('GET', '/api/meetings?limit=300').catch(() => []),
   ]);
@@ -18,9 +18,9 @@ export async function render(main, { alive = () => true } = {}) {
   const events = cal.events.filter((e) => !e.allDay);
   const allDay = cal.events.filter((e) => e.allDay);
   main.innerHTML = `<div class="page narrow">
-    <div class="page-head"><div><h1>${t('Calendar')}</h1><div class="sub">${t('Meetings are recognised when they start; switch on the ones Undertalk should record by itself.')}</div></div>
+    <div class="page-head"><div><div class="h1row"><h1>${t('Calendar')}</h1>${tip(t('Meetings are recognised when they start; switch on the ones Undertalk should record by itself.'))}</div><div class="sub">${t('Meetings from your connected calendars.')}</div></div>
       <div class="actions"><button class="btn icon" data-act="prev" aria-label="${t('Previous week')}">${icon('chevleft')}</button><button class="btn" data-act="today">${t('This week')}</button><button class="btn icon" data-act="next" aria-label="${t('Next week')}">${icon('chevright')}</button><button class="btn icon" data-act="refresh" title="${t('Refresh')}" aria-label="${t('Refresh')}">${icon('refresh')}</button></div></div>
-    ${!connected ? `<div class="panel">${empty('calendar', t('No calendar connected'), t('Connect Google Calendar (or any iCal feed) to see your meetings, get reminded, and record them automatically.'), `<a class="btn primary" href="#/integrations">${icon('plug', 'sm')} ${t('Connect a calendar')}</a>`)}</div>` : `
+    ${!connected ? `<div class="panel">${empty('calendar', t('No calendar connected'), t('Connect Google Calendar or an iCal feed to see your meetings here.'), `<a class="btn primary" href="#/integrations">${icon('plug', 'sm')} ${t('Connect a calendar')}</a>`)}</div>` : `
     <div class="banner mb"><span>${icon('mic')}</span><div class="grow"><b>${t('Automatic recording')}</b><div class="small muted">${mode === 'all' ? t('Every meeting with a time is recorded when it starts.') : mode === 'selected' ? t('Only meetings you switch on are recorded.') : t('Off — you get a reminder and choose.')}</div></div><button class="btn sm" data-act="mode">${mode === 'all' ? t('Capture all') : mode === 'selected' ? t('Capture selected') : t('Capture off')} ${icon('chevdown', 'sm')}</button></div>
     ${cal.errors?.length ? `<div class="banner warn mb">${icon('alert')}<div class="grow small">${cal.errors.map((e) => `${esc(e.source)}: ${esc(e.error)}`).join('<br>')}</div><a class="btn sm" href="#/integrations">${t('Fix')}</a></div>` : ''}
     ${allDay.length ? `<div class="chips mb">${allDay.map((e) => `<span class="chip static">${icon('calendar', 'sm')}${esc(relDay(e.start))} · ${esc(e.summary)}</span>`).join('')}</div>` : ''}
@@ -31,21 +31,21 @@ export async function render(main, { alive = () => true } = {}) {
     if (!b) return;
     const a = b.dataset.act;
     try {
-      if (a === 'prev') { offset--; render(main); }
-      else if (a === 'next') { offset++; render(main); }
-      else if (a === 'today') { offset = 0; render(main); }
-      else if (a === 'refresh') { await api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=1`); render(main); }
+      if (a === 'prev') { offset--; await render(main); }
+      else if (a === 'next') { offset++; await render(main); }
+      else if (a === 'today') { offset = 0; await render(main); }
+      else if (a === 'refresh') { await api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=1`); await render(main); }
       else if (a === 'mode') {
-        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); render(main); };
+        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); await render(main); };
         menu(b, [{ label: t('Capture all'), selected: mode === 'all', run: () => set('all') }, { label: t('Only the ones I switch on'), selected: mode === 'selected', run: () => set('selected') }, { label: t('Off — just remind me'), selected: mode === 'off', run: () => set('off') }], { align: 'end' });
-      } else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
+      } else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
     } catch (err) { fail(err); }
   };
   main.onchange = async (e) => {
     if (!e.target.matches('[data-cap]')) return;
     try {
       await api('PUT', `/api/calendar/prefs/${encodeURIComponent(e.target.dataset.cap)}`, { capture: e.target.checked });
-      if (e.target.checked && mode === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main); }
+      if (e.target.checked && mode === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); await render(main); }
       else done(e.target.checked ? t('Will record when it starts') : t('Won’t record automatically'));
     } catch (err) { fail(err); }
   };

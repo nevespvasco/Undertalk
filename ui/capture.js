@@ -54,7 +54,7 @@ export async function startCapture({ key, kind, url, deviceId, settings, onError
     queue = queue.then(() => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm.buffer })).catch((err) => onError?.(err));
   };
   stream.getAudioTracks()[0].addEventListener('ended', () => stopCapture(key));
-  sessions.set(key, { stop: () => { node.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); } });
+  sessions.set(key, { stop: () => { node.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => { /* already closed */ }); } });
 }
 
 export function stopCapture(key) {

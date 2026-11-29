@@ -715,7 +715,7 @@ app.on('before-quit', (e) => {
   if (shuttingDown) return;
   shuttingDown = true;
   e.preventDefault();
-  shutdown().finally(() => app.exit(0));
+  shutdown().catch((err) => console.error(err)).finally(() => app.exit(0));
 });
 
 app.whenReady().then(start).catch((e) => { console.error(e); if (e?.code === 'SCHEMA_TOO_NEW') dialog.showErrorBox('Undertalk', e.message); app.exit(1); });

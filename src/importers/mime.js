@@ -292,7 +292,7 @@ function parseMessage(raw, { headersOnly = false } = {}) {
 }
 
 // ---------- writing a plain message (a draft, a reply) ----------
-const needsWord = (s) => /[^\x09\x0a\x0d\x20-\x7e]/.test(s);       // anything that is not plain ASCII (a line break is fine)
+const needsWord = (s) => /[^\t\n\r\x20-\x7e]/.test(s);       // anything that is not plain ASCII (a line break is fine)
 const encodeWord = (s) => (needsWord(s) ? `=?utf-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=` : s);
 const cleanHeader = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim();     // a header value can never carry a line break (header injection)
 const addr = (a) => (typeof a === 'string' ? a : a.name ? `${encodeWord(cleanHeader(a.name)).includes('=?') ? encodeWord(cleanHeader(a.name)) : `"${cleanHeader(a.name).replace(/(["\\])/g, '\\$1')}"`} <${cleanHeader(a.address)}>` : cleanHeader(a.address));

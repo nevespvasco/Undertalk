@@ -24,6 +24,6 @@ const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ?
   const k = Number(arg('k', 5));
   const r = await evaluate(JSON.parse(fs.readFileSync(setFile, 'utf8')), (q) => index.search(q, { limit: 10 }), { k });
   for (const row of r.rows) console.log(`${row.found === row.wanted ? 'ok  ' : 'MISS'} ${row.found}/${row.wanted} first@${row.firstRank ?? '-'}  ${row.q}`);
-  console.log(`\nrecall@${r.k} ${r.recallAtK}   MRR ${r.mrr}   (${r.cases} questions)`);
+  console.log(`\nrecall@${r.k} ${r.recallAtK}   MRR ${r.mrr}   (${r.cases} questions)`); // NOSONAR dev script, not shipped: prints aggregate scores of the person's own question set
   db.close();
-})();
+})().catch((e) => { console.error(e); process.exit(1); });

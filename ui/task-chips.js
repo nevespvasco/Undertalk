@@ -36,7 +36,7 @@ export function dueClick(e, due) {
   const input = due.querySelector('input');
   if (e.target.closest('[data-act="due-clear"]')) { input.value = ''; input.dispatchEvent(new Event('change', { bubbles: true })); return; }
   input.min = todayIso();
-  openDate(input, due);
+  openDate(input, due).catch(fail);
 }
 
 // The chip shows the date in words; the hidden field holds it

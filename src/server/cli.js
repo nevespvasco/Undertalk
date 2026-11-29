@@ -25,4 +25,4 @@ const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return
   const stop = async () => { await srv.close(); app.close(); await app.settled; process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-})();
+})().catch((e) => { console.error(e); process.exit(1); });

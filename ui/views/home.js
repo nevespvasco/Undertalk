@@ -1,6 +1,6 @@
 // Home: start a meeting (online / in person / upload), recent meetings, today's calendar with auto-capture
 // toggles, and open action items.
-import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc } from '../lib.js';
+import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
 import { startRecording, takeNotesFor, recordDetected } from '../recording.js';
 import { openImport } from './transfer.js';
 import { openBrief } from '../brief.js';
@@ -62,7 +62,7 @@ export async function render(main, { alive = () => true } = {}) {
           <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/actions">${t('Go to Action items')} ${icon('chevright', 'sm')}</a></div>
           <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('No open action items. They are extracted from your meetings automatically.')}</div>`}</div>
         </section>
-        ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')}</h3></div><p class="small muted" style="margin:0 0 10px">${t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.')}</p><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
+        ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')} ${tip(t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.'))}</h3></div><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
       </aside>
     </div></div>`;
   renderMode();
@@ -72,28 +72,28 @@ export async function render(main, { alive = () => true } = {}) {
     if (m) { mode = m.dataset.mode; $$('[data-mode]', main).forEach((b) => b.setAttribute('aria-selected', String(b === m))); renderMode(); return; }
     const a = e.target.closest('[data-act]')?.dataset.act;
     try {
-      if (a === 'rec') startRecording(null);
-      else if (a === 'import') openImport();
-      else if (a === 'detected') recordDetected(S.detector);
+      if (a === 'rec') await startRecording(null);
+      else if (a === 'import') await openImport();
+      else if (a === 'detected') await recordDetected(S.detector);
       else if (a === 'capture') {
-        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); render(main); };
+        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); await render(main); };
         menu(e.target.closest('button'), [
           { header: t('Record calendar meetings automatically') },
           { label: t('Capture all'), selected: S.settings.captureCalendar === 'all', run: () => set('all') },
           { label: t('Only the ones I switch on'), selected: S.settings.captureCalendar === 'selected', run: () => set('selected') },
           { label: t('Off — just remind me'), selected: S.settings.captureCalendar === 'off', run: () => set('off') },
         ], { align: 'end' });
-      } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
-      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
-      else if (a === 'nm-start') startFromForm();
-      else if (a === 'nm-upload') openImport();
+      } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
+      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
+      else if (a === 'nm-start') await startFromForm();
+      else if (a === 'nm-upload') await openImport();
     } catch (err) { fail(err); }
   };
   main.onchange = async (e) => {
     if (e.target.matches('[data-cap]')) {
       try {
         await api('PUT', `/api/calendar/prefs/${encodeURIComponent(e.target.dataset.cap)}`, { capture: e.target.checked });
-        if (e.target.checked && S.settings.captureCalendar === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main); }
+        if (e.target.checked && S.settings.captureCalendar === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main).catch(fail); }
         else done(e.target.checked ? t('Will record when it starts') : t('Won’t record automatically'));
       } catch (err) { fail(err); }
     }

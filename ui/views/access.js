@@ -1,11 +1,13 @@
 // Access & privacy: every account and source with what it may do, what has been read, where copies live, what to review, who was forgotten,
 // and what happened (docs/access.md). Lives under the Setup door.
-import { S, $, api, t, esc, icon, fail, done, debounce, empty, confirmDialog, modal, fmtDate, pickFrom } from '../lib.js';
+import { S, $, api, t, esc, icon, fail, done, debounce, empty, confirmDialog, modal, fmtDate, pickFrom, tip } from '../lib.js';
 import { openAccessSheet, grantSummary, connectGoogle, scopeWords } from '../access-sheet.js';
 
 let onEvent = null;
 const when = (ms) => (ms ? fmtDate(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : t('never'));
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+// the same order as a plain .sort() on strings (code-unit order), not a locale-aware one
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const OPS = { 'live.search': 'Live search sent', 'live.open': 'A result was opened', 'action.run': 'Action run', 'grant.changed': 'Access changed', 'grant.revoked': 'Access revoked' };
 
 export async function render(main, { alive = () => true } = {}) {
@@ -14,26 +16,25 @@ export async function render(main, { alive = () => true } = {}) {
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
     const byId = new Map(ov.sources.map((s) => [s.id, s]));
     main.innerHTML = `<div class="page">
-      <div class="page-head"><div><h1>${t('Access & privacy')}</h1><div class="sub">${t('What each connected service may do, what has been read from it, and where copies of it are. Narrowing an access forgets what is no longer allowed straight away.')}</div></div></div>
+      <div class="page-head"><div><div class="h1row"><h1>${t('Access & privacy')}</h1>${tip(t('What each connected service may do, what has been read from it, and where copies of it are. Narrowing an access forgets what is no longer allowed straight away.'))}</div><div class="sub">${t('What each service may do, what was read from it, and where copies are.')}</div></div></div>
       ${ov.notice ? `<div class="banner mb">${icon('shield')}<div class="grow"><b>${t('Your connected sources now have an access setting')}</b><div class="small muted">${ov.notice.map((n) => `${esc(n.name)}: ${esc(grantSummary(n))}`).join(' · ')}</div><div class="xsmall muted">${t('Nothing changed in what they do. Change any of them below.')}</div></div><button class="btn sm primary" data-act="notice">${t('Got it')}</button></div>` : ''}
       ${ov.review.map((r) => `<div class="banner warn mb">${icon('clock')}<div class="grow"><b>${esc(r.name)}</b><div class="small muted">${t('Nobody has looked at this access for {n} days. Is it still what you want?', { n: r.days })}</div></div><button class="btn sm" data-review="${r.id}">${t('It is right')}</button><button class="btn sm primary" data-edit="${r.id}">${t('Change it')}</button></div>`).join('')}
-      <section class="panel mb"><div class="panel-head"><h3>${icon('mail')} ${t('Google accounts')}</h3><button class="btn sm" data-act="add-google">${icon('plus', 'sm')} ${t('Add a Google account')}</button></div>
+      <section class="panel mb"><div class="panel-head"><h3>${icon('mail')} ${t('Google accounts')} ${tip(t('Google can only take back all of a sign-in at once. Signing out of the calendar sign-in also ends the calendar.'))}</h3><button class="btn sm" data-act="add-google">${icon('plus', 'sm')} ${t('Add a Google account')}</button></div>
         ${ov.accounts.length ? `<div class="stack tight">${ov.accounts.map((a) => `<div class="row between" style="gap:10px;flex-wrap:wrap"><div><div class="strong">${esc(a.email || t('Google'))} ${a.primary ? `<span class="badge">${t('calendar sign-in')}</span>` : ''}</div>
           <div class="xsmall muted">${a.needsReconnect ? `<span style="color:var(--danger)">${icon('alert', 'sm')} ${t('Access expired or was withdrawn')}</span>` : a.connected ? `${t('Google gave')}: ${esc(a.scopes.length ? scopeWords(a.scopes) : (a.gmail ? t('read mail') : t('calendar only')))}` : t('Signed out')}</div></div>
           <div class="row" style="gap:8px">${a.needsReconnect || !a.connected ? `<button class="btn sm primary" data-reconnect="${esc(a.id)}">${t('Reconnect')}</button>` : ''}${a.connected ? `<button class="btn sm ghost" data-signout="${esc(a.id)}">${t('Sign out')}</button>` : ''}</div></div>`).join('')}</div>`
           : `<div class="small muted">${t('No Google account is connected. Add one to read its mail.')}</div>`}
-        ${(ov.others || []).length ? `<div class="stack tight mt-s">${ov.others.map((a) => `<div class="row between" style="gap:10px;flex-wrap:wrap"><div><div class="strong">${esc(a.email || a.id)} <span class="badge">${a.kind === 'outlook' ? 'Outlook' : `IMAP ${esc(a.host || '')}`}</span></div><div class="xsmall muted">${a.needsReconnect ? `<span style="color:var(--danger)">${icon('alert', 'sm')} ${t('Access expired or was withdrawn')}</span>` : t('Connected')}</div></div>${a.needsReconnect ? `<button class="btn sm primary" data-source-reconnect="${esc(ov.sources.find((s) => s.kind === a.kind)?.id || '')}">${t('Reconnect')}</button>` : ''}</div>`).join('')}</div>` : ''}
-        <div class="xsmall muted mt-s">${t('Google can only take back all of a sign-in at once. Signing out of the calendar sign-in also ends the calendar.')}</div></section>
+        ${(ov.others || []).length ? `<div class="stack tight mt-s">${ov.others.map((a) => `<div class="row between" style="gap:10px;flex-wrap:wrap"><div><div class="strong">${esc(a.email || a.id)} <span class="badge">${a.kind === 'outlook' ? 'Outlook' : `IMAP ${esc(a.host || '')}`}</span></div><div class="xsmall muted">${a.needsReconnect ? `<span style="color:var(--danger)">${icon('alert', 'sm')} ${t('Access expired or was withdrawn')}</span>` : t('Connected')}</div></div>${a.needsReconnect ? `<button class="btn sm primary" data-source-reconnect="${esc(ov.sources.find((s) => s.kind === a.kind)?.id || '')}">${t('Reconnect')}</button>` : ''}</div>`).join('')}</div>` : ''}</section>
       <section class="panel mb"><div class="panel-head"><h3>${icon('plug')} ${t('Sources')}</h3></div>
         ${ov.sources.filter((s) => !s.imported).length ? `<div class="stack">${ov.sources.filter((s) => !s.imported).map(sourceCard).join('')}</div>` : empty('plug', t('Nothing connected'), t('Connect mail, chat or a folder under Folders & vaults, and its access shows up here.'))}</section>
       <section class="panel mb"><div class="panel-head"><h3>${icon('folder')} ${t('Where copies are')}</h3></div>
         <div class="small">${t('Besides the live database, copies of it exist here, and they may hold what was read:')}</div>
-        <div class="stack tight mt-s">
-          <div class="row between small"><span>${t('Copies made before an update')} (${ov.copies.preUpdate.length})</span>${ov.copies.preUpdate.length ? `<button class="btn sm danger" data-act="del-copies">${t('Delete them')}</button>` : `<span class="muted">${t('none')}</span>`}</div>
+        <div class="stack tight mt-s copies">
+          <div class="row between small"><span>${t('Copies made before an update')} (${ov.copies.preUpdate.length})</span>${ov.copies.preUpdate.length ? `<button class="btn sm danger-outline" data-act="del-copies">${icon('trash', 'sm')} ${t('Delete them')}</button>` : `<span class="muted">${t('none')}</span>`}</div>
           <div class="row between small"><span>${t('Backups in the folder you chose')} (${ov.copies.backups.length})</span><span class="muted">${ov.copies.backups.length ? t('Yours to keep or delete: they are not touched here.') : t('none')}</span></div></div></section>
-      <section class="panel mb"><div class="panel-head"><h3>${icon('users')} ${t('Forget a person')}</h3></div>
-        <div class="small muted">${t('Deletes the mail that is only between you and them, forgets their addresses and never reads them again. The meetings they were in stay: they are your own record.')}</div>
-        <div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><div class="field grow" style="margin:0;min-width:240px"><label for="fg-person">${t('Who')}</label><select id="fg-person"><option value="">${t('Choose…')}</option>${people.map((p) => `<option value="${esc(p.key || p.id)}" data-id="${esc(p.id || '')}">${esc(p.name)}</option>`).join('')}</select></div><button class="btn danger" data-act="forget">${t('Forget them')}</button></div>
+      <section class="panel mb"><div class="panel-head"><h3>${icon('users')} ${t('Forget a person')} ${tip(t('Deletes the mail that is only between you and them, forgets their addresses and never reads them again. The meetings they were in stay: they are your own record.'))}</h3></div>
+        <div class="small muted">${t('Deletes your one-to-one mail with them and never reads them again. Their meetings stay.')}</div>
+        <div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><div class="field grow" style="margin:0;min-width:240px"><label for="fg-person">${t('Who')}</label><select id="fg-person"><option value="">${t('Choose…')}</option>${people.map((p) => `<option value="${esc(p.key || p.id)}" data-id="${esc(p.id || '')}">${esc(p.name)}</option>`).join('')}</select></div><button class="btn danger-outline" data-act="forget">${t('Forget them')}</button></div>
         ${ov.blocked ? `<div class="xsmall muted mt-s">${t('{n} addresses are blocked from being read again.', { n: ov.blocked })}</div>` : ''}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('refresh')} ${t('What happened')}</h3><a class="link" href="#/activity">${t('AI calls')} ${icon('chevright', 'sm')}</a></div>
         ${log.length ? `<div class="stack tight">${log.map((l) => `<div class="row small" style="gap:10px"><span class="muted" style="width:120px">${esc(when(l.at))}</span><span class="grow ellipsis">${t(OPS[l.op] || l.op)}${l.sourceId && byId.get(l.sourceId) ? ` · ${esc(byId.get(l.sourceId).name)}` : ''}</span><span class="muted ellipsis" style="max-width:260px">${esc(l.detail)}</span></div>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}
@@ -47,7 +48,7 @@ export async function render(main, { alive = () => true } = {}) {
       <div class="xsmall muted">${s.items} ${t('items kept')}${s.liveItems ? ` (${s.liveItems} ${t('opened live')})` : ''} · ${t('last used')} ${esc(when(s.lastUsedAt))}${s.aiCalls ? ` · ${t('{n} AI calls carried it', { n: s.aiCalls })}` : ''}${s.cacheBytes ? ` · ${t('search cache')} ${kb(s.cacheBytes)}` : ''}</div>
       ${s.lastError ? `<div class="xsmall mt-s" style="color:var(--danger)">${icon('alert', 'sm')} ${esc(s.lastError)}</div>` : ''}
       <div class="row mt" style="gap:8px;flex-wrap:wrap">${s.needsReconnect ? `<button class="btn sm primary" data-source-reconnect="${s.id}">${t('Reconnect')}</button>` : ''}<button class="btn sm primary" data-edit="${s.id}">${t('Change access')}</button>
-        <button class="btn sm" data-review="${s.id}" title="${t('Mark as looked at')}">${t('It is right')}</button><button class="btn sm danger" data-revoke="${s.id}">${t('Revoke…')}</button></div></div>`;
+        <button class="btn sm" data-review="${s.id}" title="${t('Mark as looked at')}">${t('It is right')}</button><button class="btn sm danger-outline" data-revoke="${s.id}">${t('Revoke…')}</button></div></div>`;
 
   await draw();
   const reload = async () => { await draw(); window.dispatchEvent(new Event('wb:refresh')); };
@@ -56,7 +57,7 @@ export async function render(main, { alive = () => true } = {}) {
     const s = main._ov.sources.find((x) => x.id === id); if (!s) return;
     const r = await openAccessSheet({ provider: s.kind, mode: 'change', current: { ...s, config: s.config }, accounts: main._ov.accounts.filter((a) => a.gmail) });
     if (!r) return;
-    const narrower = ['none', 'metadata'].includes(r.grant.readLevel) && s.readLevel !== r.grant.readLevel && s.readLevel !== 'none' && !(s.readLevel === 'metadata' && r.grant.readLevel === 'none' ? false : false);
+    const narrower = ['none', 'metadata'].includes(r.grant.readLevel) && s.readLevel !== r.grant.readLevel && s.readLevel !== 'none';
     if (narrower && !(await confirmDialog(r.grant.readLevel === 'none' ? t('Everything read from {name} will be forgotten now. You can open it up again later.', { name: s.name }) : t('The text of everything read from {name} will be forgotten now; who, when and subject stay.', { name: s.name }), { ok: t('Forget it'), title: t('Narrow this access?') }))) return;
     await api('PATCH', `/api/sources/${id}`, { config: r.config });
     const res = await api('PATCH', `/api/sources/${id}/grant`, r.grant);
@@ -66,8 +67,8 @@ export async function render(main, { alive = () => true } = {}) {
       const c = await api('POST', '/api/outlook/connect', { level: r.grant.readLevel, actions: r.grant.actions }); if (!c.opened && c.authUrl) window.open(c.authUrl, '_blank', 'noopener');
     }
     if (s.kind === 'gmail') {
-      const need = JSON.stringify([r.grant.readLevel === 'metadata' ? 'm' : 'r', ...[...r.grant.actions].sort()]);
-      const had = JSON.stringify([s.readLevel === 'metadata' ? 'm' : 'r', ...[...(s.actions || [])].sort()]);
+      const need = JSON.stringify([r.grant.readLevel === 'metadata' ? 'm' : 'r', ...[...r.grant.actions].sort(byText)]);
+      const had = JSON.stringify([s.readLevel === 'metadata' ? 'm' : 'r', ...[...(s.actions || [])].sort(byText)]);
       if (need !== had && r.grant.readLevel !== 'none') { done(t('Saved. Google must be asked again for the new permissions: finish the sign-in in your browser.')); await connectGoogle({ account: s.account || 'primary', level: r.grant.readLevel, actions: r.grant.actions }); }
     }
     await api('POST', `/api/access/review/${id}`);

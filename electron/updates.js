@@ -61,7 +61,7 @@ function createUpdates({ updater, enabled, busy, ask, notify, restart, log = () 
     ready = info?.version || 'new';
     manual = false;
     if (busy()) notify('Update ready', `Undertalk ${ready} is downloaded. It will ask to restart when your recording ends.`);
-    offer();
+    void offer(); // offer() catches and logs its own failures
   });
   updater.on('error', (e) => { // electron-updater emits this and also rejects checkForUpdates(): reported here, once
     log('error', `update check failed: ${String(e?.message || e).split('\n')[0]}`);
@@ -73,7 +73,7 @@ function createUpdates({ updater, enabled, busy, ask, notify, restart, log = () 
   async function check({ byHand = false } = {}) {
     if (stopped || checking) return;
     if (!byHand && !enabled()) return;
-    if (ready) { offer(); return; } // already downloaded: no need to ask GitHub again
+    if (ready) { void offer(); return; } // already downloaded: no need to ask GitHub again
     checking = true;
     manual = byHand;
     try { await updater.checkForUpdates(); }
