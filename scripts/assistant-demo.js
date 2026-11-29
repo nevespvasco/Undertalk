@@ -87,11 +87,12 @@ function standIn() {
   console.log(`Open: http://127.0.0.1:${port}/?token=${token}#/note/${note.id}`);
   if (process.argv.includes('--teleprompter')) console.log(`Teleprompter: http://127.0.0.1:${port}/prompter.html?token=${token}`);
   console.log(`(data in ${dataDir}; the dialog starts in 6 s and loops; Ctrl+C to stop)`);
-  const stop = async () => { await srv.close(); app.close(); llm.close(); fs.rmSync(dataDir, { recursive: true, force: true }); process.exit(0); };
+  let stopping = false;
+  const stop = async () => { stopping = true; await srv.close(); app.close(); llm.close(); fs.rmSync(dataDir, { recursive: true, force: true }); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await wait(6000);
   let t = 0;
-  for (;;) {
+  while (!stopping) {
     app.bus.publish('recording.started', { noteId: note.id });
     for (const [gap, speaker, text] of DIALOG) {
       await wait(gap);

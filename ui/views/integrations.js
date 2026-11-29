@@ -17,10 +17,8 @@ export async function render(main, { alive = () => true } = {}) {
   S.integrations = ints;
   const s = S.settings;
   const g = ints.google;
-  main.innerHTML = `<div class="page">
-    <div class="page-head"><div><h1>${t('Integrations')}</h1><div class="sub">${t('Bring meetings in from other tools and send notes out to them. Keys are stored only on this computer.')}</div></div></div>
-    <div class="cols-2">
-      ${card('google', '#4285f4', 'calendar', 'Google Calendar', g.connected ? `${t('Connected')} · ${g.email || ''}` : t('See meetings, get reminded, recognise and record them'), g.connected, `
+  const items = [
+      item('calendar', 'google', '#4285f4', 'calendar', 'Google Calendar', g.connected ? `${t('Connected')} · ${g.email || ''}` : t('See meetings, get reminded, recognise and record them'), g.connected, `
         ${g.connected ? `<div class="stack tight">${(g.calendars || []).length ? `<div class="xsmall muted strong">${t('Calendars to use')}</div><div class="picklist" style="max-height:200px">${g.calendars.map((c) => `<label><input type="checkbox" class="cbx" data-gcal="${esc(c.id)}" ${c.selected ? 'checked' : ''}><span class="dot" style="width:10px;height:10px;border-radius:50%;background:${esc(c.color || '#888')}"></span><span class="grow ellipsis">${esc(c.summary)}</span>${c.primary ? `<span class="badge">${t('primary')}</span>` : ''}</label>`).join('')}</div>` : ''}
           <div class="field"><label for="g-detail">${t('What Undertalk sees of each event')}</label><select id="g-detail"><option value="full" ${(S.settings.google.calendarDetail || 'full') === 'full' ? 'selected' : ''}>${t('Everything: title, people, notes and join links')}</option><option value="busy" ${S.settings.google.calendarDetail === 'busy' ? 'selected' : ''}>${t('Only when I am busy')}</option></select><div class="hint">${t('“Only when I am busy” hides titles, people and links. Meetings can then no longer be recognised by their invitation.')}</div></div>
           <div class="row"><button class="btn sm" data-act="g-refresh">${icon('refresh', 'sm')} ${t('Refresh list')}</button><button class="btn sm danger-outline" data-act="g-disconnect">${t('Disconnect')}</button></div></div>` : `
@@ -38,38 +36,38 @@ export async function render(main, { alive = () => true } = {}) {
           <ol class="steps"><li>${t('Google Calendar → Settings → your calendar → Integrate calendar.')}</li><li>${t('Copy the “Secret address in iCal format” and paste it here.')}</li></ol>
           ${field('cal-url', t('Calendar feed URL (iCal / webcal)'), '<input id="cal-url" type="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics">', t('Works for Outlook, iCloud and Fastmail too.'))}
           <div class="row"><button class="btn primary" data-act="cal-add">${t('Add calendar')}</button><span class="small" id="cal-result"></span></div></div>`}
-        ${s.calendar.sources.length ? `<div class="divider"></div><div class="xsmall muted strong">${t('iCal feeds')}</div>${s.calendar.sources.map((c) => `<div class="row"><span class="srcicon">${icon('calendar')}</span><span class="grow ellipsis small">${esc(c.name)}</span><button class="btn ghost xs" data-cal-del="${c.id}">${t('Remove')}</button></div>`).join('')}` : ''}`)}
+        ${s.calendar.sources.length ? `<div class="divider"></div><div class="xsmall muted strong">${t('iCal feeds')}</div>${s.calendar.sources.map((c) => `<div class="row"><span class="srcicon">${icon('calendar')}</span><span class="grow ellipsis small">${esc(c.name)}</span><button class="btn ghost xs" data-cal-del="${c.id}">${t('Remove')}</button></div>`).join('')}` : ''}`),
 
-      ${card('notion', '#111', 'doc', 'Notion', ints.notion.configured ? (ints.notion.parentTitle ? `${t('Exports into')} “${ints.notion.parentTitle}”` : t('Connected — choose where notes go')) : t('Export meeting notes as pages; import pages as meetings'), ints.notion.configured, `
+      item('notes', 'notion', '#111', 'doc', 'Notion', ints.notion.configured ? (ints.notion.parentTitle ? `${t('Exports into')} “${ints.notion.parentTitle}”` : t('Connected — choose where notes go')) : t('Export meeting notes as pages; import pages as meetings'), ints.notion.configured, `
         <ol class="steps"><li>${t('Create an internal integration at')} <a href="https://www.notion.so/my-integrations" target="_blank" rel="noopener noreferrer">notion.so/my-integrations</a>.</li><li>${t('In Notion, open the page or database for meeting notes → ••• → Connections → add your integration.')}</li><li>${t('Paste the secret, then pick that page below.')}</li></ol>
         ${field('n-token', t('Integration secret'), `<input id="n-token" type="password" value="${ints.notion.configured ? MASK : ''}" placeholder="ntn_… / secret_…" autocomplete="off">`)}
         ${ints.notion.configured ? `<div class="field"><span class="lbl">${t('Export into')}</span><div class="row"><span class="grow small ellipsis">${ints.notion.parentTitle ? `${icon(ints.notion.parentKind === 'database' ? 'layers' : 'doc', 'sm')} ${esc(ints.notion.parentTitle)}` : `<span class="muted">${t('Not chosen yet')}</span>`}</span><button class="btn sm" data-act="n-pick">${t('Choose…')}</button></div></div>
           <label class="row between"><span class="small">${t('Export automatically after enhancing a meeting')}</span>${switchEl('n-auto', ints.notion.autoExport)}</label>` : ''}
-        <div class="row"><button class="btn primary" data-act="n-save">${t('Save & test')}</button>${ints.notion.configured ? `<button class="btn" data-act="import-notion">${icon('download', 'sm')} ${t('Import pages')}</button><button class="btn ghost sm" data-act="n-remove">${t('Disconnect')}</button>` : ''}<span class="small" id="n-status"></span></div>`)}
+        <div class="row"><button class="btn primary" data-act="n-save">${t('Save & test')}</button>${ints.notion.configured ? `<button class="btn" data-act="import-notion">${icon('download', 'sm')} ${t('Import pages')}</button><button class="btn ghost sm" data-act="n-remove">${t('Disconnect')}</button>` : ''}<span class="small" id="n-status"></span></div>`),
 
-      ${card('linear', '#5e6ad2', 'checksq', 'Linear', ints.linear.configured ? (ints.linear.teamName ? `${t('Team')} ${ints.linear.teamName}` : t('Connected — choose a team')) : t('Turn action items into issues; link and import issues'), ints.linear.configured, `
+      item('notes', 'linear', '#5e6ad2', 'checksq', 'Linear', ints.linear.configured ? (ints.linear.teamName ? `${t('Team')} ${ints.linear.teamName}` : t('Connected — choose a team')) : t('Turn action items into issues; link and import issues'), ints.linear.configured, `
         <ol class="steps"><li>${t('Linear → Settings → Security & access → Personal API keys → New key.')}</li><li>${t('Paste it here and choose the team new issues go to.')}</li></ol>
         ${field('l-key', t('Personal API key'), `<input id="l-key" type="password" value="${ints.linear.configured ? MASK : ''}" placeholder="lin_api_…" autocomplete="off">`)}
         ${ints.linear.configured ? field('l-team', t('Team for new issues'), `<select id="l-team"><option value="">${t('Loading…')}</option></select>`) : ''}
-        <div class="row"><button class="btn primary" data-act="l-save">${t('Save & test')}</button>${ints.linear.configured ? `<button class="btn" data-act="import-linear">${icon('download', 'sm')} ${t('Import issues')}</button><button class="btn ghost sm" data-act="l-remove">${t('Disconnect')}</button>` : ''}<span class="small" id="l-status"></span></div>`)}
+        <div class="row"><button class="btn primary" data-act="l-save">${t('Save & test')}</button>${ints.linear.configured ? `<button class="btn" data-act="import-linear">${icon('download', 'sm')} ${t('Import issues')}</button><button class="btn ghost sm" data-act="l-remove">${t('Disconnect')}</button>` : ''}<span class="small" id="l-status"></span></div>`),
 
-      ${card('obsidian', '#7c3aed', 'book', 'Obsidian', ints.obsidian.configured ? ints.obsidian.vaultPath : t('Write meetings into your vault with [[links]] to people and topics'), ints.obsidian.configured, `
+      item('notes', 'obsidian', '#7c3aed', 'book', 'Obsidian', ints.obsidian.configured ? ints.obsidian.vaultPath : t('Write meetings into your vault with [[links]] to people and topics'), ints.obsidian.configured, `
         ${field('o-path', t('Vault folder'), `<input id="o-path" value="${esc(s.obsidian.vaultPath)}" placeholder="/home/you/Documents/MyVault">`, t('The folder that contains your vault’s .obsidian directory.'))}
         ${field('o-folder', t('Folder inside the vault'), `<input id="o-folder" value="${esc(s.obsidian.folder)}" placeholder="Meetings">`)}
         <label class="row between"><span class="small">${t('Include the transcript')}</span>${switchEl('o-tr', s.obsidian.transcript)}</label>
         <label class="row between"><span class="small">${t('Export automatically after enhancing a meeting')}</span>${switchEl('o-auto', s.obsidian.autoExport)}</label>
-        <div class="row"><button class="btn primary" data-act="o-save">${t('Save & test')}</button>${ints.obsidian.configured ? `<button class="btn" data-act="import-obsidian">${icon('download', 'sm')} ${t('Import notes')}</button><button class="btn" data-act="o-all">${icon('upload', 'sm')} ${t('Export all meetings')}</button>` : ''}<span class="small" id="o-status"></span></div>`)}
+        <div class="row"><button class="btn primary" data-act="o-save">${t('Save & test')}</button>${ints.obsidian.configured ? `<button class="btn" data-act="import-obsidian">${icon('download', 'sm')} ${t('Import notes')}</button><button class="btn" data-act="o-all">${icon('upload', 'sm')} ${t('Export all meetings')}</button>` : ''}<span class="small" id="o-status"></span></div>`),
 
-      ${card('discord-rpc', '#5865f2', 'users', t('Discord, without a bot'), ints.discordRpc.configured ? (ints.discordRpc.enabled ? rpcLabel(ints.discordRpc) : t('Set up — switched off')) : t('Know who is in your Discord call and who speaks, with nobody joining'), ints.discordRpc.configured && ints.discordRpc.enabled, `
+      item('calls', 'discord-rpc', '#5865f2', 'users', t('Discord, without a bot'), ints.discordRpc.configured ? (ints.discordRpc.enabled ? rpcLabel(ints.discordRpc) : t('Set up — switched off')) : t('Know who is in your Discord call and who speaks, with nobody joining'), ints.discordRpc.configured && ints.discordRpc.enabled, `
         <div class="small muted">${t('The Discord app on this computer tells Undertalk which voice call you are in, who is in it and when each person speaks. No bot joins and nobody else sees anything. It gives no audio per person: voices are still told apart from the recording, and these names are put on them afterwards.')}</div>
         <ol class="steps"><li>${t('Open the')} <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">${t('Discord Developer Portal')}</a> → <b>New Application</b> (your own; you are its tester).</li><li>${t('OAuth2 → Redirects → add')} <code>http://localhost</code>. ${t('Copy the Client ID and the Client Secret below.')}</li><li>${t('Switch it on, save, then press Authorise and accept in the Discord app (Discord must be running).')}</li></ol>
         ${field('r-id', t('Client ID'), `<input id="r-id" value="${esc(ints.discordRpc.clientId)}" inputmode="numeric" placeholder="123456789012345678" autocomplete="off">`)}
         ${field('r-secret', t('Client secret'), `<input id="r-secret" type="password" value="${ints.discordRpc.configured ? MASK : ''}" autocomplete="off">`)}
         <label class="row between"><span class="small">${t('Follow my Discord calls')}</span>${switchEl('r-on', ints.discordRpc.enabled)}</label>
         <div class="row"><button class="btn primary" data-act="r-save">${t('Save')}</button><button class="btn" data-act="r-auth" ${ints.discordRpc.configured ? '' : 'disabled'}>${t('Authorise in Discord')}</button>${ints.discordRpc.authorised ? `<button class="btn ghost sm" data-act="r-remove">${t('Disconnect')}</button>` : ''}<span class="small" id="r-status">${esc(rpcLine(ints.discordRpc))}</span></div>
-        <div class="xsmall muted mt-s">${t('Limits: until Discord approves an application only its testers (up to 50) can use it, which is enough for your own use. Discord recommends its Social SDK for new projects, so this connection may stop working one day. The old WebSocket version of this connection is not used. It is not known yet whether private and group calls report people and speaking the same way as server channels: if a call shows nobody, that is why.')}</div>`)}
+        <div class="xsmall muted mt-s">${t('Limits: until Discord approves an application only its testers (up to 50) can use it, which is enough for your own use. Discord recommends its Social SDK for new projects, so this connection may stop working one day. The old WebSocket version of this connection is not used. It is not known yet whether private and group calls report people and speaking the same way as server channels: if a call shows nobody, that is why.')}</div>`),
 
-      ${card('discord', '#5865f2', 'users', 'Discord', ints.discord.configured ? (ints.discord.enabled ? t('The bot joins your voice call when you record') : t('Connected — switched off')) : t('A bot that hears each person in a call separately'), ints.discord.configured && ints.discord.enabled, `
+      item('calls', 'discord', '#5865f2', 'users', 'Discord', ints.discord.configured ? (ints.discord.enabled ? t('The bot joins your voice call when you record') : t('Connected — switched off')) : t('A bot that hears each person in a call separately'), ints.discord.configured && ints.discord.enabled, `
         <div class="small muted">${t('On a Discord call the computer only plays one mixed sound, so people who talk at the same time blur together. With a bot in the call, Discord hands over every person on their own, so each line has the right name and overlapping speech is kept. Everyone in the call can see the bot; tell them you are recording.')}</div>
         <ol class="steps"><li>${t('Open the')} <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">${t('Discord Developer Portal')}</a> → <b>New Application</b>.</li><li>${t('Bot tab → Reset Token → copy the token and paste it below. No other switches (intents) are needed.')}</li><li>${t('Add the bot to your server: press Test below, then open the invite link it shows (or OAuth2 → URL Generator → scope bot → View Channel + Connect).')}</li><li>${t('In Discord: Settings → Advanced → Developer Mode on. Then right-click your own name → Copy User ID and paste it below.')}</li></ol>
         ${field('d-token', t('Bot token'), `<input id="d-token" type="password" value="${ints.discord.configured ? MASK : ''}" placeholder="MTI3…" autocomplete="off">`)}
@@ -80,19 +78,18 @@ export async function render(main, { alive = () => true } = {}) {
         <div class="small" id="d-result"></div>
         ${ints.discord.configured ? `<div class="card mt-s" style="padding:12px 14px"><div class="strong">${icon('mic')} ${t('Speaker test recording')}</div>
           <div class="xsmall muted">${t('Helps tune who-is-who for your own calls. The bot hears each person on their own while the computer records the mixed sound of the same call; both are kept on this computer (not transcribed twice) so the mixed sound can be scored against who really spoke. Join a voice channel with 2 or more people, ask them first, talk normally for 5-10 minutes, then Stop.')}</div>
-          <div class="row mt-s"><button class="btn sm" data-act="d-speaker-test">${t('Start a speaker test')}</button></div></div>` : ''}`)}
+          <div class="row mt-s"><button class="btn sm" data-act="d-speaker-test">${t('Start a speaker test')}</button></div></div>` : ''}`),
 
-      ${card('webhook', '#0ea5e9', 'webhook', t('Webhooks'), t('Send meetings anywhere: Zapier, Make, n8n, Slack, your own server'), ints.webhooks.length > 0, `
+      item('automation', 'webhook', '#0ea5e9', 'webhook', t('Webhooks'), t('Send meetings anywhere: Zapier, Make, n8n, Slack, your own server'), ints.webhooks.length > 0, `
         <div class="stack tight">${ints.webhooks.map((w) => `<div class="row card" style="padding:10px 12px"><div class="grow"><div class="strong ellipsis">${esc(w.name)}</div><div class="xsmall muted ellipsis">${esc(w.url)}</div></div>${switchEl('', w.auto, t('Send automatically')).replace('id=""', `data-hook-auto="${w.id}"`)}<button class="btn ghost xs" data-hook-test="${w.id}">${t('Test')}</button><button class="btn ghost icon xs" data-hook-del="${w.id}" aria-label="${t('Remove')}">${icon('trash', 'sm')}</button></div>`).join('')}</div>
         <div class="hint">${t('Each POST carries the meeting as JSON (summary, notes, action items, topics, transcript, Markdown). With a secret, it is signed in X-Undertalk-Signature (HMAC-SHA256).')}</div>
-        <div class="row"><button class="btn" data-act="hook-add">${icon('plus', 'sm')} ${t('Add webhook')}</button></div>`)}
+        <div class="row"><button class="btn" data-act="hook-add">${icon('plus', 'sm')} ${t('Add webhook')}</button></div>`),
 
-      ${tsrc.map((x) => transcriptCard(x, s)).join('')}
+      ...tsrc.map((x) => transcriptItem(x, s)).filter(Boolean),
 
-      ${card('files', '#10b981', 'upload', t('Files'), t('Audio, video, transcripts (VTT, SRT, TXT, JSON), documents (Markdown, DOCX, HTML, CSV)'), true, `
-        <div class="small muted">${t('Zoom, Teams and Meet transcript exports, Otter and other tools’ text exports, Whisper/AssemblyAI/Deepgram JSON and Undertalk backups are recognised with their speakers. Imported meetings are kept apart under “From outside”.')}</div>
-        <div class="row"><button class="btn primary" data-act="import-files">${icon('upload', 'sm')} ${t('Import files')}</button></div>`)}
-    </div></div>`;
+      item('import', 'files', '#10b981', 'upload', t('Files'), t('Audio, video, transcripts (VTT, SRT, TXT, JSON), documents (Markdown, DOCX, HTML, CSV)'), false, '', { action: `<button type="button" class="btn sm" data-act="import-files">${icon('upload', 'sm')} ${t('Import')}</button>` }),
+  ];
+  main.innerHTML = page(items);
   bind(main, ints);
   if (ints.linear.configured) loadTeams(ints).catch((e) => { const st = $('#l-status'); if (st) st.textContent = `✗ ${e.message}`; });
 }
@@ -104,10 +101,10 @@ const TS = {
   meet: { color: '#00897b', ic: 'video', setting: 'googleMeet', hint: 'In Google Cloud, enable the Google Meet API and make a Desktop-app OAuth client with the scope meetings.space.readonly. Paste its id and secret here.' },
   zoom: { color: '#2d8cff', ic: 'video', setting: 'zoom', hint: 'Make a user-managed OAuth app at marketplace.zoom.us (cloud recording transcripts) and paste its id and secret here.' },
 };
-function transcriptCard(x, s) {
-  const d = TS[x.id]; if (!d) return '';
+function transcriptItem(x, s) {
+  const d = TS[x.id]; if (!d) return null;
   const c = s[d.setting] || {};
-  return card(`ts-${x.id}`, d.color, d.ic, `${x.label} ${t('transcripts')}`, x.connected ? t('Connected') : x.configured ? t('Set up — sign in to connect') : t('Fetch the platform’s own transcript of a meeting, with the names of who spoke'), x.connected, `
+  return item('calls', `ts-${x.id}`, d.color, d.ic, `${x.label} ${t('transcripts')}`, x.connected ? t('Connected') : x.configured ? t('Set up — sign in to connect') : t('Fetch the platform’s own transcript of a meeting, with the names of who spoke'), x.connected, `
     <div class="small muted">${t(d.hint)}</div>
     ${field(`ts-id-${x.id}`, t('Client ID'), `<input id="ts-id-${x.id}" value="${esc(c.clientId || '')}" autocomplete="off" spellcheck="false">`)}
     ${x.id !== 'teams' ? field(`ts-secret-${x.id}`, t('Client secret'), `<input id="ts-secret-${x.id}" type="password" value="${c.clientSecret ? MASK : ''}" autocomplete="off">`) : field('ts-tenant-teams', t('Tenant (organizations, common or an id)'), `<input id="ts-tenant-teams" value="${esc(c.tenant || 'organizations')}" autocomplete="off">`)}
@@ -115,9 +112,74 @@ function transcriptCard(x, s) {
     <div class="xsmall muted">${t('Experimental: not yet tried against the real platform. It reads the transcript of a meeting only when you ask for it.')}</div>`);
 }
 
+// The page is a catalogue: a search, category chips, and one row per integration (logo, name, one line, Connect / Manage).
+// A row opens in place into its settings, which span the whole width. What is open, the search and the chosen category
+// survive a redraw (saving a key redraws the page).
+const CATS = [['calendar', 'Calendar'], ['notes', 'Notes & tasks'], ['calls', 'Calls & voice'], ['automation', 'Automation'], ['import', 'Import']];
+const view = { open: '', cat: 'all', q: '' };
+
 // title and sub are plain text (sub can carry a Discord channel name or a Notion page title: anybody's words)
-function card(key, color, ic, title, sub, connected, body) {
-  return `<section class="panel int-card" data-int="${key}"><div class="head"><span class="int-logo" style="background:${color}">${icon(ic)}</span><div class="grow"><h3 style="font-size:16px">${esc(title)}</h3><div class="small muted">${esc(sub)}</div></div>${connected ? `<span class="badge ok">${icon('check', 'sm')} ${t('On')}</span>` : ''}</div>${body}</section>`;
+function item(cat, key, color, ic, title, sub, connected, body, { action } = {}) {
+  return { cat, key, color, ic, title, sub, connected, body, action };
+}
+
+const logo = (it, cls = '') => `<span class="int-logo${cls}" style="--int:${it.color}" aria-hidden="true">${icon(it.ic)}</span>`;
+const catName = (id) => t((CATS.find((c) => c[0] === id) || [id, id])[1]);
+
+function row(it) {
+  const open = view.open === it.key;
+  const btn = it.action || `<button type="button" class="btn sm" data-int-open="${it.key}" aria-expanded="${open}" aria-controls="int-body-${it.key}">${open ? t('Close') : it.connected ? t('Manage') : t('Connect')}</button>`;
+  return `<section class="int-item${open ? ' open' : ''}" data-int="${it.key}" data-cat="${it.cat}" data-on="${it.connected ? 1 : 0}" data-find="${esc(`${it.title} ${it.sub} ${catName(it.cat)}`.toLowerCase())}">
+    <div class="int-row">${logo(it)}<div class="int-txt"><h3>${esc(it.title)}</h3><div class="int-sub">${it.connected ? `<span class="int-on" title="${t('Connected')}"></span>` : ''}<span class="ellipsis">${esc(it.sub)}</span></div></div>${btn}</div>
+    ${it.body ? `<div class="int-body" id="int-body-${it.key}" ${open ? '' : 'hidden'}>${it.body}</div>` : ''}</section>`;
+}
+
+function page(items) {
+  const on = items.filter((it) => it.connected);
+  const chip = (id, label, n) => `<button type="button" class="chip${view.cat === id ? ' on' : ''}" data-int-cat="${id}" aria-pressed="${view.cat === id}">${label}${n === undefined ? '' : ` <span class="faint">${n}</span>`}</button>`;
+  return `<div class="page int-page">
+    <div class="page-head"><div><h1>${t('Integrations')}</h1><div class="sub">${t('Bring meetings in from other tools and send notes out to them. Keys are stored only on this computer.')}</div></div>
+      ${on.length ? `<button type="button" class="int-count" data-int-cat="connected" title="${esc(on.map((it) => it.title).join(', '))}"><span class="int-stack">${on.slice(0, 4).map((it) => logo(it, ' xs')).join('')}</span>${t('{n} connected', { n: on.length })}${icon('chevright', 'sm')}</button>` : ''}</div>
+    <div class="int-tools">
+      <div class="search-in">${icon('search', 'sm')}<input id="int-q" type="search" value="${esc(view.q)}" placeholder="${t('Search integrations')}" aria-label="${t('Search integrations')}" autocomplete="off"></div>
+      <div class="chips" role="group" aria-label="${t('Show')}">${chip('all', t('All'))}${on.length ? chip('connected', t('Connected'), on.length) : ''}${CATS.map(([id]) => chip(id, catName(id))).join('')}</div>
+    </div>
+    ${CATS.map(([id]) => { const list = items.filter((it) => it.cat === id); return list.length ? `<div class="int-sec" data-sec="${id}"><h2>${catName(id)}</h2><div class="int-grid">${list.map(row).join('')}</div></div>` : ''; }).join('')}
+    <div class="empty" id="int-none" hidden><p>${t('No integration matches.')}</p></div>
+  </div>`;
+}
+
+// Search and chips only hide rows: nothing is redrawn, so a half-typed key in an open row is kept.
+function applyFilter(main) {
+  const q = view.q.trim().toLowerCase();
+  let shown = 0;
+  $$('.int-item', main).forEach((el) => {
+    const ok = (view.cat === 'all' || (view.cat === 'connected' ? el.dataset.on === '1' : el.dataset.cat === view.cat)) && (!q || el.dataset.find.includes(q));
+    el.hidden = !ok;
+    if (ok) shown++;
+  });
+  $$('.int-sec', main).forEach((sec) => { sec.hidden = !$$('.int-item', sec).some((el) => !el.hidden); });
+  $$('.chip[data-int-cat]', main).forEach((c) => { c.classList.toggle('on', c.dataset.intCat === view.cat); c.setAttribute('aria-pressed', String(c.dataset.intCat === view.cat)); });
+  const none = $('#int-none', main);
+  if (none) none.hidden = shown > 0;
+}
+
+function toggleRow(main, key) {
+  const was = view.open;
+  view.open = was === key ? '' : key;
+  for (const k of [was, view.open]) {
+    const el = k && main.querySelector(`.int-item[data-int="${CSS.escape(k)}"]`);
+    if (!el) continue;
+    const open = view.open === k, btn = $('[data-int-open]', el), body = $('.int-body', el);
+    el.classList.toggle('open', open);
+    if (body) body.hidden = !open;
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = open ? t('Close') : el.dataset.on === '1' ? t('Manage') : t('Connect');
+    }
+  }
+  const el = view.open && main.querySelector(`.int-item[data-int="${CSS.escape(view.open)}"]`);
+  if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 async function loadTeams(ints) {
@@ -131,7 +193,10 @@ let rpcPoll = null;   // the Discord card shows which call you are in, live
 function bind(main, ints) {
   // this page's lifetime (app.js route()): a redraw that comes after the user left would draw Integrations over the next page
   const { alive, signal } = S.route;
-  const redraw = () => (alive() ? render(main, { alive }) : null);
+  const redraw = () => { if (alive()) render(main, { alive }).catch(fail); };
+  applyFilter(main);
+  const q = $('#int-q', main);
+  q.oninput = () => { view.q = q.value; applyFilter(main); };
   clearInterval(rpcPoll);
   signal.addEventListener('abort', () => clearInterval(rpcPoll), { once: true });
   rpcPoll = setInterval(async () => {
@@ -141,6 +206,10 @@ function bind(main, ints) {
   }, 3000);
   const status = (id, ok, msg) => { const el = $(id, main); if (el) { el.textContent = `${ok ? '✓' : '✗'} ${msg}`; el.style.color = ok ? 'var(--ok)' : 'var(--danger)'; } };
   main.onclick = async (e) => {
+    const cat = e.target.closest('[data-int-cat]');
+    if (cat) { view.cat = view.cat === cat.dataset.intCat && cat.dataset.intCat !== 'all' ? 'all' : cat.dataset.intCat; applyFilter(main); return; }
+    const op = e.target.closest('[data-int-open]');
+    if (op) { toggleRow(main, op.dataset.intOpen); return; }
     const gm = e.target.closest('[data-gmode]');
     if (gm) { $$('[data-gmode]', main).forEach((b) => b.setAttribute('aria-selected', String(b === gm))); $$('[data-gpane]', main).forEach((p) => { p.hidden = p.dataset.gpane !== gm.dataset.gmode; }); return; }
     const b = e.target.closest('button');
@@ -237,10 +306,10 @@ function bind(main, ints) {
       } else if (a === 'hook-add') await addHook(main, redraw);
       else if (b.dataset.hookTest) { const r = await api('POST', `/api/integrations/webhooks/${b.dataset.hookTest}/test`); done(t('Delivered (HTTP {s})', { s: r.status })); }
       else if (b.dataset.hookDel) { await save({ webhooks: S.settings.webhooks.filter((w) => w.id !== b.dataset.hookDel) }); redraw(); }
-      else if (a === 'import-notion') openImport({ tab: 'notion' });
-      else if (a === 'import-linear') openImport({ tab: 'linear' });
-      else if (a === 'import-obsidian') openImport({ tab: 'obsidian' });
-      else if (a === 'import-files') openImport();
+      else if (a === 'import-notion') await openImport({ tab: 'notion' });
+      else if (a === 'import-linear') await openImport({ tab: 'linear' });
+      else if (a === 'import-obsidian') await openImport({ tab: 'obsidian' });
+      else if (a === 'import-files') await openImport();
     } catch (err) {
       fail(err); b.disabled = false;
       const map = { 'n-save': '#n-status', 'l-save': '#l-status', 'o-save': '#o-status', 'g-connect': '#g-status', 'd-save': '#d-status', 'r-save': '#r-status', 'r-auth': '#r-status' };

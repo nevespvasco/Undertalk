@@ -25,7 +25,7 @@ class AppStreamsSource extends AudioSource {
 
   start() {
     this.t0 = this.now();
-    this.refresh();
+    void this.refresh(); // refresh() catches its own failures
     this.pollTimer = setInterval(() => this.refresh(), this.pollMs);
     this.frameTimer = setInterval(() => this.flush(), this.frameMs);
     this.pollTimer.unref?.(); this.frameTimer.unref?.();

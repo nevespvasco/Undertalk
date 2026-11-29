@@ -7,7 +7,7 @@ let offset = 0; // weeks from now
 export async function render(main, { alive = () => true } = {}) {
   const from = dayStart() + offset * 7 * 86400000, to = from + 7 * 86400000;
   const [cal, prefs, past] = await Promise.all([
-    api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=${offset === 0 ? '0' : '0'}`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),
+    api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=0`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),
     api('GET', '/api/calendar/prefs').catch(() => ({})),
     api('GET', '/api/meetings?limit=300').catch(() => []),
   ]);
@@ -31,21 +31,21 @@ export async function render(main, { alive = () => true } = {}) {
     if (!b) return;
     const a = b.dataset.act;
     try {
-      if (a === 'prev') { offset--; render(main); }
-      else if (a === 'next') { offset++; render(main); }
-      else if (a === 'today') { offset = 0; render(main); }
-      else if (a === 'refresh') { await api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=1`); render(main); }
+      if (a === 'prev') { offset--; await render(main); }
+      else if (a === 'next') { offset++; await render(main); }
+      else if (a === 'today') { offset = 0; await render(main); }
+      else if (a === 'refresh') { await api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=1`); await render(main); }
       else if (a === 'mode') {
-        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); render(main); };
+        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); await render(main); };
         menu(b, [{ label: t('Capture all'), selected: mode === 'all', run: () => set('all') }, { label: t('Only the ones I switch on'), selected: mode === 'selected', run: () => set('selected') }, { label: t('Off — just remind me'), selected: mode === 'off', run: () => set('off') }], { align: 'end' });
-      } else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
+      } else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
     } catch (err) { fail(err); }
   };
   main.onchange = async (e) => {
     if (!e.target.matches('[data-cap]')) return;
     try {
       await api('PUT', `/api/calendar/prefs/${encodeURIComponent(e.target.dataset.cap)}`, { capture: e.target.checked });
-      if (e.target.checked && mode === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main); }
+      if (e.target.checked && mode === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); await render(main); }
       else done(e.target.checked ? t('Will record when it starts') : t('Won’t record automatically'));
     } catch (err) { fail(err); }
   };

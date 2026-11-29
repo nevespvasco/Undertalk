@@ -130,7 +130,7 @@ async function stickyAction(el, a) {
   buttons.forEach((b) => { b.disabled = true; });
   try { await a.run(); if (a.keep) buttons.forEach((b) => { b.disabled = false; }); else el.remove(); } catch (e) { buttons.forEach((b) => { b.disabled = false; }); fail(e); }
 }
-export const fail = (e) => { console.error(e?.stack || (e?.name ? `${e.name}: ${e.message}` : e));   // a DOMException otherwise logs as "[object DOMException]"
+export const fail = (e) => { console.error(e?.stack || (e?.name ? `${e.name}: ${e.message}` : e));   // NOSONAR the renderer's devtools console, not a server log; a DOMException otherwise logs as "[object DOMException]"
   return toast(e?.message ? e.message : String(e), { error: true, timeout: 9000 }); };
 export const done = (msg = t('Done')) => toast(msg, { ok: true, timeout: 3000 });
 
@@ -399,8 +399,8 @@ async function openDate(inp, anchor = inp) {
 }
 const ownDate = (el) => el?.tagName === 'INPUT' && el.type === 'date' && !el.disabled && !el.readOnly && !el.closest('[data-native]');
 // stopPropagation: the menu's own outside-press handler below would otherwise close the calendar on the press that opened it
-document.addEventListener('mousedown', (e) => { if (e.button === 0 && ownDate(e.target) && e.target.offsetParent) { e.preventDefault(); e.stopPropagation(); e.target.focus(); if (openAnchor === e.target) closeMenu(); else openDate(e.target); } }, true);
-document.addEventListener('keydown', (e) => { if (ownDate(e.target) && (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); openDate(e.target); } }, true);
+document.addEventListener('mousedown', (e) => { if (e.button === 0 && ownDate(e.target) && e.target.offsetParent) { e.preventDefault(); e.stopPropagation(); e.target.focus(); if (openAnchor === e.target) closeMenu(); else openDate(e.target).catch(fail); } }, true);
+document.addEventListener('keydown', (e) => { if (ownDate(e.target) && (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); openDate(e.target).catch(fail); } }, true);
 export { openDate };
 
 // Every <select> opens the app's own list instead of the system one (which ignores the theme): same value, same
@@ -424,15 +424,15 @@ async function openSelect(sel) {
   sel.dispatchEvent(new Event('change', { bubbles: true }));
 }
 const ownSelect = (el) => el?.tagName === 'SELECT' && !el.multiple && !el.disabled && el.size <= 1 && !el.closest('[data-native]');
-document.addEventListener('mousedown', (e) => { if (e.button === 0 && ownSelect(e.target)) { e.preventDefault(); e.stopPropagation(); e.target.focus(); if (openAnchor === e.target) closeMenu(); else openSelect(e.target); } }, true);
-document.addEventListener('keydown', (e) => { if (ownSelect(e.target) && (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); openSelect(e.target); } }, true);
+document.addEventListener('mousedown', (e) => { if (e.button === 0 && ownSelect(e.target)) { e.preventDefault(); e.stopPropagation(); e.target.focus(); if (openAnchor === e.target) closeMenu(); else openSelect(e.target).catch(fail); } }, true);
+document.addEventListener('keydown', (e) => { if (ownSelect(e.target) && (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown'))) { e.preventDefault(); openSelect(e.target).catch(fail); } }, true);
 // A click on a field's label opens its list, as it would a native select
 document.addEventListener('click', (e) => {
   const lb = e.target.closest?.('label[for]');
   const sel = lb && document.getElementById(lb.htmlFor);
   if (!ownSelect(sel)) return;
   e.preventDefault(); sel.focus();
-  if (openAnchor !== sel) openSelect(sel);
+  if (openAnchor !== sel) openSelect(sel).catch(fail);
 }, true);
 
 // ---------- small components ----------

@@ -134,7 +134,7 @@ class JobRunner {
     } catch (err) {
       try { this.queue.fail(job.id, err, { retry: !err?.permanent }); } catch { /* as above */ }
       this.onError?.(job, err);
-      if (timedOut && handled) {
+      if (timedOut && handled !== null) {
         this.overrun.set(job.kind, (this.overrun.get(job.kind) || 0) + 1);
         const ended = () => { const n = (this.overrun.get(job.kind) || 1) - 1; if (n) this.overrun.set(job.kind, n); else this.overrun.delete(job.kind); this.kick(); };
         handled.then(ended, ended);

@@ -38,11 +38,11 @@ export async function render(main) {
     const s = e.target.closest('[data-st]');
     if (s) { st.status = s.dataset.st; $$('[data-st]', main).forEach((b) => b.setAttribute('aria-selected', String(b === s))); return load().catch(fail); }
     const g = e.target.closest('[data-act="group"]');
-    if (g) return menu(g, [['meeting', t('By meeting')], ['owner', t('By owner')], ['due', t('By due date')]].map(([v, l]) => ({ label: l, selected: st.group === v, run: () => { st.group = v; render(main); } })));
+    if (g) return menu(g, [['meeting', t('By meeting')], ['owner', t('By owner')], ['due', t('By due date')]].map(([v, l]) => ({ label: l, selected: st.group === v, run: () => { st.group = v; render(main).catch(fail); } })));
     const del = e.target.closest('[data-del]');
     if (del) { try { const gone = rows.find((a) => a.id === del.dataset.del); await api('DELETE', `/api/actions/${del.dataset.del}`); rows = rows.filter((a) => a.id !== del.dataset.del); draw(); window.dispatchEvent(new Event('wb:refresh')); offerUndo(gone, () => load()); } catch (err) { fail(err); } return; }
     const lin = e.target.closest('[data-linear]');
-    if (lin) { lin.disabled = true; try { const r = await api('POST', `/api/notes/${lin.dataset.linear}/send`, { target: 'linear', mode: 'actions' }); toast(t('{n} Linear issues created', { n: r.issues.length }), { ok: true }); load(); } catch (err) { fail(err); lin.disabled = false; } }
+    if (lin) { lin.disabled = true; try { const r = await api('POST', `/api/notes/${lin.dataset.linear}/send`, { target: 'linear', mode: 'actions' }); toast(t('{n} Linear issues created', { n: r.issues.length }), { ok: true }); load().catch(fail); } catch (err) { fail(err); lin.disabled = false; } }
   };
   main.onchange = async (e) => {
     if (!e.target.matches('.cbx')) return;

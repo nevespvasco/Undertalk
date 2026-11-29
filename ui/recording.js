@@ -137,7 +137,7 @@ recbar.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-rec]');
   if (!b) return;
   if (b.dataset.rec === 'consent') { consentMenu(b); return; }
-  if (b.dataset.rec === 'translate') { translateMenu(b); return; }
+  if (b.dataset.rec === 'translate') { translateMenu(b).catch(fail); return; }
   if (b.dataset.rec === 'mute') { api('POST', '/api/recording/mic-mute', { muted: !S.rec.micMuted }).catch(fail); return; }
   try { if (b.dataset.rec === 'stop') await stopRecording(); else await api('POST', `/api/recording/${S.rec.paused ? 'resume' : 'pause'}`); } catch (err) { fail(err); }
 });
@@ -165,7 +165,7 @@ export function syncRec(st) {
   if (st?.active) S.rec = { consent: S.rec.noteId === st.noteId ? S.rec.consent : undefined, active: true, noteId: st.noteId, paused: st.paused, finalizing: st.finalizing, stage: st.stage || null, micMuted: !!st.micMuted, micAvailable: st.micAvailable !== false, baseMs: st.elapsedMs, base: Date.now(), elapsedMs: st.elapsedMs, aec: st.echo?.cancellation || null };
   else S.rec = { active: false };
   renderRecbar(); renderTop();
-  if (st?.active && !S.rec.consent) loadRecConsent(st.noteId);
+  if (st?.active && !S.rec.consent) void loadRecConsent(st.noteId);
 }
 
 export async function handleCaptureRequest(d) {
@@ -181,7 +181,7 @@ export async function handleCaptureRequest(d) {
 export function recEvents({ renderTopbar }) {
   renderTop = renderTopbar;
   return {
-    'recording.started': (d) => { S.detectToast?.remove(); S.detectToast = null; S.startingToast?.remove(); S.startingToast = null; S.rec = { micMuted: false, micAvailable: !(d.channels && !d.channels.includes('mic')), active: true, noteId: d.noteId, paused: false, baseMs: 0, base: Date.now(), elapsedMs: 0, aec: d.echoCancellation || null }; S.liveText = ''; S.liveDraft = ''; renderRecbar(); renderTopbar(); bump(); loadRecConsent(d.noteId); },
+    'recording.started': (d) => { S.detectToast?.remove(); S.detectToast = null; S.startingToast?.remove(); S.startingToast = null; S.rec = { micMuted: false, micAvailable: !(d.channels && !d.channels.includes('mic')), active: true, noteId: d.noteId, paused: false, baseMs: 0, base: Date.now(), elapsedMs: 0, aec: d.echoCancellation || null }; S.liveText = ''; S.liveDraft = ''; renderRecbar(); renderTopbar(); bump(); void loadRecConsent(d.noteId); },
     'recording.mic-muted': (d) => { if (S.rec.active && S.rec.noteId === d.noteId) { S.rec.micMuted = d.muted; renderRecbar(); } },
     'recording.paused': () => { S.liveDraft = ''; S.drafts = {}; S.rec.paused = true; S.rec.baseMs = S.rec.elapsedMs; renderRecbar(); },
     'recording.resumed': () => { S.rec.paused = false; S.rec.base = Date.now(); renderRecbar(); },

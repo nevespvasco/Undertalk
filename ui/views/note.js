@@ -35,7 +35,7 @@ export async function render(main, { parts, params, signal = S.route.signal, ali
   if (wantTr && trOn()) await trSelect(wantTr, { render: false });
   if (preflightOn(N.note, N.segs)) await warmPreflight();   // the devices and languages its chips list
   if (!alive()) return;
-  main.innerHTML = `<div class="page">${header()}<div class="note-grid"><div class="tabcard"><div class="tabs" role="tablist">${TABS.map(([k, l, ic]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${N.tab === k}">${icon(ic, 'sm')}${t(l)}<span class="badge" data-count="${k}">${count(k)}</span></button>`).join('')}</div><div class="tabbody" id="tabbody"></div></div><aside class="note-aside" id="aside"></aside></div></div>`;
+  main.innerHTML = `<div class="page">${header()}<div class="note-grid"><div class="tabcard"><div class="tabs" role="tablist">${TABS.map(([k, l, ic]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${N.tab === k}" title="${t(l)}">${icon(ic, 'sm')}<span class="tab-l">${t(l)}</span><span class="badge" data-count="${k}">${count(k)}</span></button>`).join('')}</div><div class="tabbody" id="tabbody"></div></div><aside class="note-aside" id="aside"></aside></div></div>`;
   $$('[data-count]', main).forEach((b) => { if (!b.textContent) b.hidden = true; });
   renderTab(); renderAside();
   bind(main);
@@ -569,7 +569,7 @@ function renderAside() {
     ${linkedPanel()}
     <section class="panel" id="rel-mail" hidden></section>
     ${N.related.length ? `<section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Related meetings')}</h3></div><div class="list">${N.related.map((r) => meetingRow(r, { snippet: esc(r.reasons.join(' · ')) })).join('')}</div></section>` : ''}`;
-  loadRelatedMail(box);
+  void loadRelatedMail(box);   // it reports nothing: a failure just leaves the panel hidden
   box.prepend(assistantSlot(N.id));   // the same node every time: a suggestion being written survives the redraw
   if (box.scrollTop !== keepTop) box.scrollTop = keepTop;
   fitLive();
@@ -592,7 +592,7 @@ async function loadRelatedMail(box) {
       ${rel.length ? `<div class="stack tight">${rel.map((r) => `<div class="row small" style="gap:8px;align-items:center"><a class="grow ellipsis" href="#/documents/${r.id}" title="${esc(r.why === 'attendee' ? t('Mail with someone who was in this meeting') : r.why === 'linked' ? t('You linked it') : t('Matches the meeting'))}">${icon('mail', 'sm')} ${esc(r.title)}</a><span class="xsmall muted">${fmtDate(r.at, { day: 'numeric', month: 'short' })}</span><button class="btn xs ghost" data-unlink="${r.id}" title="${t('Not related')}">${icon('x', 'sm')}</button></div>`).join('')}</div><div class="xsmall muted mt-s">${t('Only from sources that allow it.')}</div>` : ''}`;
     slot.onclick = async (e) => {
       const u = e.target.closest('[data-unlink]');
-      if (u) { try { await api('PUT', `/api/notes/${id}/related/${u.dataset.unlink}`, { state: 'unlinked' }); loadRelatedMail(box); } catch (err) { fail(err); } return; }
+      if (u) { try { await api('PUT', `/api/notes/${id}/related/${u.dataset.unlink}`, { state: 'unlinked' }); await loadRelatedMail(box); } catch (err) { fail(err); } return; }
       if (e.target.closest('[data-recap]')) {
         const { composeMail } = await import('../compose.js');
         await composeMail({ sourceId: mailer.id, to: emails, subject: `${t('Recap')}: ${N.note.title || t('our meeting')}`, body: N.note.summary || N.note.body, title: t('Email the recap'), canSuggest: false });
@@ -630,7 +630,7 @@ function bind(main) {
   // and one click on Add would create the task once per visit.
   main.onkeydown = (e) => {
     if (e.target.matches?.('.act-row .act-text')) {
-      if (e.key === 'Enter') { e.preventDefault(); saveAction(); }
+      if (e.key === 'Enter') { e.preventDefault(); saveAction().catch(fail); }
       else if (e.key === 'Escape') { e.preventDefault(); N.editAction = null; rerenderActions(); }
     }
   };
@@ -649,7 +649,7 @@ function bind(main) {
   main.onclick = async (e) => {
     const tab = e.target.closest('[data-tab]');
     if (tab) { N.tab = tab.dataset.tab; history.replaceState(null, '', `#/note/${N.id}?tab=${N.tab}`); renderTab(); return; }
-    if (e.target.closest('[data-merge-speakers]')) { mergeSpeakers(); return; }
+    if (e.target.closest('[data-merge-speakers]')) { await mergeSpeakers(); return; }
     const pick = e.target.closest('[data-act="a-pick"], [data-act="a-owner"]');
     if (pick) {
       const add = pick.dataset.act === 'a-pick';
@@ -666,7 +666,7 @@ function bind(main) {
     if (tv) { N.tr.view = tv.dataset.trView; renderTab(); return; }
     if (e.target.closest('[data-tr-cancel]')) { const j = N.tr.job; N.tr.job = null; if (j) await api('POST', `/api/notes/${N.id}/translate/cancel`, { lang: j.lang }).catch(() => {}); renderTab(); return; }
     const gn = e.target.closest('[data-guess-names]');
-    if (gn) { guessNames(gn); return; }
+    if (gn) { await guessNames(gn); return; }
     const sy = e.target.closest('[data-suggest-yes]'), sn = e.target.closest('[data-suggest-no]');
     if (sy || sn) { await answerSuggestion((sy || sn).dataset[sy ? 'suggestYes' : 'suggestNo'], !!sy); return; }
     const cn = e.target.closest('[data-confirm-name]');
@@ -674,7 +674,7 @@ function bind(main) {
     const rn = e.target.closest('[data-reject-name]');
     if (rn) { await dropGuess(rn.dataset.rejectName); return; }
     const ren = e.target.closest('[data-rename]');
-    if (ren) { if (ren.dataset.rename) renameSpeaker(ren.dataset.rename); return; }
+    if (ren) { if (ren.dataset.rename) await renameSpeaker(ren.dataset.rename); return; }
     const un = e.target.closest('[data-untag]');
     if (un) { e.preventDefault(); await setTags(N.tags.map((x) => x.name).filter((x) => x !== un.dataset.untag)); return; }
     const ut = e.target.closest('[data-untopic]');
@@ -693,17 +693,17 @@ function bind(main) {
       else if (a === 'stop') await stopRecording();
       else if (a === 'pause') await api('POST', `/api/recording/${S.rec.paused ? 'resume' : 'pause'}`);
       else if (a === 'mute') await api('POST', '/api/recording/mic-mute', { muted: !S.rec.micMuted });
-      else if (a === 'share') openExport(N.id);
+      else if (a === 'share') await openExport(N.id);
       else if (a === 'more') moreMenu(btn, main);
-      else if (a === 'add-tag') addTag();
+      else if (a === 'add-tag') await addTag();
       else if (a === 'external') externalMenu(btn, main);
       else if (a === 'enhance') await enhance();
       else if (a === 'insights') await analyse(btn);
       else if (a === 'copy-summary') { await navigator.clipboard.writeText(N.note.summary); done(t('Copied')); }
       else if (a === 'edit-summary') { $('#summary').innerHTML = `<textarea id="summary-edit" class="editor" style="min-height:40vh">${esc(N.note.summary)}</textarea>`; btn.outerHTML = `<button class="btn sm" data-act="done-edit">${icon('check', 'sm')} ${t('Done')}</button>`; $('#summary-edit').focus(); }
       else if (a === 'done-edit') renderTab();
-      else if (a === 'offer-hide') { try { localStorage.setItem(`wb.offer.hide.${N.id}`, '1'); } catch { /* shown again next time */ } btn.closest('.offer-line')?.remove(); fitLive?.(); }
-      else if (a === 'offer-fetch') { N.offer = await api('POST', `/api/notes/${N.id}/platform-transcript`); renderTab(); refreshOffer(); }
+      else if (a === 'offer-hide') { try { localStorage.setItem(`wb.offer.hide.${N.id}`, '1'); } catch { /* shown again next time */ } btn.closest('.offer-line')?.remove(); fitLive(); }
+      else if (a === 'offer-fetch') { N.offer = await api('POST', `/api/notes/${N.id}/platform-transcript`); renderTab(); await refreshOffer(); }
       else if (a === 'copy-transcript') { await navigator.clipboard.writeText(N.segs.map((s) => `${label(s)} [${fmtClock(s.startMs)}] ${s.text}`).join('\n')); done(t('Copied')); }
       else if (a === 'copy-seg') { const s = N.segs.find((x) => x.id === Number(btn.closest('.seg').dataset.id)); await navigator.clipboard.writeText(`“${s.text}” — ${label(s)}`); done(t('Copied')); }
       else if (a === 'star') await toggleStar(btn.closest('.seg'));
@@ -1021,16 +1021,16 @@ function handleEvent(main, type, d) {
     $$('.seg').forEach((el) => { if (d.ids.includes(Number(el.dataset.id))) el.remove(); });
   } else if (['recording.started', 'recording.stopped', 'recording.paused', 'recording.resumed', 'recording.mic-muted', 'recording.finalizing'].includes(type) && (mine(d.noteId) || type !== 'recording.started')) {
     if (type === 'recording.finalizing' || type === 'recording.stopped') syncFinishing();
-    if (type === 'recording.stopped' && mine(d.noteId)) { reloadOverview(main).then(reloadTranscript); }
+    if (type === 'recording.stopped' && mine(d.noteId)) { reloadOverview(main).then(reloadTranscript).catch((e) => console.warn('background refresh failed', e)); }
     else { refreshHeader(main); if (['transcript', 'notes'].includes(N.tab)) { const tb = $('.tb', main); if (tb) { const first = tb.querySelector('[data-act="record"], [data-act="mute"], [data-act="pause"], [data-act="finishing"]'); if (first) { const wrap = document.createElement('span'); wrap.innerHTML = recControls(); tb.querySelectorAll('[data-act="record"],[data-act="mute"],[data-act="pause"],[data-act="stop"],[data-act="finishing"]').forEach((x) => x.remove()); tb.prepend(...wrap.childNodes); } } } }
   } else if (type === 'speakers.updated' && mine(d.noteId)) {
     debouncedSpeakers();
   } else if (['note.insights', 'import.done'].includes(type) && mine(d.id || d.noteId)) {
-    reloadOverview(main).then(() => type === 'import.done' && reloadTranscript());
+    reloadOverview(main).then(() => type === 'import.done' && reloadTranscript()).catch((e) => console.warn('background refresh failed', e));
   } else if (type === 'note.updated' && mine(d.id) && !S.streaming && !main.contains(document.activeElement)) {
-    api('GET', `/api/notes/${N.id}`).then((n) => { const keep = N.note.body; Object.assign(N.note, n, { body: N.tab === 'notes' ? keep : n.body }); if (N.tab === 'summary') renderTab(); const ti = $('.title-input', main); if (ti && document.activeElement !== ti) ti.value = n.title; });
+    api('GET', `/api/notes/${N.id}`).then((n) => { const keep = N.note.body; Object.assign(N.note, n, { body: N.tab === 'notes' ? keep : n.body }); if (N.tab === 'summary') renderTab(); const ti = $('.title-input', main); if (ti && document.activeElement !== ti) ti.value = n.title; }).catch((e) => console.warn('background refresh failed', e));
   } else if (type === 'knowledge.changed' && (d.what === 'glossary') ) {
-    api('GET', `/api/notes/${N.id}/overview`).then((ov) => { N.glossary = ov.glossary; renderAside(); });
+    api('GET', `/api/notes/${N.id}/overview`).then((ov) => { N.glossary = ov.glossary; renderAside(); }).catch((e) => console.warn('background refresh failed', e));
   }
 }
 // Voices named, relabelled or merged (during a recording too: a voice coming on renames the lines already drawn). The lines keep

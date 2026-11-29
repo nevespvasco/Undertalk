@@ -6,6 +6,8 @@ const { MODELS, LEGACY, byId } = require('./voice-models');
 const { semitones } = require('../audio/features');
 const { displayFor, describe } = require('./display');
 const { nameKey } = require('../meet/protocol');
+// the default sort order (UTF-16 code units), written out: not localeCompare, so keys made before still compare equal
+const byCodeUnit = (a, b) => { if (a < b) return -1; return a > b ? 1 : 0; };
 
 const PITCH_VETO = 4;   // semitones: two voices this far apart in pitch are never the same person
 // A voice print is biometric data: it is saved only on the say-so of someone, and the profile records whose.
@@ -76,7 +78,7 @@ class Speakers {
     for (const r of rows) if (r.speakerId && r.speakerName && !names.has(r.speakerId)) names.set(r.speakerId, r.speakerName);
     return {
       map,
-      shown: [...map].filter(([, v]) => v.shown).map(([id]) => id).sort().join(','),
+      shown: [...map].filter(([, v]) => v.shown).map(([id]) => id).sort((a, b) => byCodeUnit(String(a), String(b))).join(','),
       of: (speakerId, speaker) => describe(map, { speakerId, speaker, speakerName: names.get(speakerId) || '' }, { userName }),
     };
   }

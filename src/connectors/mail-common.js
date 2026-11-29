@@ -65,7 +65,7 @@ function effectiveFilter(source, items) {
 }
 
 // ---------- threads ----------
-const REPLY_PREFIX = /^\s*(?:(?:re|fwd?|aw|wg|res|rv|enc|tr|sv|vs|antw)\s*(?:\[\d+\])?\s*:\s*)+/i;
+const REPLY_PREFIX = /^\s*(?:(?:re|fwd?|aw|wg|res|rv|enc|tr|sv|vs|antw)\s*(?:\[\d+\]\s*)?:\s*)+/i;
 const normalizeSubject = (s) => String(s || '').replace(REPLY_PREFIX, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 // Which thread does a message belong to? { messageId, inReplyTo, references: [ids], subject } -> { key, root, subject }

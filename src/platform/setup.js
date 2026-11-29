@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 // Is `cmd` on the PATH? `cmd` is always a literal from this file, never user input.
 function which(cmd, platform = process.platform) {
   return new Promise((resolve) => {
-    const p = platform === 'win32' ? spawn('where', [cmd], { stdio: 'ignore', windowsHide: true }) : spawn('sh', ['-c', `command -v ${cmd}`], { stdio: 'ignore' });
+    const p = platform === 'win32' ? spawn('where', [cmd], { stdio: 'ignore', windowsHide: true }) : spawn('sh', ['-c', `command -v ${cmd}`], { stdio: 'ignore' }); // NOSONAR the point is to look the tool up on the person's PATH; cmd is a literal from this file
     p.on('error', () => resolve(false));
     p.on('close', (code) => resolve(code === 0));
   });

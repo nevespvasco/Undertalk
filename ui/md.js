@@ -9,14 +9,19 @@ const emphasis = (s) => s.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, a, b) => `
   .replace(/~~([^~]+)~~/g, '<del>$1</del>');
 const link = (href, html) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${html}</a>`;
 
+// The placeholder mark is NUL, made at run time so no regex literal has to carry a control character.
+const NUL = String.fromCodePoint(0);
+const HELD = new RegExp(`${NUL}(\\d+)${NUL}`, 'g');
+const BARE_URL = new RegExp(`(^|[\\s(])(https?:\\/\\/[^\\s<)${NUL}]+)`, 'g');
+
 function inline(text) {
   const kept = [];
-  const hold = (html) => `\u0000${kept.push(html) - 1}\u0000`;
-  const back = (s) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
-  let s = esc(text).replace(/\u0000/g, '');   // a NUL in the text could otherwise name a held piece
+  const hold = (html) => `${NUL}${kept.push(html) - 1}${NUL}`;
+  const back = (s) => s.replace(HELD, (_, i) => kept[i]);
+  let s = esc(text).replaceAll(NUL, '');   // a NUL in the text could otherwise name a held piece
   s = s.replace(/`([^`]+)`/g, (_, c) => hold(`<code>${c}</code>`));
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_, label, href) => hold(link(href, back(emphasis(label)))));
-  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)\u0000]+)/g, (_, pre, href) => pre + hold(link(href, href)));
+  s = s.replace(BARE_URL, (_, pre, href) => pre + hold(link(href, href)));
   return back(emphasis(s));
 }
 

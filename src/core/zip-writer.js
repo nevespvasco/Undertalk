@@ -16,7 +16,7 @@ function zip(files, { now = new Date() } = {}) {
   let offset = 0;
   const { time, date } = dosTime(now);
   for (const f of files) {
-    let name = String(f.name).replace(/\\/g, '/').replace(/^\/+|\.\.\//g, '');
+    let name = String(f.name).replace(/\\/g, '/').replace(/(?:^\/+)|(?:\.\.\/)/g, '');
     for (let i = 2; used.has(name.toLowerCase()); i++) name = String(f.name).replace(/(\.[^./]+)?$/, ` (${i})$1`);
     used.add(name.toLowerCase());
     const data = Buffer.isBuffer(f.data) ? f.data : Buffer.from(String(f.data), 'utf8');

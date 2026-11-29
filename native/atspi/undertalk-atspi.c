@@ -27,7 +27,7 @@ static long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t)
 
 static void json_str(GString *g, const char *s) {
   g_string_append_c(g, '"');
-  for (const unsigned char *p = (const unsigned char *)(s ? s : ""); *p; p++) {
+  for (const unsigned char *p = (const unsigned char *)s; p && *p; p++) {   /* NULL: an empty string */
     switch (*p) {
       case '"': g_string_append(g, "\\\""); break;
       case '\\': g_string_append(g, "\\\\"); break;

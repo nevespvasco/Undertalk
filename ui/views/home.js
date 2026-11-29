@@ -72,28 +72,28 @@ export async function render(main, { alive = () => true } = {}) {
     if (m) { mode = m.dataset.mode; $$('[data-mode]', main).forEach((b) => b.setAttribute('aria-selected', String(b === m))); renderMode(); return; }
     const a = e.target.closest('[data-act]')?.dataset.act;
     try {
-      if (a === 'rec') startRecording(null);
-      else if (a === 'import') openImport();
-      else if (a === 'detected') recordDetected(S.detector);
+      if (a === 'rec') await startRecording(null);
+      else if (a === 'import') await openImport();
+      else if (a === 'detected') await recordDetected(S.detector);
       else if (a === 'capture') {
-        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); render(main); };
+        const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); await render(main); };
         menu(e.target.closest('button'), [
           { header: t('Record calendar meetings automatically') },
           { label: t('Capture all'), selected: S.settings.captureCalendar === 'all', run: () => set('all') },
           { label: t('Only the ones I switch on'), selected: S.settings.captureCalendar === 'selected', run: () => set('selected') },
           { label: t('Off — just remind me'), selected: S.settings.captureCalendar === 'off', run: () => set('off') },
         ], { align: 'end' });
-      } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
-      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
-      else if (a === 'nm-start') startFromForm();
-      else if (a === 'nm-upload') openImport();
+      } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
+      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
+      else if (a === 'nm-start') await startFromForm();
+      else if (a === 'nm-upload') await openImport();
     } catch (err) { fail(err); }
   };
   main.onchange = async (e) => {
     if (e.target.matches('[data-cap]')) {
       try {
         await api('PUT', `/api/calendar/prefs/${encodeURIComponent(e.target.dataset.cap)}`, { capture: e.target.checked });
-        if (e.target.checked && S.settings.captureCalendar === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main); }
+        if (e.target.checked && S.settings.captureCalendar === 'off') { S.settings = await api('PUT', '/api/settings', { captureCalendar: 'selected' }); render(main).catch(fail); }
         else done(e.target.checked ? t('Will record when it starts') : t('Won’t record automatically'));
       } catch (err) { fail(err); }
     }

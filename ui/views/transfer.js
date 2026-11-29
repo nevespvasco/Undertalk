@@ -13,12 +13,12 @@ export async function openImport({ files = [], tab = 'files', space = '' } = {})
   const tabs = [['files', t('Files'), 'upload'], ['paste', t('Paste text'), 'file'], ['notion', 'Notion', 'doc'], ['obsidian', 'Obsidian', 'book'], ['linear', 'Linear', 'checksq']];
   return modal({
     title: t('Import meetings'), wide: true,
-    body: `<div class="seg-ctl full" role="tablist">${tabs.map(([k, l, ic]) => `<button type="button" role="tab" data-itab="${k}" aria-selected="${k === tab}">${icon(ic, 'sm')}${esc(l)}</button>`).join('')}</div>
-      <div class="formgrid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    body: `<div class="seg-ctl full dlg-tabs" role="tablist">${tabs.map(([k, l, ic]) => `<button type="button" role="tab" data-itab="${k}" aria-selected="${k === tab}" title="${esc(l)}">${icon(ic, 'sm')}<span class="seg-l">${esc(l)}</span></button>`).join('')}</div>
+      <div class="formgrid">
         <div class="field"><label for="imp-space">${t('Space')}</label><select id="imp-space"><option value="">${t('No space')}</option>${S.spaces.map((s) => `<option value="${s.id}" ${s.id === space ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
         <div class="field"><label for="imp-tags">${t('Tags')}</label><input id="imp-tags" placeholder="${t('e.g. customer, imported')}" list="imp-taglist"><datalist id="imp-taglist">${S.tags.map((tg) => `<option value="${esc(tg.name)}">`).join('')}</datalist></div>
       </div>
-      <div id="imp-body"></div>`,
+      <div id="imp-body" class="stack"></div>`,
     onMount: (d, close) => {
       const body = $('#imp-body', d);
       const opts = () => ({ space: $('#imp-space', d).value, tags: $('#imp-tags', d).value });
@@ -64,15 +64,15 @@ function filesTab(body, opts, close, preset = []) {
   input.onchange = () => run([...input.files]);
   dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
-  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); run([...e.dataTransfer.files]); });
-  if (preset.length) run(preset);
+  dz.addEventListener('drop', (e) => { e.preventDefault(); dz.classList.remove('over'); run([...e.dataTransfer.files]).catch(fail); });
+  if (preset.length) run(preset).catch(fail);
 }
 
 function pasteTab(body, opts, close) {
-  body.innerHTML = `<div class="field" style="margin-bottom:12px"><label for="imp-title">${t('Title')}</label><input id="imp-title" placeholder="${t('Untitled meeting')}"></div>
-    <div class="field"><label for="imp-text">${t('Transcript or notes')}</label><textarea id="imp-text" style="min-height:220px" placeholder="Ana: Let's start with the roadmap…&#10;Rui: Sure, the API is almost done…"></textarea>
+  body.innerHTML = `<div class="field"><label for="imp-title">${t('Title')}</label><input id="imp-title" placeholder="${t('Untitled meeting')}"></div>
+    <div class="field"><label for="imp-text">${t('Transcript or notes')}</label><textarea id="imp-text" class="imp-text" placeholder="Ana: Let's start with the roadmap…&#10;Rui: Sure, the API is almost done…"></textarea>
     <div class="hint">${t('Lines like “Name: text” or “[00:01] Name: text” become a transcript with speakers; anything else is kept as notes.')}</div></div>
-    <div class="row" style="justify-content:flex-end"><button class="btn primary" id="imp-go">${icon('upload', 'sm')} ${t('Import')}</button></div>`;
+    <div class="row dlg-actions" style="justify-content:flex-end"><button class="btn primary" id="imp-go">${icon('upload', 'sm')} ${t('Import')}</button></div>`;
   $('#imp-go', body).onclick = async () => {
     try {
       const r = await api('POST', '/api/import/text', { text: $('#imp-text', body).value, title: $('#imp-title', body).value, space: opts().space });
@@ -92,7 +92,7 @@ function pickerTab(kind, body, opts, close, ints) {
   }
   body.innerHTML = `<div class="search-in" style="max-width:none">${icon('search')}<input id="pk-q" placeholder="${kind === 'linear' ? t('Search issues or type ENG-123') : t('Search…')}"></div>
     <div class="picklist" id="pk-list"><div class="empty"><div class="skel" style="width:60%"></div></div></div>
-    <div class="row between"><span class="small muted" id="pk-count"></span><button class="btn primary" id="pk-go" disabled>${icon('download', 'sm')} ${t('Import selected')}</button></div>`;
+    <div class="row between dlg-actions"><span class="small muted" id="pk-count"></span><button class="btn primary" id="pk-go" disabled>${icon('download', 'sm')} ${t('Import selected')}</button></div>`;
   const list = $('#pk-list', body);
   let items = [];
   const load = async (q = '') => {
@@ -125,7 +125,7 @@ function pickerTab(kind, body, opts, close, ints) {
       if (r.notes.length === 1) go(`#/note/${r.notes[0].id}`); else go('#/meetings?source=' + kind);
     } catch (e) { fail(e); btn.disabled = false; btn.textContent = t('Import selected'); }
   };
-  load('');
+  void load('');
 }
 
 // ---------------- export / share ----------------

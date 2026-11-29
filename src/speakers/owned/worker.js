@@ -114,7 +114,7 @@ async function startLive(m) {
     }
     if (live && !live.finishing) live.timer = setTimeout(tick, live.state.pending(live.src.size()).length ? 0 : (m.pollMs || 1000));
   };
-  tick();
+  void tick(); // tick() reports its own failures as warnings
 }
 
 // Two or more local speakers at once in a new window, for at least 0.5 s: an overlap event, once per stretch.

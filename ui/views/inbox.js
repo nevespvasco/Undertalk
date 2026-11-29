@@ -90,7 +90,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
   await draw();
 
   const act = async (el, what) => {
-    const id = el.dataset.id, type = el.dataset.type;
+    const id = el.dataset.id;
     try {
       if (what === 'accept' || what === 'dismiss') await api('POST', `/api/assertions/${id}/${what}`);
       else if (what === 'done') await api('POST', `/api/assertions/${id}/done`);
@@ -98,7 +98,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       else if (what === 'rdismiss') await api('POST', `/api/reminders/${id}/dismiss`);
       else if (what === 'snooze') await api('POST', `/api/reminders/${id}/snooze`, { ms: 24 * 3600_000 });
       else if (what === 'later') { const d = new Date(); d.setDate(d.getDate() + 7); d.setHours(18, 0, 0, 0); await api('PATCH', `/api/assertions/${id}`, { dueAt: d.getTime() }); done(t('Moved a week')); }
-      else if (what === 'edit') { await editDialog(id, type); }
+      else if (what === 'edit') { await editDialog(id); }
       else if (what === 'approve') {
         const confirmRisky = !!el.querySelector('[data-second]')?.checked;
         const r = await api('POST', `/api/outbound/${id}/approve`, { confirmRisky });
@@ -115,7 +115,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       await draw();
     } catch (e) { fail(e); }
   };
-  main.onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) act(b.closest('.inbox-card'), b.dataset.do); };
+  main.onclick = (e) => { const b = e.target.closest('[data-do]'); if (b) act(b.closest('.inbox-card'), b.dataset.do).catch(fail); };
   main.onchange = (e) => { if (e.target.matches('[data-second]')) { const card = e.target.closest('.inbox-card'); card.querySelector('[data-do="approve"]').disabled = !e.target.checked; } };
   const keys = (e) => {
     if (S.view.name !== 'inbox') { document.removeEventListener('keydown', keys); return; }
@@ -123,7 +123,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
     const first = $('.inbox-card[data-type="suggestion"]', main);
     if (!first) return;
     const k = e.key.toLowerCase();
-    if (k === 'a') act(first, 'accept'); else if (k === 'd') act(first, 'dismiss'); else if (k === 'e') act(first, 'edit');
+    if (k === 'a') act(first, 'accept').catch(fail); else if (k === 'd') act(first, 'dismiss').catch(fail); else if (k === 'e') act(first, 'edit').catch(fail);
   };
   document.addEventListener('keydown', keys, { signal });   // gone with the page: opening the Inbox again used to add a second one (A accepted twice)
 }

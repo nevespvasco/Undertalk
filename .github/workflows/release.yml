@@ -77,7 +77,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxtst-dev libatspi2.0-dev xvfb
-      - run: npm ci
+      - run: npm ci # NOSONAR install scripts are needed: electron and native modules
       # "Sign in with Google" without keys: the app's own Google client comes from repository secrets and is written to a git-ignored file
       # that is packaged inside the app. Without the secrets the build simply has no built-in client.
       - run: node scripts/write-oauth-clients.js

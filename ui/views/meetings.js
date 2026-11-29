@@ -79,8 +79,8 @@ export async function render(main, { params }) {
     const a = btn?.dataset.act;
     if (!a) return;
     try {
-      if (a === 'import') openImport({ space: f.space });
-      else if (a === 'export-all') openExport(rows.map((r) => r.id));
+      if (a === 'import') await openImport({ space: f.space });
+      else if (a === 'export-all') await openExport(rows.map((r) => r.id));
       else if (a === 'm-more') { shown += PAGE; draw(); }
       else if (a === 'select') { selecting = !selecting; selected.clear(); bulkBar(); draw(); }
       else if (a === 'sel-all') { rows.forEach((r) => selected.add(r.id)); bulkBar(); draw(); }
@@ -101,23 +101,23 @@ export async function render(main, { params }) {
           { label: t('Rename space'), icon: 'edit', run: async () => { const n = await promptDialog(t('Rename space'), space.name); if (n) { await api('PATCH', `/api/spaces/${space.id}`, { name: n }); window.dispatchEvent(new Event('wb:refresh')); setTimeout(() => render(main, { params }), 300); } } },
           { label: t('Delete space'), icon: 'trash', danger: true, run: async () => { if (await confirmDialog(t('Delete this space? Its meetings are kept and moved out of it.'))) { await api('DELETE', `/api/spaces/${space.id}`); window.dispatchEvent(new Event('wb:refresh')); go('#/meetings'); } } },
         ], { align: 'end' });
-      } else if (a === 'b-export') openExport([...selected]);
+      } else if (a === 'b-export') await openExport([...selected]);
       else if (a === 'b-tag') {
         const r = await promptDialog(t('Add tags to {n} meetings', { n: selected.size }), '', { placeholder: t('Comma-separated, e.g. customer, Q3'), hint: S.tags.length ? t('Existing: {list}', { list: S.tags.map((x) => x.name).join(', ') }) : '' });
         if (!r) return;
         const add = r.split(',').map((s) => s.trim()).filter(Boolean);
         for (const id of selected) { const cur = rows.find((x) => x.id === id)?.tags.map((x) => x.name) || []; await api('PUT', `/api/notes/${id}/tags`, { tags: [...cur, ...add] }); }
-        done(); window.dispatchEvent(new Event('wb:refresh')); load();
+        done(); window.dispatchEvent(new Event('wb:refresh')); await load();
       } else if (a === 'b-space') {
         menu(btn, [{ label: t('No space'), icon: 'x', run: () => move(null) }, ...S.spaces.map((s) => ({ label: s.name, icon: 'folder', run: () => move(s.id) }))]);
       } else if (a === 'b-delete') {
         if (!(await confirmDialog(t('Delete {n} meetings and their transcripts? This cannot be undone.', { n: selected.size })))) return;
         for (const id of selected) await api('DELETE', `/api/notes/${id}`).catch(fail);
-        selected.clear(); done(); window.dispatchEvent(new Event('wb:refresh')); load(); bulkBar();
+        selected.clear(); done(); window.dispatchEvent(new Event('wb:refresh')); load().catch(fail); bulkBar();
       }
     } catch (err) { fail(err); }
   };
-  const move = async (folderId) => { for (const id of selected) await api('PATCH', `/api/notes/${id}`, { folderId }); done(); window.dispatchEvent(new Event('wb:refresh')); load(); };
+  const move = async (folderId) => { for (const id of selected) await api('PATCH', `/api/notes/${id}`, { folderId }); done(); window.dispatchEvent(new Event('wb:refresh')); await load(); };
   $('#m-q', main).addEventListener('input', debounce((e) => { f.q = e.target.value.trim(); load().catch(fail); }, 250));
   await load();
   void avatarStack; void fmtDur; void fmtHour; void srcIcon;

@@ -16,7 +16,7 @@ export function assistantSlot(noteId) {
     p.el.id = 'assistant-slot';
     panels.set(noteId, p);
     build(p);
-    load(p);
+    load(p).catch(fail);
   }
   return p.el;
 }
@@ -56,7 +56,7 @@ function build(p) {
     try { p.state = await api('POST', '/api/assistant/toggle', { noteId: p.noteId, enabled: e.target.checked }); draw(p); } catch (err) { fail(err); e.target.checked = !e.target.checked; }
   });
   p.el.addEventListener('click', (e) => onClick(p, e));
-  p.el.addEventListener('submit', (e) => { e.preventDefault(); askNow(p); });
+  p.el.addEventListener('submit', (e) => { e.preventDefault(); askNow(p).catch(fail); });
 }
 
 function draw(p) {
@@ -139,7 +139,7 @@ function drawHistory(p) {
 }
 
 async function onClick(p, e) {
-  if (e.target.closest('[data-setup-open]')) { e.preventDefault(); openSetup(); return; }
+  if (e.target.closest('[data-setup-open]')) { e.preventDefault(); openSetup().catch(fail); return; }
   const b = e.target.closest('button');
   if (!b) return;
   try {
@@ -200,8 +200,8 @@ async function askNow(p) {
 // ---- live events (app.js forwards every server event as 'wb:event') ----
 window.addEventListener('wb:event', (e) => {
   const { type, data } = e.detail;
-  if (type === 'recording.started' || type === 'recording.stopped') { for (const p of panels.values()) if (p.noteId === data.noteId) load(p); return; }
-  if (type === 'briefings.changed') { for (const p of panels.values()) load(p); return; }
+  if (type === 'recording.started' || type === 'recording.stopped') { for (const p of panels.values()) if (p.noteId === data.noteId) load(p).catch(fail); return; }
+  if (type === 'briefings.changed') { for (const p of panels.values()) load(p).catch(fail); return; }
   if (!type.startsWith('assistant.')) return;
   const p = panels.get(data?.noteId);
   if (!p) return;

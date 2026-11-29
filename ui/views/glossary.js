@@ -44,9 +44,9 @@ export async function render(main, { name, parts, alive = () => true }) {
       if (k) { kind = k.dataset.kind; main.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-selected', String(b === k))); draw(); return; }
       const j = e.target.closest('[data-jump]');
       if (j) { $(`#gl-${j.dataset.jump === '#' ? 'num' : j.dataset.jump}`, main)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-      if (e.target.closest('[data-act="add"]')) { if (await editTerm()) render(main, { name, parts }); return; }
+      if (e.target.closest('[data-act="add"]')) { if (await editTerm()) await render(main, { name, parts }); return; }
       const ed = e.target.closest('[data-edit]');
-      if (ed) { if (await editTerm(terms.find((g) => g.id === ed.dataset.edit))) render(main, { name, parts }); return; }
+      if (ed) { if (await editTerm(terms.find((g) => g.id === ed.dataset.edit))) await render(main, { name, parts }); return; }
       const del = e.target.closest('[data-del]');
       if (del) { const g = terms.find((x) => x.id === del.dataset.del); if (await confirmDialog(t('Remove “{term}” from the glossary?', { term: g.term }))) { await api('DELETE', `/api/glossary/${g.id}`); terms.splice(terms.indexOf(g), 1); draw(); window.dispatchEvent(new Event('wb:refresh')); } return; }
       // the whole card opens the term, links and buttons inside keep their own job
@@ -86,7 +86,7 @@ async function termPage(main, id) {
   main.onclick = async (e) => {
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'back') history.length > 1 ? history.back() : go('#/glossary');
-    if (b?.dataset.act === 'edit') { if (await editTerm(g)) termPage(main, id); }
+    if (b?.dataset.act === 'edit') { if (await editTerm(g)) termPage(main, id).catch(fail); }
   };
   void S;
 }

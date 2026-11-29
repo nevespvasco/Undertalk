@@ -69,11 +69,11 @@ export function renderChat(root, history, { noteId, suggestions, placeholder, on
       history.push({ role: 'user', content: q }, { role: 'assistant', content: text, sources });
     } catch (e) { out.remove(); fail(e); } finally { S.streaming = null; }
   };
-  form.addEventListener('submit', (e) => { e.preventDefault(); send(ta.value); });
-  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ta.value); } });
+  form.addEventListener('submit', (e) => { e.preventDefault(); send(ta.value).catch(fail); });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ta.value).catch(fail); } });
   root.onclick = async (e) => {
     const chip = e.target.closest('[data-q]');
-    if (chip) send(chip.dataset.q);
+    if (chip) send(chip.dataset.q).catch(fail);
     const rep = e.target.closest('[data-reply]');
     if (rep) {
       try {

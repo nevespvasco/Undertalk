@@ -24,7 +24,7 @@ class Importer {
     if (kind === 'audio' || kind === 'video') {
       const note = this.app.notes.create({ title: prettyTitle(filename), source: 'audio', sourceRef: sourceRef || filename, folderId, status: 'processing' });
       if (tags.length) this.app.knowledge.setNoteTags(note.id, tags);
-      this.enqueue(() => this.transcribeInto(note.id, buffer, filename));
+      this.enqueue(() => this.transcribeInto(note.id, buffer, filename)).catch(() => { /* transcribeInto marks the note failed and publishes import.failed */ });
       return { notes: [{ id: note.id, title: note.title, status: 'processing' }], kind };
     }
     if (kind === 'unsupported') throw Object.assign(new Error(`${path.extname(filename) || 'This'} files cannot be imported. Supported: audio/video, .vtt, .srt, .txt, .md, .json, .docx, .html, .csv`), { status: 415 });

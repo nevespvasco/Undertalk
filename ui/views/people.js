@@ -57,9 +57,9 @@ async function personPage(main, key) {
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'back') history.length > 1 ? history.back() : go('#/people');
     if (b?.dataset.act === 'search') window.wb.openPalette(p.name);
-    if (b?.dataset.act === 'merge') mergeDialog(p);
+    if (b?.dataset.act === 'merge') mergeDialog(p).catch(fail);
     const u = e.target.closest('[data-unmerge]');
-    if (u) undo(u.dataset.unmerge, p);
+    if (u) void undo(u.dataset.unmerge, p);
   };
 }
 

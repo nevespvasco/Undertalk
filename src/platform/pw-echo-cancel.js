@@ -139,7 +139,7 @@ class EchoCanceller extends EventEmitter {
 
   // Idempotent. Resolves once the helper is gone and its config deleted.
   stop() {
-    if (this.stopPromise) return this.stopPromise;
+    if (this.stopPromise !== undefined) return this.stopPromise;
     this.stopping = true;
     const child = this.child;
     this.stopPromise = new Promise((resolve) => {

@@ -328,7 +328,7 @@ const SECTION = {
     <section class="panel"><div class="panel-head"><h3>${t('How you speak')}</h3></div>
       <p class="hint" style="margin-top:0">${t('Words and names you use, so the speech model listens for them. Your glossary, your name and your saved voices are used too.')}</p>
       <div class="field"><label for="dict-words">${t('My words and names')}</label><textarea id="dict-words" rows="4" placeholder="${t('One per line: WhisperBrain, Kubernetes, Ana Silva…')}">${esc((d.words || []).join('\n'))}</textarea></div>
-      <div class="row"><button class="btn primary" data-act="dict-words-save">${t('Save words')}</button><span id="dict-words-result" class="small"></span></div></section>
+      <div class="row mt-s"><button class="btn primary" data-act="dict-words-save">${t('Save words')}</button><span id="dict-words-result" class="small"></span></div></section>
     <section class="panel"><div class="panel-head"><h3>${t('Corrections it learned')}</h3><span class="badge">${fixes.length}</span></div>
       <p class="hint" style="margin-top:0">${t('When you fix a dictation in Dictations, the app remembers what it heard and what you meant, and fixes it next time. A change to a different word is used after you make it twice.')}</p>
       ${fixes.length ? `<div class="list">${fixes.map((f) => `<div class="li"><div class="main-t"><span class="muted">${esc(f.from)}</span> → <b>${esc(f.to)}</b>${f.active ? '' : ` <span class="badge" title="${t('Waiting for the same fix a second time')}">${t('waiting')}</span>`}${f.source === 'manual' ? ` <span class="badge">${t('by hand')}</span>` : ''}</div><div class="small faint">${f.hits ? t('used {n} times', { n: f.hits }) : ''}</div><button class="btn ghost icon xs" data-fix-del="${f.id}" aria-label="${t('Delete')}" title="${t('Delete')}">${icon('trash', 'sm')}</button></div>`).join('')}</div>` : `<p class="small muted">${t('Nothing yet.')}</p>`}
@@ -376,9 +376,9 @@ function bind(main, sec, body) {
     const b = e.target.closest('button');
     if (!b) return;
     try {
-      if (b.dataset.themeV) { await save({ theme: b.dataset.themeV }); rerender(); }
-      else if (b.dataset.trDel) { await save({ translation: { targets: S.settings.translation.targets.filter((c) => c !== b.dataset.trDel) } }); rerender(); }
-      else if (b.dataset.trFirst) { await save({ translation: { targets: [b.dataset.trFirst, ...S.settings.translation.targets.filter((c) => c !== b.dataset.trFirst)] } }); rerender(); }
+      if (b.dataset.themeV) { await save({ theme: b.dataset.themeV }); await rerender(); }
+      else if (b.dataset.trDel) { await save({ translation: { targets: S.settings.translation.targets.filter((c) => c !== b.dataset.trDel) } }); await rerender(); }
+      else if (b.dataset.trFirst) { await save({ translation: { targets: [b.dataset.trFirst, ...S.settings.translation.targets.filter((c) => c !== b.dataset.trFirst)] } }); await rerender(); }
       else if (b.dataset.act === 'as-save-keys') {
         const hotkeys = Object.fromEntries([...body.querySelectorAll('input[id^="as-key-"]')].map((el) => [el.id.slice('as-key-'.length), el.value.trim()]));
         await save({ assistant: { hotkeys } });
@@ -387,34 +387,34 @@ function bind(main, sec, body) {
       else if (b.dataset.act === 'bk-now') { const r = await api('POST', '/api/backup'); done(t('Backup saved: {name}', { name: r.name })); $('#bk-detail')?.replaceChildren(t('Last backup: {when}', { when: new Date().toLocaleString() })); }
       else if (b.dataset.act === 'exp-json') await download('/api/account/export');
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
-      else if (b.dataset.act === 'exp-more') openExport([]);
+      else if (b.dataset.act === 'exp-more') await openExport([]);
       else if (b.dataset.act === 'speaker-install') { b.disabled = true; await api('POST', '/api/speaker-model/install'); done(t('Downloading…')); }
-      else if (b.dataset.fixDel) { await api('DELETE', `/api/dictation/fixes/${b.dataset.fixDel}`); rerender(); }
-      else if (b.dataset.voiceRename) { const n = await promptDialog(t('Rename'), b.dataset.name); if (n) { await api('PATCH', `/api/voices/${b.dataset.voiceRename}`, { name: n }); rerender(); } }
-      else if (b.dataset.voiceDel) { if (await confirmDialog(t('Forget this voice? Past transcripts keep the name you gave.'), { ok: t('Forget') })) { await api('DELETE', `/api/voices/${b.dataset.voiceDel}`); rerender(); } }
+      else if (b.dataset.fixDel) { await api('DELETE', `/api/dictation/fixes/${b.dataset.fixDel}`); await rerender(); }
+      else if (b.dataset.voiceRename) { const n = await promptDialog(t('Rename'), b.dataset.name); if (n) { await api('PATCH', `/api/voices/${b.dataset.voiceRename}`, { name: n }); await rerender(); } }
+      else if (b.dataset.voiceDel) { if (await confirmDialog(t('Forget this voice? Past transcripts keep the name you gave.'), { ok: t('Forget') })) { await api('DELETE', `/api/voices/${b.dataset.voiceDel}`); await rerender(); } }
       else if (b.dataset.dz) await danger(b.dataset.dz, rerender);
       else if (b.dataset.act === 'model-setup') { // install what the advice recommends and let "auto" pick it
         const adv = S.state.modelAdvice;
         b.disabled = true;
         await save({ asrModel: 'auto', ...(adv.draft ? { liveDraft: true } : {}) });
         for (const m of missingPicks(adv)) await api('POST', `/api/models/${m.id}/install`);
-        done(t('Downloading…')); rerender();
+        done(t('Downloading…')); await rerender();
       }
-      else if (b.dataset.modelInstall) { await api('POST', `/api/models/${b.dataset.modelInstall}/install`); rerender(); }
-      else if (b.dataset.modelCancel) { await api('POST', `/api/models/${b.dataset.modelCancel}/cancel`); rerender(); }
-      else if (b.dataset.modelRemove) { if (await confirmDialog(t('Remove this speech model? You can download it again later.'), { ok: t('Remove') })) { await api('DELETE', `/api/models/${b.dataset.modelRemove}`); rerender(); } }
+      else if (b.dataset.modelInstall) { await api('POST', `/api/models/${b.dataset.modelInstall}/install`); await rerender(); }
+      else if (b.dataset.modelCancel) { await api('POST', `/api/models/${b.dataset.modelCancel}/cancel`); await rerender(); }
+      else if (b.dataset.modelRemove) { if (await confirmDialog(t('Remove this speech model? You can download it again later.'), { ok: t('Remove') })) { await api('DELETE', `/api/models/${b.dataset.modelRemove}`); await rerender(); } }
       else if (b.dataset.act === 'tpl-add' || b.dataset.tplEdit) await editTemplate(S.templates.find((x) => x.id === b.dataset.tplEdit), rerender);
-      else if (b.dataset.tplDel) { if (await confirmDialog(t('Delete this template?'))) { await api('DELETE', `/api/templates/${b.dataset.tplDel}`); rerender(); } }
-      else if (b.dataset.act === 'secrets-plaintext') { await save({ secretStorage: 'plaintext' }); S.state = await api('GET', '/api/state'); rerender(); }
+      else if (b.dataset.tplDel) { if (await confirmDialog(t('Delete this template?'))) { await api('DELETE', `/api/templates/${b.dataset.tplDel}`); await rerender(); } }
+      else if (b.dataset.act === 'secrets-plaintext') { await save({ secretStorage: 'plaintext' }); S.state = await api('GET', '/api/state'); await rerender(); }
       else if (b.dataset.act === 'secrets-never') {
-        if (await confirmDialog(t('Remove your saved API keys and tokens from this computer? You will need to enter them again after restarting.'), { ok: t('Do not save'), danger: false })) { await save({ secretStorage: 'never' }); S.state = await api('GET', '/api/state'); rerender(); }
+        if (await confirmDialog(t('Remove your saved API keys and tokens from this computer? You will need to enter them again after restarting.'), { ok: t('Do not save'), danger: false })) { await save({ secretStorage: 'never' }); S.state = await api('GET', '/api/state'); await rerender(); }
       }
       else if (b.dataset.act === 'llm-save') { await save({ llm: llmForm() }); $('#llm-result').textContent = '✓'; S.state = await api('GET', '/api/state'); }
       else if (b.dataset.act === 'llm-list') { await save({ llm: llmForm() }); const r = await api('GET', '/api/llm/models'); $('#llm-models').innerHTML = r.models.map((m) => `<option value="${esc(m)}">`).join(''); $('#llm-result').textContent = t('{n} models', { n: r.models.length }); if (!$('#llm-model').value && r.models[0]) $('#llm-model').value = r.models[0]; }
       else if (b.dataset.act === 'llm-test') { await save({ llm: llmForm() }); $('#llm-result').textContent = '…'; const r = await api('POST', '/api/llm/test'); $('#llm-result').textContent = r.ok ? `✓ ${r.model}` : `✗ ${r.error}`; S.state = await api('GET', '/api/state'); }
       else if (b.dataset.act === 'dict-save') { await save({ dictation: { ...S.settings.dictation, enabled: $('#dict-on').checked, hotkey: $('#dict-key').value.trim(), mode: $('#dict-mode').value, autoPaste: $('#dict-paste').checked, history: $('#dict-history').checked } }); $('#dict-result').textContent = '✓'; }
       else if (b.dataset.act === 'dict-words-save') { await save({ dictation: { ...S.settings.dictation, words: $('#dict-words').value.split('\n') } }); $('#dict-words-result').textContent = '✓'; }
-      else if (b.dataset.act === 'fix-add') { await api('POST', '/api/dictation/fixes', { from: $('#fix-from').value, to: $('#fix-to').value }); rerender(); }
+      else if (b.dataset.act === 'fix-add') { await api('POST', '/api/dictation/fixes', { from: $('#fix-from').value, to: $('#fix-to').value }); await rerender(); }
       else if (b.dataset.act === 'dict-try') {
         // starting the microphone takes a moment: say so at once, then show what it is doing and offer to stop
         b.disabled = true; $('#dict-result').textContent = t('Starting…');
@@ -437,7 +437,7 @@ function bind(main, sec, body) {
   let pending = 0;
   const later = (refreshState) => {
     clearTimeout(pending);
-    pending = setTimeout(async () => { if (refreshState) S.state = await api('GET', '/api/state').catch(() => S.state); rerender(); }, 400);
+    pending = setTimeout(async () => { try { if (refreshState) S.state = await api('GET', '/api/state').catch(() => S.state); await rerender(); } catch (err) { fail(err); } }, 400);
   };
   const onEv = (ev) => {
     const { type, data } = ev.detail;

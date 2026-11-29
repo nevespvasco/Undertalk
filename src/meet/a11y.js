@@ -10,6 +10,8 @@
 // states reach the tree, never data-* attributes. Hence the "group" modes below.
 const { cleanName, nameKey } = require('./protocol');
 const { role } = require('./roles');
+// the default sort order (UTF-16 code units), written out: not localeCompare, so keys made before still compare equal
+const byCodeUnit = (a, b) => { if (a < b) return -1; return a > b ? 1 : 0; };
 
 // matcher: { role?, name?, attr?: { key: regex }, state?: [..], not?: matcher } — every part given must match.
 // Regular expressions are case-insensitive and unanchored (write ^ and $ to anchor).
@@ -152,7 +154,7 @@ class MeetingReader {
       out.push({ type: 'meeting', inCall: m.found, code: m.code, title: m.title });
     }
     if (!m.found) { this.roster = ''; if (this.speaker) { this.speaker = null; out.push({ type: 'speaker', name: null }); } return out; }
-    const rosterKey = m.participants.map((p) => `${nameKey(p.name)}${p.self ? '*' : ''}`).sort().join('|') + (m.partial ? '~' : '');
+    const rosterKey = m.participants.map((p) => `${nameKey(p.name)}${p.self ? '*' : ''}`).sort(byCodeUnit).join('|') + (m.partial ? '~' : '');
     if (rosterKey !== this.roster) { this.roster = rosterKey; out.push({ type: 'roster', participants: m.participants.map((p) => ({ name: p.name, self: p.self })), ...(m.partial ? { partial: true } : {}) }); }
     const who = m.speaking.length === 1 ? m.speaking[0] : null;
     const mine = m.participants.some((p) => p.self && p.speaking);

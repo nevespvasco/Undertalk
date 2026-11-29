@@ -25,7 +25,7 @@ export function editor(b = {}) {
   return modal({
     title: b.id ? t('Edit briefing') : t('New briefing'), wide: true,
     body: `<form class="stack" id="br-form">
-      <div class="row"><input id="br-title" class="grow" placeholder="${esc(t('Title'))}" value="${esc(b.title || '')}"><select id="br-kind">${KINDS.map(([v, l]) => `<option value="${v}" ${v === (b.kind || 'notes') ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div>
+      <div class="formgrid br-head"><div class="field"><label for="br-title">${t('Title')}</label><input id="br-title" placeholder="${esc(t('For example: Acme pricing call'))}" value="${esc(b.title || '')}"></div><div class="field"><label for="br-kind">${t('Kind')}</label><select id="br-kind">${KINDS.map(([v, l]) => `<option value="${v}" ${v === (b.kind || 'notes') ? 'selected' : ''}>${esc(t(l))}</option>`).join('')}</select></div></div>
       <textarea id="br-text" rows="16" placeholder="${esc(t('Paste the text here…'))}">${esc(b.text || '')}</textarea></form>`,
     foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" data-ok>${t('Save')}</button>`,
     onMount: (d, close) => {
@@ -45,16 +45,16 @@ function bind(main) {
         const v = await editor();
         if (!v) return;
         await api('POST', '/api/briefings', v);
-        done(t('Saved')); rerender();
+        done(t('Saved')); await rerender();
       } else if (b.dataset.edit) {
         const v = await editor(await api('GET', `/api/briefings/${encodeURIComponent(b.dataset.edit)}`));
         if (!v) return;
         await api('PATCH', `/api/briefings/${encodeURIComponent(b.dataset.edit)}`, v);
-        done(t('Saved')); rerender();
+        done(t('Saved')); await rerender();
       } else if (b.dataset.del) {
         if (!(await confirmDialog(t('Delete this briefing? Meetings it is attached to lose it.')))) return;
         await api('DELETE', `/api/briefings/${encodeURIComponent(b.dataset.del)}`);
-        rerender();
+        await rerender();
       }
     } catch (err) { fail(err); }
   };
@@ -63,7 +63,7 @@ function bind(main) {
     if (!f) return;
     try {
       await api('POST', `/api/briefings/import?name=${encodeURIComponent(f.name)}`, await f.arrayBuffer());
-      done(t('Imported')); rerender();
+      done(t('Imported')); await rerender();
     } catch (err) { fail(err); }
   });
 }

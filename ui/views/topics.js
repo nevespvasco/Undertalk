@@ -43,15 +43,13 @@ export async function render(main, ctx) {
       <a class="card hover stat" href="#/topic/${top.id}"><b class="stat-name ellipsis" title="${esc(top.name)}">${esc(top.name)}</b><span>${t('Most discussed · {n} meetings', { n: top.notes })}</span></a>
       <div class="card stat"><b>${fresh}</b><span>${t('New in the last 30 days')}</span></div></div>` : ''}
     <div class="toolbar tp-toolbar"><div class="search-in">${icon('search', 'sm')}<input id="tp-q" type="search" placeholder="${t('Filter topics…')}"></div>
-      ${seg('period', [['all', t('All time')], ['365', t('12 months')], ['90', t('90 days')], ['30', t('30 days')]], period)}
-      <span class="small muted" id="tp-count"></span></div>
+      ${seg('period', [['all', t('All time')], ['365', t('12 months')], ['90', t('90 days')], ['30', t('30 days')]], period)}</div>
     <div id="tp-body"></div></div>`;
   let q = '';
   const draw = () => {
     sim?.stop(); sim = null;
     const box = $('#tp-body', main);
     const list = d.topics.filter((x) => !q || x.name.toLowerCase().includes(q) || x.theme.name.toLowerCase().includes(q));
-    $('#tp-count', main).textContent = q ? t('{n} of {total}', { n: list.length, total: d.topics.length }) : t('{n} topics', { n: d.topics.length });
     if (!d.topics.length) { box.innerHTML = `<div class="panel">${empty('calendar', t('No topics in this period'), t('Try a longer period.'))}</div>`; return; }
     if (!list.length) { box.innerHTML = `<div class="panel">${empty('search', t('No topics match'))}</div>`; return; }
     if (mode === 'map') mapView(box, d, list);
@@ -473,7 +471,7 @@ async function topicPage(main, id) {
         menu(b, [
           { label: t('Rename'), icon: 'edit', run: async () => { const n = await promptDialog(t('Rename topic'), tp.name, { hint: t('Renaming onto an existing topic merges the two.') }); if (n) { const r = await api('PATCH', `/api/topics/${id}`, { name: n }); window.dispatchEvent(new Event('wb:refresh')); go(`#/topic/${r.id}`); } } },
           { label: t('Merge into…'), icon: 'merge', run: async () => { const all = (await api('GET', '/api/topics')).filter((x) => x.id !== id); const n = await promptDialog(t('Merge “{name}” into', { name: tp.name }), '', { extra: `<div class="chips" style="max-height:200px;overflow:auto">${all.slice(0, 60).map((x) => `<button type="button" class="chip" data-suggest="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div>` }); const target = all.find((x) => x.name.toLowerCase() === (n?.value || '').toLowerCase()); if (target) { await api('POST', `/api/topics/${id}/merge`, { into: target.id }); window.dispatchEvent(new Event('wb:refresh')); go(`#/topic/${target.id}`); } } },
-          { label: tp.pinned ? t('Unpin') : t('Pin (keep even when unused)'), icon: 'pin', run: async () => { await api('PATCH', `/api/topics/${id}`, { pinned: !tp.pinned }); done(); topicPage(main, id); } },
+          { label: tp.pinned ? t('Unpin') : t('Pin (keep even when unused)'), icon: 'pin', run: async () => { await api('PATCH', `/api/topics/${id}`, { pinned: !tp.pinned }); done(); await topicPage(main, id); } },
           { label: t('Hide this topic'), icon: 'eyeoff', run: async () => { await api('PATCH', `/api/topics/${id}`, { hidden: true }); window.dispatchEvent(new Event('wb:refresh')); go('#/topics'); } },
           'sep',
           { label: t('Delete topic'), icon: 'trash', danger: true, run: async () => { if (await confirmDialog(t('Delete the topic “{name}”? Meetings are not affected.', { name: tp.name }))) { await api('DELETE', `/api/topics/${id}`); window.dispatchEvent(new Event('wb:refresh')); go('#/topics'); } } },

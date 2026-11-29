@@ -24,7 +24,7 @@ async function fakeGmail({ scope = 'readonly' } = {}) {
   const g = { threads: {}, history: [], historyId: 100, log: [], scope, sendAs: ['ana@x.pt'], pageSize: 100, posts: [], modified: [], attachments: {}, revoked: [], refreshError: null, token: { scope: 'openid email https://www.googleapis.com/auth/gmail.readonly', email: 'work@x.pt' }, labels: [{ id: 'Label_1', name: 'Work' }] };
   const send = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   const server = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x');
+    const u = new URL(req.url, 'http://x'); // NOSONAR parse base only, no request
     const p = u.pathname.replace('/gmail/v1/users/me', '');
     g.log.push(`${req.method} ${p}${u.search}`);
     if (req.method === 'POST') {
@@ -55,7 +55,7 @@ async function fakeGmail({ scope = 'readonly' } = {}) {
     if (p === '/settings/sendAs') return g.scope === 'metadata' ? send(res, 403, { error: { message: 'Insufficient Permission' } }) : send(res, 200, { sendAs: g.sendAs.map((e) => ({ sendAsEmail: e })) });
     if (p === '/threads') {
       if (u.searchParams.get('q') && g.scope === 'metadata') return send(res, 403, { error: { message: "Metadata scope does not support 'q' parameter" } });
-      const all = Object.keys(g.threads).sort().reverse();
+      const all = Object.keys(g.threads).sort((a, b) => { if (a < b) return -1; return a > b ? 1 : 0; }).reverse();
       const start = Number(u.searchParams.get('pageToken') || 0);
       const page = all.slice(start, start + g.pageSize);
       return send(res, 200, { threads: page.map((id) => ({ id })), ...(start + g.pageSize < all.length ? { nextPageToken: String(start + g.pageSize) } : {}) });

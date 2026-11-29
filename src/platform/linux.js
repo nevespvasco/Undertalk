@@ -224,7 +224,7 @@ function create({ x11Helper, env = process.env, clipboard: hostClipboard, pwDump
       if (kind === 'wayland') return run('wl-copy', [], { input: text }) !== null;
       // xclip stays alive to serve the selection; don't wait for it to exit.
       return new Promise((resolve) => {
-        const p = spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true });
+        const p = spawn('xclip', ['-selection', 'clipboard'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true }); // NOSONAR the person's xclip on PATH: a desktop app uses the tools they installed
         p.on('error', () => resolve(false));
         p.stdin.on('error', () => {});
         p.stdin.end(text, () => { p.unref(); setTimeout(() => resolve(true), 60); });

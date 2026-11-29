@@ -53,7 +53,7 @@ function needScope(kind, source, deps) {
 
 // ready: a Gmail source exists. Whether its grant allows this action, and whether Google was asked for the permission, are checked when the
 // proposal is made, each with a message that says what to do.
-const readyFor = () => (deps) => deps.items.sources().some((s) => s.kind === 'gmail');
+const gmailReady = (deps) => deps.items.sources().some((s) => s.kind === 'gmail');
 
 function messageBuilder(kind, verb) {
   return (input, deps) => {
@@ -81,7 +81,7 @@ function messageBuilder(kind, verb) {
 
 const HANDLERS = {
   'gmail.draft': {
-    label: 'Gmail', provider: 'gmail', ready: readyFor('gmail.draft'),
+    label: 'Gmail', provider: 'gmail', ready: gmailReady,
     build: messageBuilder('gmail.draft', 'Write a draft'),
     async run(args, deps) {
       const g = deps.googleAccounts.forSource(deps.items.source(args.sourceId));
@@ -90,7 +90,7 @@ const HANDLERS = {
     },
   },
   'gmail.send': {
-    label: 'Gmail', provider: 'gmail', ready: readyFor('gmail.send'),
+    label: 'Gmail', provider: 'gmail', ready: gmailReady,
     build: messageBuilder('gmail.send', 'Send'),
     // the approved message itself is what goes: there is no draft in between that could be edited after approval
     async run(args, deps) {
@@ -113,7 +113,7 @@ function threadsOf(input, deps) {
 }
 function modifier(kind, label, add, remove) {
   return {
-    label: 'Gmail', provider: 'gmail', ready: readyFor(kind),
+    label: 'Gmail', provider: 'gmail', ready: gmailReady,
     build(input, deps) {
       const { rows, source } = threadsOf(input, deps);
       if (source.kind !== 'gmail') throw err('Choose Gmail threads.');

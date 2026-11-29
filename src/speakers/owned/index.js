@@ -74,7 +74,7 @@ class LiveDiarizer {
     this.exited = null; // how its process ended, if it did: finish() then fails at once and Stop runs the one-shot instead
     this.child.on('exit', (code, sig) => {
       this.exited = String(sig || code);
-      if (!this.result && !this.failed && !this.stopped) { this.failed = `the worker exited (${this.exited})`; onWarning?.(`speaker analysis while recording stopped: ${this.failed}`); }
+      if (this.result === null && !this.failed && !this.stopped) { this.failed = `the worker exited (${this.exited})`; onWarning?.(`speaker analysis while recording stopped: ${this.failed}`); }
     });
     this.child.on('message', (m) => {
       if (m.t === 'overlap') this.onOverlap?.({ start: m.start, end: m.end });
@@ -82,7 +82,7 @@ class LiveDiarizer {
       else if (m.t === 'warning') onWarning?.(m.message);
       // the worker could not start following (a model or onnxruntime-node that does not load): say so now, not as a
       // puzzling "not following a recording" at Stop; the after-Stop pass then runs the one-shot instead (manager.diarize)
-      else if (m.t === 'error' && !this.result) { this.failed = String(m.message || 'error').split('\n')[0]; onWarning?.(`speaker analysis while recording stopped: ${this.failed}`); }
+      else if (m.t === 'error' && this.result === null) { this.failed = String(m.message || 'error').split('\n')[0]; onWarning?.(`speaker analysis while recording stopped: ${this.failed}`); }
     });
     post(this.child, { t: 'live', file, segmentation, embedding, threads, finishThreads, threshold: ownedThreshold, pollMs });
   }
@@ -90,7 +90,7 @@ class LiveDiarizer {
   // samples: how much of the spool belongs to the recording. numSpeakers: forced count (0 = free). fallbackSpeakers: how many
   // voices to cut for if the free clustering collapses to one (pipeline.js).
   finish({ samples, numSpeakers = 0, fallbackSpeakers = 0, altEmbedding = null, timeoutMs = diarizeTimeout((samples || 0) / 16000) } = {}) {
-    if (this.result) return this.result;
+    if (this.result !== null) return this.result;
     this.result = answer(this.child, timeoutMs);
     if (!dead(this.child)) post(this.child, { t: 'finish', samples, numSpeakers, fallbackSpeakers, altEmbedding });
     return this.result;

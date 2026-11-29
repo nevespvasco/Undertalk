@@ -217,14 +217,14 @@ function setRec(st) {
 async function sync() {
   try {
     setRec(await api('GET', '/api/recording'));
-    if (S.rec.active) { await loadLines(); loadConsent(); loadAssistant(); } else S.lines = [];
+    if (S.rec.active) { await loadLines(); void loadConsent(); void loadAssistant(); } else S.lines = [];
     draw();
   } catch { /* the server is restarting */ }
 }
 
 events({
   open: sync,
-  'recording.started': (d) => { setRec({ active: true, noteId: d.noteId, elapsedMs: 0, micAvailable: d.channels ? d.channels.includes('mic') : true }); S.lines = []; S.tr.clear(); S.drafts = {}; draw(); loadConsent(); S.as.card = null; setTimeout(loadAssistant, 300); },
+  'recording.started': (d) => { setRec({ active: true, noteId: d.noteId, elapsedMs: 0, micAvailable: d.channels ? d.channels.includes('mic') : true }); S.lines = []; S.tr.clear(); S.drafts = {}; draw(); void loadConsent(); S.as.card = null; setTimeout(loadAssistant, 300); },
   'recording.mic-muted': (d) => { if (S.rec.active && S.rec.noteId === d.noteId) { S.rec.micMuted = d.muted; draw(); } },
   'recording.paused': () => { S.drafts = {}; S.rec.paused = true; S.rec.baseMs = S.rec.elapsedMs; draw(); },
   'recording.resumed': () => { S.rec.paused = false; S.rec.base = Date.now(); draw(); },
@@ -269,7 +269,7 @@ async function applySettings() {
     const was = S.tx?.lang;
     S.tx = tr?.enabled && tr.live && tr.targets?.length ? { lang: tr.targets[0], view: tr.view } : null;
     if (!S.tx) S.tr.clear();
-    else if (S.tx.lang !== was && S.rec.active) { S.tr.clear(); loadLines(); }   // another language: fetch what is there
+    else if (S.tx.lang !== was && S.rec.active) { S.tr.clear(); void loadLines(); }   // another language: fetch what is there
     draw();
   } catch { /* fall back to defaults */ }
 }
@@ -352,9 +352,9 @@ root.addEventListener('submit', (e) => {
   input.value = '';
   input.blur();
   bridge?.focusInput(false);
-  askAssistant(q);
+  void askAssistant(q);
 });
 // The "ask" shortcut: open the card and put the cursor in the box
 bridge?.onAsk?.(() => { if (!S.expanded) setExpanded(true); requestAnimationFrame(() => root.querySelector('.w-ask input')?.focus()); });
 
-applySettings().then(sync);
+void applySettings().then(sync);
