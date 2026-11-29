@@ -12,6 +12,7 @@ const { Settings } = require('../core/settings');
 const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
 const { speechAdvice, modelFor } = require('../asr/choice');
+const { Benchmark } = require('../asr/benchmark');
 const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
 const { RecordingManager } = require('../recording/manager');
@@ -133,14 +134,18 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const advice = () => {
     const s = settings.all();
     const list = models.list();
-    const key = JSON.stringify([s.asrModel, s.asrLanguage, s.modelChoice, s.dictation.model, list.map((m) => `${m.id}:${m.installed}`)]);
+    const key = JSON.stringify([s.asrModel, s.asrLanguage, s.modelChoice, s.dictation.model, list.map((m) => `${m.id}:${m.installed}:${m.measured?.at || 0}`)]);
     if (adviceMemo && adviceMemo.key === key && Date.now() - adviceMemo.at < 60000) return adviceMemo.value;
     let history = [];
     try { history = dictationHistory.list({ limit: 40 }).items.map((i) => i.text); } catch { /* no history yet */ }
-    const value = speechAdvice({ models: list, settings: s, machine: { totalMemMB: os.totalmem() / 1048576, cpus: os.availableParallelism() }, history });
+    const measured = Object.fromEntries(list.filter((m) => m.measured).map((m) => [m.id, m.measured]));
+    const value = speechAdvice({ models: list, settings: s, machine: { totalMemMB: os.totalmem() / 1048576, cpus: os.availableParallelism() }, measured, history });
     adviceMemo = { key, at: Date.now(), value };
     return value;
   };
+  // "Measure on this computer": only on request, never while recording or dictating, and it stops if one of them starts.
+  const benchmark = new Benchmark({ models, bus, isBusy: () => !!recording.status().active || dictation.state !== 'idle' });
+  bus.subscribe((e) => { if (e.type === 'recording.started' || (e.type === 'dictation.state' && e.data?.state !== 'idle')) benchmark.interrupt(); });
   const dictationModel = () => modelFor('dictation', { resolve: (id) => models.resolve(id), settings: settings.all(), advice: advice() });
   const dictation = new Dictation({ platform: plat, engine, models, settings, bus, history: dictationHistory, fixes: dictationFixes, chooser: dictationModel, vocabulary: () => dictationTerms({ settings, knowledge, speakers, fixes: dictationFixes }) });
   const account = new Account({ db: conn, notes, settings, speakers, models, dataDir, bus, knowledge, semantic });
@@ -431,7 +436,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
 
   const app = Object.assign(self, {
     version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
-    knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet,
+    knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
     meeting: (id, opts) => toMeeting({ notes, knowledge, speakers, settings, translator }, id, opts),

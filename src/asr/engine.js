@@ -158,6 +158,7 @@ class AsrWorker extends EventEmitter {
       case 'flushed': done(`flush:${m.ch}:${m.id}`); break;
       case 'ack': this.queued = Math.max(0, this.queued - (m.n || 0)); break;
       case 'result': done(`tx:${m.id}`, m.text); break;
+      case 'stats': done(`st:${m.id}`, m.rssMB); break;
       case 'resampled': done(`rs:${m.id}`, m.pcm); break;
       case 'imported': done(`imp:${m.id}`, m.segments.map((s) => ({ startMs: s.startMs, endMs: s.endMs, text: s.text, embedding: s.embedding || null, words: s.words || null, logProbMean: s.logProbMean ?? null, logProbMin: s.logProbMin ?? null }))); break;
       case 'progress': this.waiters.get(`imp:${m.id}`)?.onProgress?.(m.p); break;
@@ -212,6 +213,8 @@ class AsrWorker extends EventEmitter {
   setDraft(config) { const id = this.nextId++; return this.request(`draft:${id}`, { t: 'draft', id, config }); }
   resample(samples, rate) { const id = this.nextId++; return this.request(`rs:${id}`, { t: 'resample', id, pcm: samples, rate }); }
   transcribe(pcm) { const id = this.nextId++; return this.request(`tx:${id}`, { t: 'transcribe', id, pcm }); }
+  // The memory this worker's process holds, in MB (the benchmark's measure of what a loaded model costs).
+  stats() { const id = this.nextId++; return this.request(`st:${id}`, { t: 'stats', id }); }
   importAudio(pcm, { concurrency = 1, onProgress } = {}) { const id = this.nextId++; return this.request(`imp:${id}`, { t: 'import', id, pcm, concurrency }, { onProgress }); }
 
   // Requests still waiting for an answer (everything but the start-up handshake).

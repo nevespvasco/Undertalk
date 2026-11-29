@@ -2092,4 +2092,10 @@ export const PT = {
   'Always': 'Sempre',
   'Only while dictating': 'Só enquanto dita',
   'Download or remove speech models': 'Descarregar ou remover modelos de voz',
+  'Measure on this computer': 'Medir neste computador',
+  'Loads each installed speech model once, one after the other, and times it on a short clip: how long it takes to load, how much faster than speech it reads, and how much memory it holds. It only runs when you press the button, never while you record or dictate, and it stops if you start. The advice above then quotes these numbers.': 'Carrega cada modelo de voz instalado, um de cada vez, e cronometra-o num clipe curto: quanto demora a carregar, quão mais depressa do que a fala o lê e quanta memória ocupa. Só corre quando carrega no botão, nunca enquanto grava ou dita, e pára se começar. O conselho acima passa a citar estes números.',
+  'Loads in {s} s': 'Carrega em {s} s',
+  '{x}× faster than speech': '{x}× mais depressa do que a fala',
+  'Not measured yet': 'Ainda não medido',
+  'Measuring… one model at a time, this takes about a minute.': 'A medir… um modelo de cada vez, demora cerca de um minuto.',
 };

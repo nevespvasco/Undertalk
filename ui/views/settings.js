@@ -269,7 +269,10 @@ const SECTION = {
       ${rowTip(t('Dictation'), `<p>${why(f.dictation?.reason)}</p>${(f.dictation?.alternatives || []).map((a) => `<p><b>${esc(name(a.id))}</b>: ${a.why.code === 'english-only' ? t('{mb} MB, English only.', { mb: a.why.sizeMB }) : a.why.code === 'whisper-less-exact' ? t('{mb} MB, less accurate and cannot be given your own words.', { mb: a.why.sizeMB }) : ''}</p>`).join('')}`, `<select id="mc-dictation">${options(s.dictation.model)}</select>`)}
       <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: ${pick(f.dictation?.pick)}</span>${suggestion(f.dictation, 'dictation')}</div>
       ${rowTip(t('Keep the dictation engine ready'), `<p>${t('Always: loaded when the app starts and never unloaded. Fastest, uses about 780 MB all the time.')}</p><p>${t('When used recently: loaded at the first dictation, unloaded after 10 minutes without one. The first dictation after a pause shows its words about 1.8 s later; nothing you say is lost.')}</p><p>${t('Only while dictating: unloaded half a minute after each dictation. Uses the least memory.')}</p>`, `<select id="mc-keep"><option value="recent" ${keep === 'recent' ? 'selected' : ''}>${t('When used recently')}</option><option value="always" ${keep === 'always' ? 'selected' : ''}>${t('Always')}</option><option value="never" ${keep === 'never' ? 'selected' : ''}>${t('Only while dictating')}</option></select>`)}
-      <p class="small muted mt-s"><a href="#/settings/audio">${t('Download or remove speech models')}</a></p></section>`;
+      <p class="small muted mt-s"><a href="#/settings/audio">${t('Download or remove speech models')}</a></p></section>
+      <section class="panel"><div class="panel-head"><h3>${t('Measure on this computer')} ${tip(t('Loads each installed speech model once, one after the other, and times it on a short clip: how long it takes to load, how much faster than speech it reads, and how much memory it holds. It only runs when you press the button, never while you record or dictate, and it stops if you start. The advice above then quotes these numbers.'))}</h3></div>
+        <div class="list">${installed.map((m) => `<div class="li"><div class="grow"><div class="main-t">${esc(m.name)}</div><div class="small muted">${m.measured ? `${t('Loads in {s} s', { s: (m.measured.loadMs / 1000).toFixed(1) })} · ${t('{x}× faster than speech', { x: Math.max(1, Math.round(1 / (m.measured.rtf || 1))) })} · ${m.measured.rssMB} MB` : t('Not measured yet')}</div></div>${m.measured ? `<span class="badge">${new Date(m.measured.at).toLocaleDateString()}</span>` : ''}</div>`).join('') || `<p class="small muted">${t('None installed')}</p>`}</div>
+        <div class="row mt-s"><button class="btn" data-act="mc-measure" ${installed.length ? '' : 'disabled'}>${icon('refresh', 'sm')} ${t('Measure on this computer')}</button><span class="small muted" id="mc-measure-status"></span></div></section>`;
   },
   async ai() {
     const l = S.settings.llm;
@@ -424,6 +427,10 @@ function bind(main, sec, body) {
       }
       else if (b.dataset.act === 'bk-now') { const r = await api('POST', '/api/backup'); done(t('Backup saved: {name}', { name: r.name })); $('#bk-detail')?.replaceChildren(t('Last backup: {when}', { when: new Date().toLocaleString() })); }
       else if (b.dataset.act === 'reveal-data' || b.dataset.act === 'reveal-models') await api('POST', '/api/account/reveal', { what: b.dataset.act === 'reveal-models' ? 'models' : 'data' });
+      else if (b.dataset.act === 'mc-measure') {
+        b.disabled = true;
+        try { await api('POST', '/api/models/measure', {}); $('#mc-measure-status', body).textContent = t('Measuring… one model at a time, this takes about a minute.'); } catch (err) { b.disabled = false; throw err; }
+      }
       else if (b.dataset.act === 'mc-apply') { await save({ dictation: { model: b.dataset.model } }); S.state = await api('GET', '/api/state'); await rerender(); }
       else if (b.dataset.act === 'exp-json') await download('/api/account/export');
       else if (b.dataset.act === 'exp-md') await download('/api/account/export?format=md');
@@ -483,7 +490,7 @@ function bind(main, sec, body) {
     const { type, data } = ev.detail;
     if (S.view.name !== 'settings') { window.removeEventListener('wb:event', onEv); if (modelListener === onEv) modelListener = null; return; }
     if (type === 'model.progress') { const bar = $(`[data-model-progress="${data.id}"]`); if (bar) bar.style.width = `${Math.round(data.progress * 100)}%`; else later(false); }
-    if (['model.installed', 'model.removed', 'model.error'].includes(type)) later(true);
+    if (['model.installed', 'model.removed', 'model.error', 'model.measured', 'model.measure-done'].includes(type)) later(true);
   };
   modelListener = onEv;
   window.addEventListener('wb:event', onEv, { signal });

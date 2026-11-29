@@ -352,6 +352,7 @@ async function handle(m) {
       } catch (e) { draft = null; send({ t: 'draft-set', id: m.id, enabled: false, error: String(e.message || e) }); }
       break;
     }
+    case 'stats': send({ t: 'stats', id: m.id, rssMB: Math.round(process.memoryUsage().rss / 1048576) }); break;
     case 'transcribe': send({ t: 'result', id: m.id, text: transcribe(toFloat(alignedCopy(Buffer.from(m.pcm)))) }); break;
     case 'resample': { // proper low-pass resampling (not linear interpolation) of mono float PCM to 16 kHz
       const rs = new sherpa.LinearResampler(m.rate, RATE);

@@ -409,6 +409,16 @@ function createRoutes(app) {
     app.models.install(params.id).catch((e) => app.bus.publish('model.error', { id: params.id, message: e.message }));
     return { started: true };
   });
+  // Measures what each installed speech model costs on this computer (load time, speed, memory). Answers at once; the numbers
+  // arrive as model.measured events and are kept next to each model (GET /api/models -> measured).
+  add('POST', '/api/models/measure', async ({ body }) => {
+    const ids = Array.isArray(body?.ids) ? body.ids : null;
+    if (ids) for (const id of ids) if (!app.models.list().some((m) => m.id === id && m.installed && m.role !== 'draft')) throw new HttpError(400, `${id} is not an installed speech model`);
+    if (app.benchmark.status().running) throw new HttpError(409, 'A measurement is already running.');
+    if (app.benchmark.isBusy()) throw new HttpError(409, 'Not while recording or dictating: try again when it is over.');
+    app.benchmark.run(ids).catch((e) => app.bus.publish('model.error', { message: e.message }));
+    return { started: true };
+  });
   add('POST', '/api/models/:id/cancel', async ({ params }) => { app.models.cancel(params.id); return { ok: true }; });
   add('DELETE', '/api/models/:id', async ({ params }) => { app.models.remove(params.id); return { ok: true }; });
 

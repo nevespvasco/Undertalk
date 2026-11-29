@@ -56,6 +56,7 @@ export const SETTINGS_INDEX = [
   {"sec":"models","title":"Meetings and imported audio","panel":"Speech recognition","kind":"row"},
   {"sec":"models","title":"Dictation","panel":"Speech recognition","kind":"row"},
   {"sec":"models","title":"Keep the dictation engine ready","panel":"Speech recognition","kind":"row"},
+  {"sec":"models","title":"Measure on this computer","kind":"panel"},
   {"sec":"ai","title":"AI model","kind":"panel"},
   {"sec":"ai","title":"Provider","panel":"AI model","kind":"field"},
   {"sec":"ai","title":"Server URL","panel":"AI model","kind":"field"},
