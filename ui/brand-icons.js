@@ -16,4 +16,4 @@ B['ts-teams'] = B.teams;
 B['ts-meet'] = B.meet;
 B['ts-zoom'] = B.zoom;
 
-export const brandIcon = (key) => (B[key] ? `<svg class="ic brand" viewBox="0 0 24 24" aria-hidden="true">${B[key]}</svg>` : '');
+export const brandIcon = (key) => (B[key] ? `<svg class="ic bmark" viewBox="0 0 24 24" aria-hidden="true">${B[key]}</svg>` : '');

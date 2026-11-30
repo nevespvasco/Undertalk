@@ -21,6 +21,7 @@ const MAX_SEGMENT_SEC = 30; // Parakeet takes far longer clips; cutting less oft
 const LIVE_MAX_THREADS = 4;     // a meeting needs a few times real time, not more; the rest of the cores go to imports
 const BATCH_MAX_THREADS = 8;    // decoding stops scaling around here (report, 2.1)
 const BATCH_MAX_CONCURRENCY = 4;
+const LIVE_BUSY_MS = 10 * 1000; // audio fed to the live worker this recently means a recording is going on
 const MEMORY_RESERVE_MB = 1536; // always leave this much for the OS, the UI and the user's other apps
 const IDLE_MS = { batch: 3 * 60 * 1000, dictation: 20 * 60 * 1000 };
 
@@ -45,11 +46,13 @@ const BACKLOG_WARN_SEC = 60;
 // ONNX Runtime's threading guidance sizes pools in: separate pools that never oversubscribe, so live + batch <= cores
 // (dictation is short and almost never overlaps a big import, so it gets threads of its own on top). Machines with
 // fewer than 4 cores keep one shared worker. Pure; the engine adds the memory check.
-function planPools({ cpus = os.availableParallelism(), threads = defaultAsrThreads(cpus), enabled = true } = {}) {
+// `liveBusy: false` (nothing is being recorded right now) lets a batch worker started at this moment take every core
+// instead of leaving the live share idle; it runs at a lower priority, so a recording that starts meanwhile still wins.
+function planPools({ cpus = os.availableParallelism(), threads = defaultAsrThreads(cpus), enabled = true, liveBusy = true } = {}) {
   const cores = Math.max(1, Math.floor(cpus / 2));
   if (!enabled || cores < 4) return { mode: 'shared', cores, live: { threads }, batch: null, dictation: null };
   const live = Math.max(1, Math.min(threads, LIVE_MAX_THREADS, Math.floor(cores / 2)));
-  const batch = Math.max(1, Math.min(cores - live, BATCH_MAX_THREADS));
+  const batch = Math.max(1, Math.min(liveBusy ? cores - live : cores, BATCH_MAX_THREADS));
   return {
     mode: 'split', cores, live: { threads: live },
     batch: { threads: batch, concurrency: Math.max(1, Math.min(Math.floor(batch / 2), BATCH_MAX_CONCURRENCY)) },
@@ -163,7 +166,7 @@ class AsrWorker extends EventEmitter {
       case 'imported': done(`imp:${m.id}`, m.segments.map((s) => ({ startMs: s.startMs, endMs: s.endMs, text: s.text, embedding: s.embedding || null, words: s.words || null, logProbMean: s.logProbMean ?? null, logProbMin: s.logProbMin ?? null }))); break;
       case 'progress': this.waiters.get(`imp:${m.id}`)?.onProgress?.(m.p); break;
       case 'hotwords-set': done('hotwords', m.phrases); break;
-      case 'partial': this.emit('partial', { ch: m.ch, text: m.text, startMs: m.startMs }); break;
+      case 'partial': this.emit('partial', { ch: m.ch, text: m.text, startMs: m.startMs, ...(m.endMs != null ? { endMs: m.endMs } : {}), ...(m.reason ? { reason: m.reason } : {}) }); break;
       case 'draft-set': done(`draft:${m.id}`, { enabled: !!m.enabled, ms: m.ms ?? null, error: m.error || null }); break;
       case 'draft-off': this.draftOn = false; this.emit('draft-off', { reason: m.reason }); break;
       case 'error': {
@@ -379,7 +382,10 @@ class AsrEngine extends EventEmitter {
     // the plan workerFor decided on: asking again could find less free memory by now and answer 'shared', which has no
     // threads for this role
     const plan = settled?.mode === 'split' ? settled : this.live.running && this.plan?.mode === 'split' ? this.plan : this.planFor(model, threads);
-    const sizing = plan[w.role];
+    // an import with no recording going on takes the cores the live worker is not using
+    const sizing = w.role === 'batch' && plan.mode === 'split' && !this.liveBusy()
+      ? planPools({ cpus: this.cpus, threads, liveBusy: false }).batch
+      : plan[w.role];
     const withSpeaker = w.role !== 'dictation'; // dictation never needs voices: skip the load and the memory
     const ready = w.start(model, { vadPath, threads, effective: sizing.threads, language, speakerModel: withSpeaker ? speakerModel : null, embeddings: this.embeddings, concurrency: sizing.concurrency || 1 });
     await ready;
@@ -418,7 +424,10 @@ class AsrEngine extends EventEmitter {
     if (warning) { if (this.listenerCount('warning')) this.emit('warning', warning); else console.warn(warning.message); }
   }
 
-  feed(ch, pcm) { this.live.feed(ch, pcm); this.watchBacklog(); }
+  // Whether audio reached the live worker lately (a recording is going on).
+  liveBusy() { return !!this.lastFeedAt && Date.now() - this.lastFeedAt < LIVE_BUSY_MS; }
+
+  feed(ch, pcm) { this.lastFeedAt = Date.now(); this.live.feed(ch, pcm); this.watchBacklog(); }
   flush(ch, opts) { return this.live.flush(ch, opts); }
 
   // Backpressure: the drafts go first (they share the worker's thread with the final text), then the person is told once.
@@ -529,11 +538,14 @@ class AsrEngine extends EventEmitter {
     return w.transcribe(pcm);
   }
 
-  async biasDictation(w, terms) {
+  biasDictation(w, terms) { return this.biasWorker(w, terms); }
+
+  // Steer a worker other than the live one (dictation, batch) towards `terms`; sent again only when they changed.
+  async biasWorker(w, terms, opts) {
     const tokens = w.model?.kind === 'transducer' ? w.model.files?.tokens : null;
     if (!tokens) return;
     if (!this.vocabs.has(tokens)) this.vocabs.set(tokens, loadVocab(tokens));
-    const phrases = hotwordsString(terms, this.vocabs.get(tokens));
+    const phrases = hotwordsString(terms, this.vocabs.get(tokens), opts);
     if (phrases === w.dictPhrases) return;
     await w.setHotwords(phrases);
     w.dictPhrases = phrases;
@@ -542,10 +554,12 @@ class AsrEngine extends EventEmitter {
   // A whole file (16 kHz s16le mono) on the batch worker: utterances are decoded in parallel and returned in time
   // order with exact offsets. Resolves null when there is no batch worker (shared mode); the caller then streams the
   // audio through the live channels instead, with the same result, only slower.
-  async transcribeParallel(pcm, { onProgress } = {}) {
+  // `terms`: the note's vocabulary, as for a live recording (a failure only means no steering).
+  async transcribeParallel(pcm, { onProgress, terms } = {}) {
     const w = this.batch;
     if (!w.running) return null;
     await w.ready;
+    if (terms) await this.biasWorker(w, terms).catch(() => {});
     try { return await w.importAudio(pcm, { concurrency: w.concurrency, onProgress }); } finally { w.lastUsed = Date.now(); }
   }
 

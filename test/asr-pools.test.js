@@ -37,6 +37,14 @@ test('plan: live <= 4 threads, batch gets the rest of the cores (max 8), concurr
   }
 });
 
+test('plan: an import that starts while nothing is recording takes the live share of the cores too', () => {
+  assert.deepEqual(planPools({ cpus: 8, threads: 4, liveBusy: false }).batch, { threads: 4, concurrency: 2 });
+  assert.deepEqual(planPools({ cpus: 8, threads: 4, liveBusy: false }).live, { threads: 2 }, 'the live worker is sized as before');
+  assert.deepEqual(planPools({ cpus: 8, threads: 4, liveBusy: true }), planPools({ cpus: 8, threads: 4 }), 'busy is the default');
+  assert.equal(planPools({ cpus: 64, threads: 8, liveBusy: false }).batch.threads, 8, 'still capped where decoding stops scaling');
+  assert.equal(planPools({ cpus: 4, threads: 2, liveBusy: false }).mode, 'shared');
+});
+
 test('plan: machines with fewer than four cores, or pools switched off, keep one shared worker', () => {
   for (const cpus of [1, 2, 4, 6]) assert.equal(planPools({ cpus, threads: 2 }).mode, 'shared');
   const off = planPools({ cpus: 32, threads: 8, enabled: false });

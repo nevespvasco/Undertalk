@@ -145,6 +145,34 @@ test('manager: draft words are published as transcript.partial, replaced by the 
   assert.equal(engine.drafts.at(-1), null, 'the streaming model is released when the recording ends');
 });
 
+test('manager: words shown as a draft that end with no final line are counted and recorded at Stop, and a draft that got its line is not', async () => {
+  const { notes, engine, mgr, events } = rig();
+  const n = notes.create({});
+  await mgr.start(n.id);
+  await wait(5);
+  engine.emit('partial', { ch: 'system', text: 'lost words here', startMs: 500 });
+  engine.emit('partial', { ch: 'system', text: '', startMs: 500 }); // the worker cleared it and no line came
+  engine.emit('partial', { ch: 'system', text: 'kept words', startMs: 4000 });
+  engine.emit('segment', { ch: 'system', startMs: 4000, endMs: 6000, text: 'Kept words.', embedding: null, words: null });
+  engine.emit('partial', { ch: 'system', text: '', startMs: 4000 });
+  assert.deepEqual(mgr.status().draftLost, { mic: 0, system: 1 });
+  assert.ok(events.some((e) => e.type === 'transcript.partial' && e.data.text === ''));
+  await mgr.stop();
+});
+
+test('manager: lost drafts become gaps to decode again at Stop, unless a saved line already covers them', () => {
+  const { notes, mgr } = rig();
+  const n = notes.create({});
+  notes.addSegments(n.id, [{ speaker: 'them', startMs: 10000, endMs: 12000, text: 'Saved.' }]);
+  const a = { noteId: n.id, gaps: {}, spool: { system: { samples: 16000 * 60, broken: false } }, draftLost: { mic: [], system: [
+    { startMs: 2000, endMs: 4000, text: 'lost words', spoolFrom: 16000 * 2, spoolTo: 16000 * 4 },
+    { startMs: 10200, endMs: 11800, text: 'saved after all', spoolFrom: 16000 * 10.2, spoolTo: 16000 * 11.8 },
+  ] } };
+  assert.equal(mgr.gapsFromLostDrafts(a), 1);
+  assert.deepEqual(a.gaps.system, [{ from: 16000 * 2 - 4800, to: 16000 * 4 + 12800, lost: true }]);
+  assert.equal(a.draftLost.system[1].covered, true);
+});
+
 test('manager: an echo-dropped final still clears its draft, and a mic draft that repeats the system channel is never shown', async () => {
   const { notes, engine, mgr, partials } = rig();
   const n = notes.create({});

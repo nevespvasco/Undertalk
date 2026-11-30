@@ -28,7 +28,9 @@ const RECHECK_EVERY = 25;      // ... and every this many after that
 const SYSTEM_HEARD = 0.0005;     // above this level (rms, 0..1) the computer's audio is known to reach us
 const SYSTEM_SILENT_MS = 30000;  // macOS: no sound at all this long on the system channel = probably a missing permission
 const DRAFT_ECHO_ACTIVE_DB = -50; // the system channel counts as speaking above this level (same as the echo check's)
-const DRAFT_ECHO_WAIT_MS = 700;   // a mic draft needs this much audio before the loudness comparison can call it an echo
+const DRAFT_ECHO_WAIT_MS = 700;
+const LOST_PAD_BEFORE = 16000 * 0.3; // a lost draft is decoded again with this much audio before it (samples)...
+const LOST_PAD_AFTER = 16000 * 0.8;  // ...and after: the draft's end lags the speech, and the VAD needs a little silence to close   // a mic draft needs this much audio before the loudness comparison can call it an echo
 
 const SPEAKER = { mic: 'me', system: 'them' };
 const REMOTE_GAP_MS = 60;        // a person on Discord is silent between sentences (nothing is sent): gaps longer than this are filled with silence so times stay true
@@ -90,6 +92,7 @@ class RecordingManager {
       micMuted: a.micMuted, micAvailable: !!a.channels.mic,
       elapsedMs: this.elapsed(a), channels: Object.keys(a.channels), needsRenderer: a.rendererChannels,
       echo: { cancellation: a.aec ? { ...a.aec } : null, dropped: { ...a.echoDropped } },
+      draftLost: { mic: a.draftLost.mic.length, system: a.draftLost.system.length },
       draft: a.draft ? { on: a.draft.on, reason: a.draft.reason || null } : { on: false, reason: null },
       discord: a.discord ? { ...a.discord.info, people: [...a.remote.values()].map((r) => r.name) } : null,
       speakerTest: !!a.test,
@@ -136,7 +139,7 @@ class RecordingManager {
       noteId, chosenApps: apps?.length ? apps : null, reopen: {}, shown: '', micMuted: false, channels: {}, paused: false, finalizing: false, accMs: prior ? prior + 1000 : 0, resumedAt: Date.now(), epoch: { mic: 0, system: 0 },
       fed: { mic: 0, system: 0 }, spool: {}, base: { mic: 0, system: 0 },
       refs: [], rendererChannels: [], trackers: this.makeTrackers(noteId, this.sameVoiceThreshold()), last: {}, lastLevel: 0, level: { mic: 0, system: 0 }, warnings: [],
-      env: { mic: new EnergyEnvelope(), system: new EnergyEnvelope() }, aec: null, echoDropped: { text: 0, energy: 0 },
+      env: { mic: new EnergyEnvelope(), system: new EnergyEnvelope() }, aec: null, echoDropped: { text: 0, energy: 0 }, draftLost: { mic: [], system: [] },
       stretches: { mic: [], system: [] }, // per channel: where each stretch of audio (start, resume) begins in the spool and on the timeline
       done: {}, gapFrom: {}, gaps: {},     // per spooled channel: how far the speech engine got, and what it missed (onEngineExit)
       restarts: 0, restarting: null,       // the speech engine's restarts in this recording, and the one in progress
@@ -232,7 +235,7 @@ class RecordingManager {
   // Bias the live recognizer towards this meeting's words before any audio flows. Best effort: a failure here must
   // never stop a recording.
   async applyVocabulary(noteId) {
-    try { await this.engine.setHotwords?.(this.vocabulary && this.settings.get('asrHotwords') ? this.vocabulary(noteId) : []); } catch (e) { this.bus.publish('recording.warning', { message: `vocabulary: ${e.message}` }); }
+    try { await this.engine.setHotwords?.(this.termsFor(noteId)); } catch (e) { this.bus.publish('recording.warning', { message: `vocabulary: ${e.message}` }); }
   }
 
   // Live draft captions: draft words from a streaming model while people speak, replaced by the final text of the
@@ -645,16 +648,17 @@ class RecordingManager {
   // Draft words of the utterance in progress on one channel (a 'partial' from the engine). They are published for the
   // screen only: nothing here touches the database, the voice clusterers or the after-recording speaker pass, and the
   // line carries no speaker identity beyond the channel (Me / Them). text '' means the draft is over.
-  onPartial({ ch, text, startMs }) {
+  onPartial({ ch, text, startMs, endMs, reason }) {
     const a = this.active;
     const speaker = SPEAKER[ch];
     if (!a || !speaker || !a.draft?.requested) return;
-    if (!text) { this.clearDraft(a, ch); return; }
+    if (!text) { this.noteLostDraft(a, ch, reason, endMs); this.clearDraft(a, ch); return; }
     if (a.paused || a.finalizing || !this.settings.get('liveDraft')) return;
     const abs = Math.max(0, a.epoch[ch] + startMs);
     let d = a.drafts[ch];
     if (!d || d.startMs !== abs) d = a.drafts[ch] = { startMs: abs, text: '', shown: false, echo: false };
     d.text = text;
+    d.rel = { from: startMs, to: endMs ?? startMs };
     if (ch === 'mic' && !d.echo && this.settings.get('echoDedupe')) {
       const verdict = this.judgeMicDraft(a, d);
       if (verdict === 'echo') d.echo = true; // sticky: the rest of this utterance is the same sound
@@ -663,6 +667,43 @@ class RecordingManager {
     if (d.echo) { if (d.shown) { d.shown = false; this.bus.publish('transcript.partial', { noteId: a.noteId, ch, speaker, startMs: abs, text: '' }); } return; }
     d.shown = true;
     this.bus.publish('transcript.partial', { noteId: a.noteId, ch, speaker, startMs: abs, text });
+  }
+
+  // The engine ended a draft that showed words and no final line followed (a line that arrives clears its draft first, so a draft still
+  // here at that point had none): the voice-activity check dropped it as noise, or the final decode came back empty. Kept as a count and
+  // the first words of each, written at Stop, so a call where words appeared and vanished says how often and what.
+  noteLostDraft(a, ch, reason = null, endMs = null) {
+    const d = a.drafts?.[ch];
+    if (!d?.shown || !a.draftLost?.[ch]) return;
+    // where it is in the spool (base: the spool sample where this stretch of the engine's audio starts), so Stop can decode it again
+    const rel = d.rel || { from: 0, to: 0 };
+    const to = Math.max(rel.to, endMs ?? 0);
+    a.draftLost[ch].push({ startMs: d.startMs, endMs: d.startMs + Math.max(0, to - rel.from), text: String(d.text).slice(0, 80), ...(reason ? { reason } : {}),
+      spoolFrom: (a.base[ch] ?? 0) + Math.round(rel.from * 16), spoolTo: (a.base[ch] ?? 0) + Math.round(to * 16) });
+  }
+
+  // Stretches of audio where words were shown while speaking and no line was saved (noteLostDraft) become gaps, which Stop decodes
+  // again from the spool with the batch engine (transcribeGaps), whatever dropped them live: the voice-activity check, an empty final
+  // decode, or a draft that gave up on a busy computer. One already covered by a saved line is skipped. -> how many were added
+  gapsFromLostDrafts(a) {
+    let n = 0;
+    for (const ch of ['mic', 'system']) {
+      const spool = a.spool[ch];
+      const lost = a.draftLost?.[ch] || [];
+      if (!spool || spool.broken || !lost.length) continue;
+      const lines = this.notes.segments(a.noteId).filter((x) => x.speaker === (ch === 'mic' ? 'me' : 'them'));
+      for (const l of lost) {
+        if (!(l.spoolTo > l.spoolFrom)) continue;
+        const span = l.endMs - l.startMs;
+        const covered = lines.reduce((sum, x) => sum + Math.max(0, Math.min(x.endMs, l.endMs) - Math.max(x.startMs, l.startMs)), 0);
+        if (span > 0 && covered >= 0.3 * span) { l.covered = true; continue; }
+        const from = Math.max(0, l.spoolFrom - LOST_PAD_BEFORE), to = Math.min(spool.samples, l.spoolTo + LOST_PAD_AFTER);
+        if (!(to > from)) continue;
+        (a.gaps[ch] ||= []).push({ from, to, lost: true });
+        n++;
+      }
+    }
+    return n;
   }
 
   clearDraft(a, ch) {
@@ -757,6 +798,11 @@ class RecordingManager {
     a.done[ch] = to;
   }
 
+  // The words the recognizer is steered towards for this note: none when the person switched that off.
+  termsFor(noteId) {
+    try { return this.vocabulary && this.settings.get('asrHotwords') ? this.vocabulary(noteId) : []; } catch { return []; }
+  }
+
   // The stretches the speech engine missed, transcribed from the spool (Stop, before the speaker pass, which then sees them).
   // -> false when it could not be done now (the engine does not start): the spool is then kept for a background job.
   async transcribeGaps(a) {
@@ -765,8 +811,8 @@ class RecordingManager {
       for (const g of a.gaps[ch]) {
         if (g.done) continue;
         try {
-          const segs = await transcribePcm(this.engine, a.spool[ch].read(g.from, g.to), { channel: `recover:${ch}` });
-          for (const x of segs) this.saveRecovered(a, ch, g.from, x);
+          const segs = await transcribePcm(this.engine, a.spool[ch].read(g.from, g.to), { channel: `recover:${ch}`, terms: this.termsFor(a.noteId) });
+          for (const x of segs) { const r = this.saveRecovered(a, ch, g.from, x, { skipCovered: !!g.lost }); if (r && g.lost) a.lostRecovered = (a.lostRecovered || 0) + 1; }
           g.done = true;
         } catch (e) { this.bus.publish('recording.warning', { message: `transcribing what the speech engine missed: ${e.message}` }); return false; }
       }
@@ -775,14 +821,20 @@ class RecordingManager {
   }
 
   // One utterance found in a gap (times relative to the gap's start in the spool) -> a line of the transcript, like a live one.
-  saveRecovered(a, ch, from, x) {
+  saveRecovered(a, ch, from, x, { skipCovered = false } = {}) {
     const seg = placeOnTimeline(ch, from, x, a.stretches[ch]);
-    if (!seg) return;
+    if (!seg) return null;
+    if (skipCovered) { // a re-decoded lost draft: its padding may reach into a line that was saved; that line is kept, not doubled
+      const len = Math.max(1, seg.endMs - seg.startMs);
+      const over = this.notes.segments(a.noteId).filter((y) => y.speaker === seg.speaker).reduce((m, y) => Math.max(m, Math.min(y.endMs, seg.endMs) - Math.max(y.startMs, seg.startMs)), 0);
+      if (over >= 0.5 * len) return null;
+    }
     seg.speakerId = this.identify(a, ch, seg, x.embedding);
     const [saved] = this.notes.addSegments(a.noteId, [seg]);
     if (a.spool[ch]) a.refs.push({ segId: saved.id, ch, from: from + Math.round(x.startMs * 16), to: from + Math.round(x.endMs * 16) });
     const d = this.lineLabel(a, seg.speakerId, seg.speaker);
     this.bus.publish('transcript.segment', { noteId: a.noteId, segment: { id: saved.id, speaker: seg.speaker, speakerId: seg.speakerId, label: d.label, labelKind: d.kind, displayNo: d.n, speakerName: d.kind === 'name' ? d.label : '', startMs: seg.startMs, endMs: seg.endMs, text: seg.text, recovered: true } });
+    return saved;
   }
 
   // Stop recording what the user says, and start again, without stopping the meeting: the microphone's audio is replaced by silence
@@ -845,6 +897,7 @@ class RecordingManager {
     try { await a.settling; await this.settle(a, quick ? { timeoutMs: QUIT_FLUSH_MS } : undefined); } catch (e) { this.bus.publish('recording.warning', { message: e.message }); }
     if (!quick) await a.restarting; // (quitting does not wait out a restart's back-off: the gap is kept for the next start)
     for (const ch of Object.keys(a.gapFrom)) if (a.gapFrom[ch] != null) this.closeGap(a, ch, a.spool[ch]?.samples ?? 0);
+    if (!quick) this.gapsFromLostDrafts(a);
     let deferred = false;
     if (Object.values(a.gaps).some((g) => g.length)) {
       deferred = quick || !(await this.transcribeGaps(a));
@@ -868,6 +921,10 @@ class RecordingManager {
       }
       try { const open = ['mic', 'system'].filter((ch) => !diarized.includes(ch)); this.speakers.consolidate(a.noteId, threshold, { channels: open }); this.speakers.placeUnlabelled(a.noteId, threshold, { channels: [...open, ...(a.keptLive || [])] }); this.speakers.autoMatch(a.noteId); } catch (e) { this.bus.publish('recording.warning', { message: `speaker identification: ${e.message}` }); }
       if (a.meet) this.nameFromMeeting(a, s); // last: it must not overrule a saved voice the speaker was just matched to
+    }
+    for (const ch of ['mic', 'system']) {
+      const lost = a.draftLost?.[ch] || [];
+      if (lost.length) { try { this.evidence?.add(a.noteId, [{ kind: 'stream', source: 'recorder', key: 'draft-lost', name: ch, t0: lost[0].startMs, weight: 0, meta: { reason: 'words were shown while speaking and no line followed', count: lost.length, covered: lost.filter((l) => l.covered).length, recoveredLines: a.lostRecovered || 0, first: lost.slice(0, 50).map(({ startMs, endMs, text, reason, covered }) => ({ startMs, endMs, text, ...(reason ? { reason } : {}), ...(covered ? { covered } : {}) })) } }]); } catch { /* a record only */ } }
     }
     this.closeSpools(a, { keep: deferred });
     this.active = null;
@@ -921,7 +978,7 @@ class RecordingManager {
         const out = await diarizeChannel({
           diarize: run, notes: this.notes, speakers: this.speakers, noteId: a.noteId, channel: ch,
           source: { file: spool.file }, stretches: a.stretches[ch], segIds: refs.map((r) => r.segId),
-          segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads, options: { ...(expected ? { expected } : {}), ...(fallback >= 2 ? { fallbackSpeakers: fallback } : {}), ...told, ...this.diarization },
+          segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads, options: { same: this.sameVoiceThreshold(), ...(expected ? { expected } : {}), ...(fallback >= 2 ? { fallbackSpeakers: fallback } : {}), ...told, ...this.diarization },
         });
         // utterances that were cut keep pointing at their own audio, for the acoustic pass that may follow
         for (const [id, parts] of out?.splits || []) {
@@ -1052,7 +1109,7 @@ class RecordingManager {
         if (!ok) { remaining.push(g); continue; }
         try {
           await this.ensureEngine('batch', { allowRestart: !this.active }); // never replaces the worker of a recording in progress
-          const segs = await transcribePcm(this.engine, sp.read(g.from, g.to), { channel: `recover:${noteId}:${ch}` });
+          const segs = await transcribePcm(this.engine, sp.read(g.from, g.to), { channel: `recover:${noteId}:${ch}`, terms: this.termsFor(noteId) });
           const rows = segs.map((x) => placeOnTimeline(ch, g.from, x, stretches)).filter(Boolean).map((r) => ({ ...r, speaker }));
           if (rows.length) this.notes.addSegments(noteId, rows);
           out.transcribed += rows.length;
@@ -1068,7 +1125,7 @@ class RecordingManager {
             diarize: s.speakerPipeline === 'owned' && !this.diarization.run ? diarizeOwned : this.diarization.run,
             notes: this.notes, speakers: this.speakers, noteId, channel: ch, source: { file: sp.file }, stretches, segIds: mine().map((x) => x.id),
             segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads,
-            options: { ...(expected ? { expected } : {}), ...told, ...this.diarization },
+            options: { same: this.sameVoiceThreshold(), ...(expected ? { expected } : {}), ...told, ...this.diarization },
           });
           if (r && !r.collapsed) { out.diarized++; done.push(ch); }
         } catch (e) { this.bus.publish('recording.warning', { message: `speaker diarization (${ch}): ${e.message}` }); }

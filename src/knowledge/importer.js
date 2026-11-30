@@ -50,7 +50,7 @@ class Importer {
       const model = await app.recording.ensureEngine('batch');
       const pcm = await decodeAudio(buffer, filename, { engine: app.engine });
       bus.publish('import.progress', { noteId, stage: 'transcribe', progress: 0 });
-      const segs = await transcribePcm(app.engine, pcm, { onProgress: (p) => bus.publish('import.progress', { noteId, stage: 'transcribe', progress: p }) });
+      const segs = await transcribePcm(app.engine, pcm, { terms: app.recording.termsFor(noteId), onProgress: (p) => bus.publish('import.progress', { noteId, stage: 'transcribe', progress: p }) });
       const labelled = assignSpeakers(noteId, segs, app.speakers, { threshold: app.recording.sameVoiceThreshold() });
       app.notes.addSegments(noteId, labelled);
       app.speakers.consolidate(noteId, app.recording.sameVoiceThreshold());

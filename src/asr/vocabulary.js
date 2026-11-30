@@ -1,7 +1,8 @@
 'use strict';
 // The words a meeting is likely to say that a speech model gets wrong: people's names, company and product terms.
 // Gathered from what the app already knows about the meeting and handed to the recognizer as hotwords (hotwords.js).
-const { meetingTerms } = require('./hotwords');
+const { meetingTerms, normalizeTerms } = require('./hotwords');
+const { ownWords } = require('../dictation/vocabulary');
 
 const MAX_VOICES = 15;   // saved voice profiles to consider, those heard in the most meetings first
 const MAX_GLOSSARY = 25; // glossary terms to consider: this note's, then ones the user wrote, then recent automatic ones
@@ -15,7 +16,7 @@ function nameFromEmail(email) {
 }
 
 // notes, speakers, knowledge, settings and briefings are the app's own stores; any of them may be missing.
-function termsForNote({ notes, speakers, knowledge, settings, briefings }, noteId) {
+function termsForNote({ notes, speakers, knowledge, settings, briefings, fixes }, noteId) {
   const note = notes?.get(noteId);
   if (!note) return [];
   const attendees = (note.attendees || []).map((a) => (typeof a === 'string' ? a : a?.name || nameFromEmail(a?.email)));
@@ -37,7 +38,9 @@ function termsForNote({ notes, speakers, knowledge, settings, briefings }, noteI
   try { briefed = (briefings?.termsForNote(noteId) || []).slice(0, MAX_BRIEFING); } catch { /* briefings are optional */ }
   // this meeting's own glossary and briefings before the rest of the glossary
   const glossary = [...own, ...briefed, ...others].slice(0, MAX_GLOSSARY + briefed.length);
-  return meetingTerms({ attendees, speakerNames, glossary, userName: settings?.get('userName') || '' });
+  const forMeeting = meetingTerms({ attendees, speakerNames, glossary, userName: settings?.get('userName') || '' });
+  // the person's own dictation words and corrections fill whatever room the meeting's terms leave under the cap
+  return normalizeTerms([...forMeeting, ...ownWords({ settings, fixes })]);
 }
 
 module.exports = { termsForNote, nameFromEmail };
