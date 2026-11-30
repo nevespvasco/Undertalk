@@ -1,7 +1,27 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { turnsFromWords, diarization, overlapRegions, werByOverlap, normalize, scoreTime } = require('../eval/metrics');
+const { turnsFromWords, diarization, overlapRegions, werByOverlap, normalize, scoreTime, orcwer, cpwer, score } = require('../eval/metrics');
+
+const mk = (speaker, text, t0) => text.split(' ').map((word, i) => ({ speaker, start: t0 + i, end: t0 + i + 1, word }));
+
+test('ORC-WER does not charge twice for one talker split across two streams, cpWER does', () => {
+  const ref = normalize([...mk('A', 'one two three four', 0), ...mk('A', 'five six seven eight', 20)]);
+  // perfect words, but the system gave the second half of A's talking to another voice
+  const hyp = normalize([...mk('x', 'one two three four', 0), ...mk('y', 'five six seven eight', 20)]);
+  assert.equal(orcwer(ref, hyp).wer, 0);
+  assert.ok(cpwer(ref, hyp).wer > 0.4);
+});
+
+test('ORC-WER of a perfect hypothesis is 0 and never exceeds cpWER', () => {
+  const ref = [...mk('A', 'hello there how are you', 0), ...mk('B', 'fine thanks and you', 8), ...mk('A', 'also well', 16)];
+  const s = score(ref, ref);
+  assert.equal(s.orcwer, 0);
+  const worse = ref.map((w, i) => ({ ...w, speaker: i % 3 ? 'p' : 'q', word: i === 4 ? 'oops' : w.word }));
+  const t = score(ref, worse);
+  assert.ok(t.orcwer <= t.cpwer + 1e-9);
+  assert.ok(t.orcwer > 0);
+});
 
 const near = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 

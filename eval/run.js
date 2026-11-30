@@ -158,7 +158,7 @@ const pct = (x) => (x === null || x === undefined ? '  n/a' : typeof x === 'stri
         const me = bin ? meeteval(bin, rec.words, r.words, name) : null;
         results.push({ recording: name, config: c, ...s, time: t, meeteval: me, seconds: r.seconds, resources: r.resources, warnings: r.warnings });
         if (opt('--dump')) { fs.mkdirSync(opt('--dump'), { recursive: true }); fs.writeFileSync(path.join(opt('--dump'), `${name}.${c}.json`), JSON.stringify(r.words)); }
-        console.log(`${name.padEnd(14)} ${c.padEnd(15)} WER ${pct(s.wer)} (in overlap ${pct(t.werInOverlap)}, outside ${pct(t.werOutOverlap)})  WDER ${pct(s.wder)}  cpWER ${pct(s.cpwer)}  tcpWER ${pct(s.tcpwer)}  DER ${pct(t.der)}  JER ${pct(t.jer)}  overlap P/R ${pct(t.overlap.precision)}/${pct(t.overlap.recall)}  speakers ${s.hypSpeakers}/${s.refSpeakers}`
+        console.log(`${name.padEnd(14)} ${c.padEnd(15)} WER ${pct(s.wer)} (in overlap ${pct(t.werInOverlap)}, outside ${pct(t.werOutOverlap)})  WDER ${pct(s.wder)}  cpWER ${pct(s.cpwer)}  tcpWER ${pct(s.tcpwer)}  ORC-WER ${pct(s.orcwer)}  DER ${pct(t.der)}  JER ${pct(t.jer)}  overlap P/R ${pct(t.overlap.precision)}/${pct(t.overlap.recall)}  speakers ${s.hypSpeakers}/${s.refSpeakers}`
           + (me ? `  [meeteval cpWER ${pct(me.cpwer)} tcpWER ${pct(me.tcpwer)}]` : '') + `  (${r.seconds.total.toFixed(0)} s,${r.seconds.live ? ` live catch-up ${r.seconds.live.toFixed(0)} s,` : ''} after Stop ${r.seconds.stop.toFixed(1)} s, speaker pass ${r.seconds.speakers.toFixed(1)} s, ${r.resources.stopCpuSeconds != null ? `${r.resources.stopCpuSeconds.toFixed(0)} CPU-s after Stop, ` : ''}peak RSS ${r.resources.peakRssMB} MB)`
           + (r.warnings.length ? `  warnings: ${r.warnings.join('; ')}` : ''));
       }

@@ -94,9 +94,66 @@ const tcpwer = (ref, hyp, collar = 5) => permutationWer(ref, hyp, (r, h) => h.st
 // Speaker-agnostic WER (all words in time order), for context.
 const wer = (ref, hyp) => (ref.length ? align(ref, hyp).errors / ref.length : null);
 
-function score(refWords, hypWords, { collar = 5 } = {}) {
+// ORC-WER (optimal reference combination, as in meeteval): a reference *utterance* may go to any hypothesis stream, whatever
+// its true speaker, so a talker the system split in two (or two talkers it merged) is not charged twice the way cpWER charges
+// them. What is left over is recognition and segmentation error; cpWER minus ORC-WER is what a wrong stream assignment costs.
+// meeteval solves it exactly; this is a coordinate descent from the best-overlap start (each utterance in turn goes to the
+// stream that lowers the total, until nothing moves), so it is an upper bound on the true ORC-WER and equal to it when the
+// start is already the optimum. Both inputs already normalized.
+function orcwer(ref, hyp, { mergeGap = 0.5, maxPasses = 4 } = {}) {
+  const streams = [...bySpeaker(hyp).values()];
+  if (!ref.length) return { wer: null, errors: 0, length: 0, utterances: 0, hypSpeakers: streams.length };
+  // utterances: one speaker's words joined across gaps up to mergeGap
+  const utts = [];
+  for (const ws of bySpeaker(ref).values()) {
+    let cur = null;
+    for (const w of ws) {
+      if (cur && w.start - cur.end <= mergeGap) { cur.words.push(w); cur.end = Math.max(cur.end, w.end); } else { if (cur) utts.push(cur); cur = { words: [w], start: w.start, end: w.end }; }
+    }
+    if (cur) utts.push(cur);
+  }
+  utts.sort((a, b) => a.start - b.start);
+  const S = Math.max(streams.length, 1);
+  const assigned = utts.map((u) => {
+    let best = 0, bestScore = -1;
+    streams.forEach((s, k) => {
+      let o = 0;
+      for (const w of s) if (w.end > u.start && w.start < u.end) o++;
+      if (o > bestScore) { bestScore = o; best = k; }
+    });
+    return best;
+  });
+  const wordsOf = (k) => utts.flatMap((u, i) => (assigned[i] === k ? u.words : [])).sort((a, b) => a.start - b.start || a.end - b.end);
+  const err = (k, refs) => align(refs, streams[k] || []).errors;
+  const cost = Array.from({ length: S }, (_, k) => err(k, wordsOf(k)));
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let moved = false;
+    for (let i = 0; i < utts.length; i++) {
+      const from = assigned[i];
+      const without = utts.flatMap((u, j) => (assigned[j] === from && j !== i ? u.words : [])).sort((a, b) => a.start - b.start || a.end - b.end);
+      const costFromWithout = err(from, without);
+      let bestK = from, bestDelta = 0, bestCostTo = 0;
+      for (let k = 0; k < S; k++) {
+        if (k === from) continue;
+        const withIt = [...wordsOf(k), ...utts[i].words].sort((a, b) => a.start - b.start || a.end - b.end);
+        const costTo = err(k, withIt);
+        const delta = costFromWithout + costTo - cost[from] - cost[k];
+        if (delta < bestDelta) { bestDelta = delta; bestK = k; bestCostTo = costTo; }
+      }
+      if (bestK !== from) { assigned[i] = bestK; cost[from] = costFromWithout; cost[bestK] = bestCostTo; moved = true; }
+    }
+    if (!moved) break;
+  }
+  const errors = cost.reduce((a, b) => a + b, 0);
+  return { wer: errors / ref.length, errors, length: ref.length, utterances: utts.length, hypSpeakers: streams.length };
+}
+
+function score(refWords, hypWords, { collar = 5, orc = true } = {}) {
   const ref = normalize(refWords), hyp = normalize(hypWords);
-  return { wer: wer(ref, hyp), ...wder(ref, hyp), cpwer: cpwer(ref, hyp).wer, tcpwer: tcpwer(ref, hyp, collar).wer, refSpeakers: new Set(ref.map((w) => w.speaker)).size, hypSpeakers: new Set(hyp.map((w) => w.speaker)).size, refWords: ref.length };
+  const cp = cpwer(ref, hyp).wer;
+  // ORC-WER can never exceed cpWER (the speaker-matched assignment is one of its candidates), so a start that lands above it is clipped to it
+  const orcRaw = orc ? orcwer(ref, hyp).wer : null;
+  return { wer: wer(ref, hyp), ...wder(ref, hyp), cpwer: cp, tcpwer: tcpwer(ref, hyp, collar).wer, orcwer: orcRaw == null ? null : Math.min(orcRaw, cp), refSpeakers: new Set(ref.map((w) => w.speaker)).size, hypSpeakers: new Set(hyp.map((w) => w.speaker)).size, refWords: ref.length };
 }
 
 // meeteval's SegLST (one entry per word), to cross-check with `meeteval-wer tcpwer -r ref.json -h hyp.json`.
@@ -234,4 +291,4 @@ function scoreTime(refWords, hypWords, { hypTurns = null, mergeGap = 0.5 } = {})
   return { der: strict.der, derCollar: lenient.der, miss: strict.miss, falseAlarm: strict.falseAlarm, confusion: strict.confusion, jer: strict.jer, overlap: strict.overlap, werInOverlap: split.in.wer, werOutOverlap: split.out.wer, overlapWords: split.in.words };
 }
 
-module.exports = { normalize, align, wder, cpwer, tcpwer, wer, score, toSegLst, namingAccuracy, turnsFromWords, diarization, overlapRegions, werByOverlap, scoreTime };
+module.exports = { normalize, align, wder, cpwer, tcpwer, wer, orcwer, score, toSegLst, namingAccuracy, turnsFromWords, diarization, overlapRegions, werByOverlap, scoreTime };
