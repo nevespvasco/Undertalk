@@ -140,7 +140,15 @@ jobs:
           ls -la out
           if [ -z "$(ls -A out 2>/dev/null)" ]; then echo "::error::no system built anything"; exit 1; fi
           cd out && sha256sum * > SHA256SUMS.txt && cd ..
-          cat > notes.md <<'NOTES'
+          # What changed: the pull requests and commits since the previous release, as GitHub lists them. The website's changelog
+          # (undertalk-site, built from these notes) shows this part, so a release without it would say nothing there.
+          if gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" --jq .body > changes.md 2>/dev/null && [ -s changes.md ]; then
+            { cat changes.md; printf '\n\n'; } > notes.md
+          else
+            echo "::warning::could not list the changes since the previous release; the notes have the install table only"
+            : > notes.md
+          fi
+          cat >> notes.md <<'NOTES'
           ## Install
 
           | System | File | First start |
@@ -174,3 +182,13 @@ jobs:
           else
             echo "::warning::$TAG left as a draft: not every system built"
           fi
+      # The website (undertalk-site on Vercel) reads the releases when it is built: its changelog and download page change only
+      # when it builds again. A Vercel deploy hook (secret VERCEL_DEPLOY_HOOK, the hook's URL) starts that build once the release is
+      # published. Without the secret this step only says so; a failed call never fails the release, which is already out.
+      - name: Rebuild the website
+        if: ${{ needs.build.result == 'success' }}
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "::notice::VERCEL_DEPLOY_HOOK is not set: the website shows this release at its next deploy"; exit 0; fi
+          curl -fsS -X POST "$HOOK" > /dev/null && echo "website rebuild started" || echo "::warning::the website rebuild could not be started; deploy it by hand"
