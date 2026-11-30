@@ -625,7 +625,6 @@ export const PT = {
   'Nothing left this computer': 'Nada saiu deste computador',
   '{n} calls in the last 30 days. Only the size of what was sent is kept, never the text.': '{n} chamadas nos últimos 30 dias. Só se guarda o tamanho do que foi enviado, nunca o texto.',
   '{n} characters went to a server that is not on this computer.': '{n} caracteres foram para um servidor que não está neste computador.',
-  'On this computer': 'Neste computador',
   'Left this computer': 'Saiu deste computador',
   'No AI calls yet.': 'Ainda sem chamadas à IA.',
   'Live assistant': 'Assistente em direto',
