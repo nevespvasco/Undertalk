@@ -1,0 +1,80 @@
+# CONTEXT.md
+
+Business and product glossary for Undertalk. Use these words in specs, ADRs, PRs and code comments so people and agents mean the same thing.
+
+For module layout see `docs/architecture.md`. For access rules see `docs/access.md`.
+
+## Product
+
+| Term | Meaning |
+|---|---|
+| Undertalk | Local-first meeting notepad (formerly WhisperBrain). Audio and notes stay on this computer unless the user sends text to an LLM they chose. |
+| Note | In the current schema, usually a meeting (recording + notes + transcript). Broader “items” are being added beside it. |
+| Meeting | A recorded call or imported transcript treated as a note/item of kind meeting. |
+| Today / Ask / Library / Setup | The four main doors in the UI (`ui/nav.js`). |
+| Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
+| Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
+| Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
+| Prompter | On-screen speaking aid driven by notes / briefings. |
+
+## Speech and speakers
+
+| Term | Meaning |
+|---|---|
+| ASR | Automatic speech recognition (on-device via sherpa-onnx). |
+| Me / Them | Two recording channels: microphone vs system (or tab) audio. |
+| Voice print | Embedding of a voice used to cluster and recognise speakers. |
+| Diarization | Deciding who spoke when (live clustering, then after-stop refinement). |
+| Speaker label | Display name or “Speaker N” / Me / Them on a segment. |
+| Draft captions | Streaming partial words shown while someone is still speaking; replaced by the final ASR text. |
+| Echo cancellation | Removing the other side’s audio from the mic channel (PipeWire helper on Linux; Chromium processing elsewhere). |
+
+## Knowledge and brain
+
+| Term | Meaning |
+|---|---|
+| Item | One captured thing from one source (meeting, file, mail thread, …). |
+| Chunk | Searchable span of an item (paragraph or transcript window). |
+| Entity / Identity | A person (or similar) plus how we recognise them (email, voice, Discord id, name). |
+| Assertion | A decision, commitment, task, fact or idea derived from content. |
+| Promise / commitment | Something someone said they would do; may need user acceptance. |
+| Provenance | Where a derived row came from (item, span, quote, actor, model). |
+| Edge | Typed link between entities and items (attended, mentions, …). |
+| Glossary (in-app) | Terms extracted or saved for a person/project — not this file. |
+| AI run / ledger | Record that an AI call happened and whether text left the machine (not the text itself). |
+
+## Access and privacy
+
+| Term | Meaning |
+|---|---|
+| Source | A connected origin of data (Gmail account, folder, Notion, …) with its own grants. |
+| Grant | What that source may give: read level, actions, AI reach, live search, MCP, retention. |
+| Read level | `none` · `metadata` · `part` · `all` — how much of a source may be read. |
+| AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
+| Private | User intent that content must not leave; enforced through grants / `can(...)`. |
+| `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
+| MCP (Undertalk server) | Read-only tools so other apps can query the brain; never private sources, never unaccepted promises. |
+
+## Integrations (product sense)
+
+| Term | Meaning |
+|---|---|
+| Connector | Code that scans or watches a source (folder, vault, mail). |
+| Integration | Export or sync path (Notion, Linear, Obsidian, webhooks, calendar). |
+| Action | Proposed side effect (e.g. create a Linear issue) that runs only after Inbox approval. |
+
+## Engineering process (in this repo)
+
+| Term | Meaning |
+|---|---|
+| Spec | Technical “how and when done” doc under `specs/`, versioned with the code. |
+| ADR | Short record of a technical decision in `docs/adr/`. |
+| Skill | Reusable agent recipe in `skills/`. |
+| Characterization test | Test that pins what the code does today before changing it. |
+| Fragile area | Path listed in `AGENTS.md` where mistakes are costly; tests before edits. |
+
+## Naming tips
+
+- Prefer **meeting** / **note** as the product does; say **item** when talking about the newer general model.
+- Prefer **grant** / **AI reach** over vague “permissions” or “sensitivity” in new writing (sensitivity still exists in the DB during the transition).
+- Prefer **on-device** for ASR; **local LLM** vs **remote LLM** for text models.
