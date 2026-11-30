@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { hungarian } = require('../src/speakers/hungarian');
 const { toTimeline, assignWords, mapSpeakers, splitByWords, planChannel, soloStretches } = require('../src/speakers/diarize');
-const { diarizeChannel, foldStarved, liveVoiceCount } = require('../src/speakers/final');
+const { diarizeChannel, foldStarved, liveVoiceCount, distinctVoices } = require('../src/speakers/final');
 const { expectedSpeakers, headCount } = require('../src/speakers/hint');
 const { score, wder, normalize } = require('../eval/metrics');
 const { open } = require('../src/core/db');
@@ -358,4 +358,32 @@ test('recording: a Discord-like call the clustering hears as one voice keeps the
   assert.deepEqual(notes.segments(n.id).map((s) => s.speakerId), ['s1', 's2', 's3']);
   assert.match(warnings.join(), /single voice where the recording had 3/);
   fs.rmSync(spoolDir, { recursive: true, force: true });
+});
+
+// ---- a one-voice result is checked against the lines' own voice prints (a short call: the live count needs 15 s per voice) ----
+const unit = (v) => { const f = Float32Array.from(v); const n = Math.hypot(...f); return f.map((x) => x / n); };
+const A = [1, 0.1, 0, 0], B = [0, 0.1, 1, 0.05];
+
+test('distinctVoices: two groups of lines that sound alike are two voices; noise and tiny groups are not', () => {
+  const line = (v, seconds = 2) => ({ embedding: unit(v), seconds });
+  const two = [line(A), line([1, 0.2, 0.05, 0]), line(A), line(B), line([0.05, 0.1, 1, 0]), line(B)];
+  assert.equal(distinctVoices(two, { same: 0.5 }), 2);
+  assert.equal(distinctVoices([line(A, 3), line(A, 3), line([1, 0.15, 0, 0], 3)], { same: 0.5 }), 1);
+  assert.equal(distinctVoices([line(A, 3), line(A, 3), line(B, 3)], { same: 0.5 }), 1, 'a voice heard once is not a person');
+  assert.equal(distinctVoices([line(A, 1), line(A, 1), line(B, 1), line(B, 1)], { same: 0.5 }), 0, 'lines under 1.5 s carry no weight');
+  assert.equal(distinctVoices([line(A, 1.6), line(A, 1.6), line(B, 1.6), line(B, 1.6)], { same: 0.5 }), 0, 'two lines but under 5 s is too little');
+});
+
+test('diarizeChannel: one voice from the clustering where the prints hold two keeps the live labels', async () => {
+  const db = open(':memory:');
+  const notes = new Notes(db, new Bus()), speakers = new Speakers(db, new Bus());
+  const n = notes.create({});
+  const rows = [A, A, A, B, B, B].map((v, k) => ({ speaker: 'them', speakerId: k < 3 ? 's1' : 's2', startMs: k * 4000, endMs: k * 4000 + 3000, text: 'hello there', words: [['hello', 0, 400], ['there', 500, 900]], embedding: unit(v) }));
+  const segs = notes.addSegments(n.id, rows);
+  const fake = async () => ({ turns: [{ start: 0, end: 24, speaker: 0 }], voices: [{ speaker: 0, centroid: unit(A), pitch: 120, ms: 24000 }] });
+  const run = (extra = {}) => diarizeChannel({ diarize: fake, notes, speakers, noteId: n.id, channel: 'system', source: { file: '/x' }, stretches: [{ at: 0, ms: 0 }], segIds: segs.map((x) => x.id), segmentation: '/s', embedding: '/e', options: { same: 0.5, ...extra } });
+  const out = await run();
+  assert.equal(out.collapsed, true);
+  assert.deepEqual([...new Set(notes.segmentWords(n.id).map((x) => x.speakerId))].sort(), ['s1', 's2'], 'nothing was relabelled');
+  assert.notEqual((await run({ numSpeakers: 1 })).collapsed, true, 'a count the person gave is respected');
 });

@@ -70,21 +70,9 @@ function alignedCopy(buf) { // Int16Array views need an even byteOffset
   return buf.byteOffset % 2 === 0 ? buf : Buffer.from(buf);
 }
 
-// The recognizer (Parakeet TDT) reads nothing, or nonsense, from less than 1.5 s: a shorter stretch is filled up with
-// trailing silence, so a short reply ("yes", "ok, Tuesday") is heard too. Only what is decoded is padded: callers keep
-// the original samples for times, voice prints and turn splitting.
-const MIN_DECODE_SAMPLES = Math.round(RATE * 1.5);
-
-function padded(samples) {
-  if (samples.length >= MIN_DECODE_SAMPLES) return samples;
-  const out = new Float32Array(MIN_DECODE_SAMPLES);
-  out.set(samples);
-  return out;
-}
-
 function newStream(samples) {
   const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
-  stream.acceptWaveform({ samples: padded(samples), sampleRate: RATE });
+  stream.acceptWaveform({ samples, sampleRate: RATE });
   return stream;
 }
 
@@ -165,19 +153,20 @@ async function drain(ch, c) {
   while (!c.vad.isEmpty()) {
     const seg = c.vad.front(false);
     c.vad.pop();
-    for (const s of await segmentsOf(ch, seg.start, seg.samples, decode(seg.samples))) send({ t: 'segment', ch, ...s });
-    endDraft(ch, c); // the final text (or the lack of one) replaces whatever draft was showing
+    const parts = await segmentsOf(ch, seg.start, seg.samples, decode(seg.samples));
+    for (const s of parts) send({ t: 'segment', ch, ...s });
+    endDraft(ch, c, parts.length ? null : 'empty-final'); // the final text (or the lack of one) replaces whatever draft was showing
   }
 }
 
 function gc() { try { require('node:v8').setFlagsFromString('--expose-gc'); require('node:vm').runInNewContext('gc')(); } catch { /* best effort */ } }
 
 // Stops the draft of one channel; tells the parent to clear it when words were shown.
-function endDraft(ch, c) {
+function endDraft(ch, c, reason = null) {
   const d = c.draft;
   if (!d) return;
   c.draft = null;
-  if (d.sent) send({ t: 'partial', ch, text: '', startMs: d.startMs });
+  if (d.sent) send({ t: 'partial', ch, text: '', startMs: d.startMs, endMs: d.startMs + Math.round(d.audioMs), ...(reason ? { reason } : {}) });
 }
 
 function dropDraft() {
@@ -203,7 +192,7 @@ function draftStep(ch, c, samples) {
     c.draft = { stream, startMs: Math.round(((c.fed - lead) / RATE) * 1000), busyMs: 0, audioMs: 0, sent: false, sentText: '', sentAt: 0, gaveUp: false };
     return draftFeed(ch, c, c.tail.subarray(c.tail.length - lead));
   }
-  if (!speaking && c.vad.isEmpty()) return endDraft(ch, c); // the VAD dropped it as noise: no final segment will come
+  if (!speaking && c.vad.isEmpty()) return endDraft(ch, c, 'vad-dropped'); // the VAD dropped it as noise: no final segment will come
   draftFeed(ch, c, samples);
 }
 
@@ -220,13 +209,13 @@ function draftFeed(ch, c, samples) {
   if (d.audioMs >= DRAFT_GRACE_SEC * 1000 && d.busyMs > d.audioMs * DRAFT_MAX_LOAD) { // cannot keep up: never starve the final text
     d.gaveUp = true;
     if (++draft.strikes >= DRAFT_MAX_STRIKES) return draftOff('this computer cannot decode drafts in real time');
-    return endDraft(ch, c);
+    return endDraft(ch, c, 'draft-gave-up');
   }
   if (d.audioMs >= DRAFT_GRACE_SEC * 1000 && d.busyMs <= d.audioMs * 0.5) draft.strikes = 0;
   const now = Date.now();
   if (text && text !== d.sentText && now - d.sentAt >= DRAFT_GAP_MS) {
     d.sent = true; d.sentText = text; d.sentAt = now;
-    send({ t: 'partial', ch, text, startMs: d.startMs });
+    send({ t: 'partial', ch, text, startMs: d.startMs, endMs: d.startMs + Math.round(d.audioMs) });
   }
 }
 
