@@ -1,5 +1,7 @@
 # Contributing
 
+Agents and contributors: start with [`AGENTS.md`](AGENTS.md) (commands, fragile areas, when to write an ADR) and [`CONTEXT.md`](CONTEXT.md) (shared words). Feature work that needs clear done criteria goes under [`specs/`](specs/). Opening a PR: [`.github/pull_request_template.md`](.github/pull_request_template.md) and [`skills/open-pr.md`](skills/open-pr.md).
+
 ## Setup
 
 ```bash

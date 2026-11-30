@@ -310,6 +310,9 @@ Only three things differ per OS; everything else is shared code.
 
 | Guide | What it covers |
 |---|---|
+| [AGENTS.md](AGENTS.md) | Instructions for people and coding agents (commands, fragile areas, ADR triggers) |
+| [CONTEXT.md](CONTEXT.md) | Domain glossary shared by people and agents |
+| [Specs](specs/) | Technical “how / done” docs versioned with the code |
 | [Architecture](docs/architecture.md) | Module layout and per-OS platform adapters |
 | [Echo cancellation](docs/echo-cancellation.md) | The two layers, the Linux PipeWire helper, what is untested on macOS and Windows |
 | [Live draft captions](docs/live-draft-captions.md) | Streaming drafts, their cost, and how to measure it |
