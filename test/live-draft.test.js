@@ -145,6 +145,21 @@ test('manager: draft words are published as transcript.partial, replaced by the 
   assert.equal(engine.drafts.at(-1), null, 'the streaming model is released when the recording ends');
 });
 
+test('manager: words shown as a draft that end with no final line are counted and recorded at Stop, and a draft that got its line is not', async () => {
+  const { notes, engine, mgr, events } = rig();
+  const n = notes.create({});
+  await mgr.start(n.id);
+  await wait(5);
+  engine.emit('partial', { ch: 'system', text: 'lost words here', startMs: 500 });
+  engine.emit('partial', { ch: 'system', text: '', startMs: 500 }); // the worker cleared it and no line came
+  engine.emit('partial', { ch: 'system', text: 'kept words', startMs: 4000 });
+  engine.emit('segment', { ch: 'system', startMs: 4000, endMs: 6000, text: 'Kept words.', embedding: null, words: null });
+  engine.emit('partial', { ch: 'system', text: '', startMs: 4000 });
+  assert.deepEqual(mgr.status().draftLost, { mic: 0, system: 1 });
+  assert.ok(events.some((e) => e.type === 'transcript.partial' && e.data.text === ''));
+  await mgr.stop();
+});
+
 test('manager: an echo-dropped final still clears its draft, and a mic draft that repeats the system channel is never shown', async () => {
   const { notes, engine, mgr, partials } = rig();
   const n = notes.create({});

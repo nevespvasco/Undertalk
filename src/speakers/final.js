@@ -5,7 +5,7 @@
 // is its own call.
 const { toTimeline, planChannel } = require('./diarize');
 const { diarize: runWorker } = require('./diarizer');
-const { cosine } = require('./cluster');
+const { cosine, norm } = require('./cluster');
 
 const secondsOf = (res) => { const m = new Map(); for (const t of res.turns) m.set(t.speaker, (m.get(t.speaker) || 0) + t.end - t.start); return m; };
 const centroidOf = (res, id) => res.voices.find((v) => v.speaker === id)?.centroid;
@@ -64,6 +64,28 @@ function liveVoiceCount(segments, { minSeconds = 15, minShare = 0.05 } = {}) {
   return [...secs.values()].filter((v) => v >= Math.max(minSeconds, minShare * total)).length;
 }
 
+// How many clearly different voices the lines' own voice prints hold: lines [{ embedding, seconds }] are joined (nearest centroids
+// first) while two groups sound the same (cosine >= same), and a group counts when it holds at least minLines lines and minSeconds
+// of speech. Works on a short call where the live count (liveVoiceCount: 15 s per voice) finds nobody: a 2 minute Discord call of
+// short turns came out as one voice because the diarization merged it and nothing said that the prints disagreed.
+function distinctVoices(lines, { same = 0.5, minLines = 2, minSeconds = 5, minLineSeconds = 1.5 } = {}) {
+  let groups = lines.filter((l) => l.embedding && l.seconds >= minLineSeconds)
+    .map((l) => ({ sum: Float64Array.from(l.embedding), lines: 1, seconds: l.seconds }));
+  const centre = (g) => norm(Float32Array.from(g.sum));
+  for (;;) {
+    let bi = -1, bj = -1, best = same;
+    const cs = groups.map(centre);
+    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const c = cosine(cs[i], cs[j]); if (c >= best) { best = c; bi = i; bj = j; } }
+    if (bi < 0) break;
+    const a = groups[bi], b = groups[bj];
+    // sums of unit prints, so a group with more lines weighs more
+    for (let k = 0; k < a.sum.length; k++) a.sum[k] += b.sum[k];
+    a.lines += b.lines; a.seconds += b.seconds;
+    groups.splice(bj, 1);
+  }
+  return groups.filter((g) => g.lines >= minLines && g.seconds >= minSeconds).length;
+}
+
 // threshold: sherpa's clustering distance. 0.6 separates clean distinct voices (0.7 merged two of them in the real-voice test) and gave 25.4/24.9 WDER on AMI/libri-call; 0.7 was better on the AMI far-field mix (20.9) but merges people, see eval/README.md
 // expected: how many voices the roster or calendar says to expect on this channel (hint.js). An upper bound: the clustering is
 // free to find fewer (people invited do not always come), a voice that holds too little of the speech to be a person taking part
@@ -92,6 +114,13 @@ async function diarizeChannel({ diarize = runWorker, notes, speakers, noteId, ch
   let res = await diarize({ ...source, segmentation, embedding, altEmbedding: altEmbedding || undefined, threads, threshold: o.threshold, windowShift: o.windowShift, numSpeakers: o.numSpeakers || undefined, fallbackSpeakers: fallbackSpeakers || undefined });
   if (!res?.turns?.length) return null;
   if (fallbackSpeakers && new Set(res.turns.map((t) => t.speaker)).size < 2) return { collapsed: true, expected: fallbackSpeakers, changes: 0, born: 0, speakers: 1, splits: new Map(), stats: res.stats || null };
+  // One voice out, but the lines' own prints say two or more (a short call: too little speech per voice for the live count above): the
+  // live labels stand, as in the fallback, and the manager places the lines that have none. Not against a count the person gave.
+  if (!o.numSpeakers && channel === 'system' && new Set(res.turns.map((t) => t.speaker)).size < 2) {
+    const prints = new Map(speakers.segmentVoices?.(noteId).map((v) => [v.id, v.embedding]) || []);
+    const found = distinctVoices(segments.map((x) => ({ embedding: prints.get(x.id), seconds: (x.endMs - x.startMs) / 1000 })), { same: o.same });
+    if (found >= 2) return { collapsed: true, expected: found, changes: 0, born: 0, speakers: 1, splits: new Map(), stats: res.stats || null };
+  }
   if (!o.numSpeakers && o.expected) res = capVoices(foldStarved(res, o), o.expected);
   const turns = toTimeline(res.turns, stretches);
   const exclusive = o.exclusive && res.exclusive?.length ? toTimeline(res.exclusive, stretches) : null;
@@ -118,4 +147,4 @@ async function diarizeChannel({ diarize = runWorker, notes, speakers, noteId, ch
   return { changes: plan.changes.length, born: plan.born, speakers: voices.length, overlapped: plan.overlapped, words: plan.words, splits, overlaps: res.overlaps || null, stats: res.stats || null };
 }
 
-module.exports = { diarizeChannel, foldStarved, capVoices, liveVoiceCount, DIARIZE_DEFAULTS: DEFAULTS };
+module.exports = { diarizeChannel, foldStarved, capVoices, liveVoiceCount, distinctVoices, DIARIZE_DEFAULTS: DEFAULTS };

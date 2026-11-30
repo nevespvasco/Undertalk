@@ -90,6 +90,7 @@ class RecordingManager {
       micMuted: a.micMuted, micAvailable: !!a.channels.mic,
       elapsedMs: this.elapsed(a), channels: Object.keys(a.channels), needsRenderer: a.rendererChannels,
       echo: { cancellation: a.aec ? { ...a.aec } : null, dropped: { ...a.echoDropped } },
+      draftLost: { mic: a.draftLost.mic.length, system: a.draftLost.system.length },
       draft: a.draft ? { on: a.draft.on, reason: a.draft.reason || null } : { on: false, reason: null },
       discord: a.discord ? { ...a.discord.info, people: [...a.remote.values()].map((r) => r.name) } : null,
       speakerTest: !!a.test,
@@ -136,7 +137,7 @@ class RecordingManager {
       noteId, chosenApps: apps?.length ? apps : null, reopen: {}, shown: '', micMuted: false, channels: {}, paused: false, finalizing: false, accMs: prior ? prior + 1000 : 0, resumedAt: Date.now(), epoch: { mic: 0, system: 0 },
       fed: { mic: 0, system: 0 }, spool: {}, base: { mic: 0, system: 0 },
       refs: [], rendererChannels: [], trackers: this.makeTrackers(noteId, this.sameVoiceThreshold()), last: {}, lastLevel: 0, level: { mic: 0, system: 0 }, warnings: [],
-      env: { mic: new EnergyEnvelope(), system: new EnergyEnvelope() }, aec: null, echoDropped: { text: 0, energy: 0 },
+      env: { mic: new EnergyEnvelope(), system: new EnergyEnvelope() }, aec: null, echoDropped: { text: 0, energy: 0 }, draftLost: { mic: [], system: [] },
       stretches: { mic: [], system: [] }, // per channel: where each stretch of audio (start, resume) begins in the spool and on the timeline
       done: {}, gapFrom: {}, gaps: {},     // per spooled channel: how far the speech engine got, and what it missed (onEngineExit)
       restarts: 0, restarting: null,       // the speech engine's restarts in this recording, and the one in progress
@@ -649,7 +650,7 @@ class RecordingManager {
     const a = this.active;
     const speaker = SPEAKER[ch];
     if (!a || !speaker || !a.draft?.requested) return;
-    if (!text) { this.clearDraft(a, ch); return; }
+    if (!text) { this.noteLostDraft(a, ch); this.clearDraft(a, ch); return; }
     if (a.paused || a.finalizing || !this.settings.get('liveDraft')) return;
     const abs = Math.max(0, a.epoch[ch] + startMs);
     let d = a.drafts[ch];
@@ -663,6 +664,16 @@ class RecordingManager {
     if (d.echo) { if (d.shown) { d.shown = false; this.bus.publish('transcript.partial', { noteId: a.noteId, ch, speaker, startMs: abs, text: '' }); } return; }
     d.shown = true;
     this.bus.publish('transcript.partial', { noteId: a.noteId, ch, speaker, startMs: abs, text });
+  }
+
+  // The engine ended a draft that showed words and no final line followed (a line that arrives clears its draft first, so a draft still
+  // here at that point had none): the voice-activity check dropped it as noise, or the final decode came back empty. Kept as a count and
+  // the first words of each, written at Stop, so a call where words appeared and vanished says how often and what.
+  noteLostDraft(a, ch) {
+    const d = a.drafts?.[ch];
+    if (!d?.shown || !a.draftLost?.[ch]) return;
+    if (a.draftLost[ch].length < 50) a.draftLost[ch].push({ startMs: d.startMs, text: String(d.text).slice(0, 80) });
+    else a.draftLost[ch].push(null);
   }
 
   clearDraft(a, ch) {
@@ -874,6 +885,10 @@ class RecordingManager {
       try { const open = ['mic', 'system'].filter((ch) => !diarized.includes(ch)); this.speakers.consolidate(a.noteId, threshold, { channels: open }); this.speakers.placeUnlabelled(a.noteId, threshold, { channels: [...open, ...(a.keptLive || [])] }); this.speakers.autoMatch(a.noteId); } catch (e) { this.bus.publish('recording.warning', { message: `speaker identification: ${e.message}` }); }
       if (a.meet) this.nameFromMeeting(a, s); // last: it must not overrule a saved voice the speaker was just matched to
     }
+    for (const ch of ['mic', 'system']) {
+      const lost = a.draftLost?.[ch]?.filter(Boolean);
+      if (lost?.length) { try { this.evidence?.add(a.noteId, [{ kind: 'stream', source: 'recorder', key: 'draft-lost', name: ch, t0: lost[0].startMs, weight: 0, meta: { reason: 'words were shown while speaking and no line followed', count: a.draftLost[ch].length, first: lost } }]); } catch { /* a record only */ } }
+    }
     this.closeSpools(a, { keep: deferred });
     this.active = null;
     this.bus.live?.delete(a.noteId); // the voices are final now: all of them are shown
@@ -926,7 +941,7 @@ class RecordingManager {
         const out = await diarizeChannel({
           diarize: run, notes: this.notes, speakers: this.speakers, noteId: a.noteId, channel: ch,
           source: { file: spool.file }, stretches: a.stretches[ch], segIds: refs.map((r) => r.segId),
-          segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads, options: { ...(expected ? { expected } : {}), ...(fallback >= 2 ? { fallbackSpeakers: fallback } : {}), ...told, ...this.diarization },
+          segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads, options: { same: this.sameVoiceThreshold(), ...(expected ? { expected } : {}), ...(fallback >= 2 ? { fallbackSpeakers: fallback } : {}), ...told, ...this.diarization },
         });
         // utterances that were cut keep pointing at their own audio, for the acoustic pass that may follow
         for (const [id, parts] of out?.splits || []) {
@@ -1073,7 +1088,7 @@ class RecordingManager {
             diarize: s.speakerPipeline === 'owned' && !this.diarization.run ? diarizeOwned : this.diarization.run,
             notes: this.notes, speakers: this.speakers, noteId, channel: ch, source: { file: sp.file }, stretches, segIds: mine().map((x) => x.id),
             segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads,
-            options: { ...(expected ? { expected } : {}), ...told, ...this.diarization },
+            options: { same: this.sameVoiceThreshold(), ...(expected ? { expected } : {}), ...told, ...this.diarization },
           });
           if (r && !r.collapsed) { out.diarized++; done.push(ch); }
         } catch (e) { this.bus.publish('recording.warning', { message: `speaker diarization (${ch}): ${e.message}` }); }
