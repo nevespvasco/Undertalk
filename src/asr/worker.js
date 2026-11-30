@@ -166,7 +166,7 @@ function endDraft(ch, c, reason = null) {
   const d = c.draft;
   if (!d) return;
   c.draft = null;
-  if (d.sent) send({ t: 'partial', ch, text: '', startMs: d.startMs, ...(reason ? { reason } : {}) });
+  if (d.sent) send({ t: 'partial', ch, text: '', startMs: d.startMs, endMs: d.startMs + Math.round(d.audioMs), ...(reason ? { reason } : {}) });
 }
 
 function dropDraft() {
@@ -209,13 +209,13 @@ function draftFeed(ch, c, samples) {
   if (d.audioMs >= DRAFT_GRACE_SEC * 1000 && d.busyMs > d.audioMs * DRAFT_MAX_LOAD) { // cannot keep up: never starve the final text
     d.gaveUp = true;
     if (++draft.strikes >= DRAFT_MAX_STRIKES) return draftOff('this computer cannot decode drafts in real time');
-    return endDraft(ch, c);
+    return endDraft(ch, c, 'draft-gave-up');
   }
   if (d.audioMs >= DRAFT_GRACE_SEC * 1000 && d.busyMs <= d.audioMs * 0.5) draft.strikes = 0;
   const now = Date.now();
   if (text && text !== d.sentText && now - d.sentAt >= DRAFT_GAP_MS) {
     d.sent = true; d.sentText = text; d.sentAt = now;
-    send({ t: 'partial', ch, text, startMs: d.startMs });
+    send({ t: 'partial', ch, text, startMs: d.startMs, endMs: d.startMs + Math.round(d.audioMs) });
   }
 }
 

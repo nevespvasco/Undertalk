@@ -166,7 +166,7 @@ class AsrWorker extends EventEmitter {
       case 'imported': done(`imp:${m.id}`, m.segments.map((s) => ({ startMs: s.startMs, endMs: s.endMs, text: s.text, embedding: s.embedding || null, words: s.words || null, logProbMean: s.logProbMean ?? null, logProbMin: s.logProbMin ?? null }))); break;
       case 'progress': this.waiters.get(`imp:${m.id}`)?.onProgress?.(m.p); break;
       case 'hotwords-set': done('hotwords', m.phrases); break;
-      case 'partial': this.emit('partial', { ch: m.ch, text: m.text, startMs: m.startMs, ...(m.reason ? { reason: m.reason } : {}) }); break;
+      case 'partial': this.emit('partial', { ch: m.ch, text: m.text, startMs: m.startMs, ...(m.endMs != null ? { endMs: m.endMs } : {}), ...(m.reason ? { reason: m.reason } : {}) }); break;
       case 'draft-set': done(`draft:${m.id}`, { enabled: !!m.enabled, ms: m.ms ?? null, error: m.error || null }); break;
       case 'draft-off': this.draftOn = false; this.emit('draft-off', { reason: m.reason }); break;
       case 'error': {

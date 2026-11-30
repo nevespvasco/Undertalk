@@ -160,6 +160,19 @@ test('manager: words shown as a draft that end with no final line are counted an
   await mgr.stop();
 });
 
+test('manager: lost drafts become gaps to decode again at Stop, unless a saved line already covers them', () => {
+  const { notes, mgr } = rig();
+  const n = notes.create({});
+  notes.addSegments(n.id, [{ speaker: 'them', startMs: 10000, endMs: 12000, text: 'Saved.' }]);
+  const a = { noteId: n.id, gaps: {}, spool: { system: { samples: 16000 * 60, broken: false } }, draftLost: { mic: [], system: [
+    { startMs: 2000, endMs: 4000, text: 'lost words', spoolFrom: 16000 * 2, spoolTo: 16000 * 4 },
+    { startMs: 10200, endMs: 11800, text: 'saved after all', spoolFrom: 16000 * 10.2, spoolTo: 16000 * 11.8 },
+  ] } };
+  assert.equal(mgr.gapsFromLostDrafts(a), 1);
+  assert.deepEqual(a.gaps.system, [{ from: 16000 * 2 - 4800, to: 16000 * 4 + 12800, lost: true }]);
+  assert.equal(a.draftLost.system[1].covered, true);
+});
+
 test('manager: an echo-dropped final still clears its draft, and a mic draft that repeats the system channel is never shown', async () => {
   const { notes, engine, mgr, partials } = rig();
   const n = notes.create({});
