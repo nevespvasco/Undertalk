@@ -646,11 +646,11 @@ class RecordingManager {
   // Draft words of the utterance in progress on one channel (a 'partial' from the engine). They are published for the
   // screen only: nothing here touches the database, the voice clusterers or the after-recording speaker pass, and the
   // line carries no speaker identity beyond the channel (Me / Them). text '' means the draft is over.
-  onPartial({ ch, text, startMs }) {
+  onPartial({ ch, text, startMs, reason }) {
     const a = this.active;
     const speaker = SPEAKER[ch];
     if (!a || !speaker || !a.draft?.requested) return;
-    if (!text) { this.noteLostDraft(a, ch); this.clearDraft(a, ch); return; }
+    if (!text) { this.noteLostDraft(a, ch, reason); this.clearDraft(a, ch); return; }
     if (a.paused || a.finalizing || !this.settings.get('liveDraft')) return;
     const abs = Math.max(0, a.epoch[ch] + startMs);
     let d = a.drafts[ch];
@@ -669,10 +669,10 @@ class RecordingManager {
   // The engine ended a draft that showed words and no final line followed (a line that arrives clears its draft first, so a draft still
   // here at that point had none): the voice-activity check dropped it as noise, or the final decode came back empty. Kept as a count and
   // the first words of each, written at Stop, so a call where words appeared and vanished says how often and what.
-  noteLostDraft(a, ch) {
+  noteLostDraft(a, ch, reason = null) {
     const d = a.drafts?.[ch];
     if (!d?.shown || !a.draftLost?.[ch]) return;
-    if (a.draftLost[ch].length < 50) a.draftLost[ch].push({ startMs: d.startMs, text: String(d.text).slice(0, 80) });
+    if (a.draftLost[ch].length < 50) a.draftLost[ch].push({ startMs: d.startMs, text: String(d.text).slice(0, 80), ...(reason ? { reason } : {}) });
     else a.draftLost[ch].push(null);
   }
 
