@@ -1,5 +1,5 @@
 // Ideas: your own short notes in one list. Quick-add at the top; link each to a project or topic, promote it to a task or a project, or drop it.
-// Stored on this computer only (docs/adr/0003-ideas.md): nothing here is sent to an AI.
+// Stored on this computer only (docs/adr/0005-ideas.md): nothing here is sent to an AI.
 import { $, api, t, esc, icon, fail, done, empty, fmtDate, go, confirmDialog, promptDialog, tip } from '../lib.js';
 
 const ORIGIN = { typed: 'Typed', voice: 'Voice', slack: 'Slack', meeting: 'Meeting' };

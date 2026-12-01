@@ -1,5 +1,5 @@
 'use strict';
-// Ideas (src/brain/ideas.js, docs/adr/0003-ideas.md): one list of the person's own short notes, linked to a project and a topic,
+// Ideas (src/brain/ideas.js, docs/adr/0005-ideas.md): one list of the person's own short notes, linked to a project and a topic,
 // promotable to a task or a project, stored only on this computer.
 const test = require('node:test');
 const assert = require('node:assert/strict');

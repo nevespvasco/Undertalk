@@ -1,4 +1,4 @@
-# ADR 0003 — Ideas: a small table of the person's own notes, kept local
+# ADR 0005 — Ideas: a small table of the person's own notes, kept local
 
 - Status: accepted (2026-12-01)
 - Related: issue #104, `specs/ideas/spec.md`, `docs/adr/0001-brain-data-model.md`, `docs/adr/0002-access-grants.md`
@@ -14,7 +14,7 @@ make it reachable by every path that reads items the moment someone widens a gra
 
 ## Decision
 
-1. **A new table, `ideas`** (migration v36; v35 was the last on `develop` when this was written). Columns: `text`, `origin`
+1. **A new table, `ideas`** (migration v38: v36 is the task list and v37 project sources, merged first; the table is appended after them). Columns: `text`, `origin`
    (`typed`, `voice`, `slack`, `meeting`), `status` (`open`, `promoted`, `dropped`), optional `project_id` and `topic_id` (each
    `ON DELETE SET NULL`, so deleting a project never deletes an idea), `promoted_kind` and `promoted_to`, and timestamps. Additive;
    no existing table changes.

@@ -847,7 +847,7 @@ const MIGRATIONS = [
   ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
   ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
   `,
-  // v36: ideas (src/brain/ideas.js, docs/adr/0003-ideas.md). The person's own short notes: origin says where it came from, project_id and
+  // v38: ideas (src/brain/ideas.js, docs/adr/0005-ideas.md). The person's own short notes: origin says where it came from, project_id and
   // topic_id are optional links (the idea stays if either is deleted), status is open / promoted / dropped, and a promoted idea records
   // what it became (promoted_kind task or project, promoted_to the project's id; a task has no id until the task list is wired).
   `

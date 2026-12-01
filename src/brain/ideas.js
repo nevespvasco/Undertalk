@@ -1,6 +1,6 @@
 'use strict';
 // Ideas: the person's own short notes ("what if we...") in one list, each linked to at most one project and one topic, and promotable
-// to a task or a project. docs/adr/0003-ideas.md.
+// to a task or a project. docs/adr/0005-ideas.md.
 // Privacy: an idea is the person's own text and lives in this table only. It is not an item, so search, Ask, the AI and MCP never
 // read it; making it reachable would be a new, explicit grant (see the ADR), not a side effect of this module.
 const crypto = require('node:crypto');
