@@ -311,14 +311,22 @@ test('HTTP: send to Obsidian and to a signed webhook; integrations report what i
   assert.equal((await s.json('GET', `/api/notes/${a.id}/links`)).length, 1);
   // webhook receives the meeting, signed
   const got = [];
-  const hook = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ body: b, sig: req.headers['x-undertalk-signature'] }); res.end('ok'); }); });
+  const hook = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { got.push({ body: b, sig: req.headers['x-undertalk-signature'], event: req.headers['x-undertalk-event'] }); res.end('ok'); }); });
   await new Promise((r) => hook.listen(0, '127.0.0.1', r));
   t.after(() => hook.close());
   await s.json('PUT', '/api/settings', { webhooks: [{ id: 'h1', name: 'Test', url: `http://127.0.0.1:${hook.address().port}/in`, secret: 'k3y' }] });
   await s.json('POST', `/api/notes/${a.id}/send`, { target: 'webhook', webhookId: 'h1' });
   assert.equal(got.length, 1);
   assert.equal(got[0].sig, `sha256=${crypto.createHmac('sha256', 'k3y').update(got[0].body).digest('hex')}`);
-  assert.equal(JSON.parse(got[0].body).meeting.title, 'Planning');
+  // The shape documented for receivers in docs/integrations.md ("Receiving webhooks"): change both together.
+  const sent = JSON.parse(got[0].body);
+  assert.equal(sent.event, 'meeting.exported');
+  assert.equal(got[0].event, 'meeting.exported');
+  assert.equal(sent.meeting.title, 'Planning');
+  for (const k of ['id', 'createdAt', 'durationMs', 'attendees', 'people', 'tags', 'topics', 'summary', 'body', 'actionItems', 'transcript', 'glossary', 'links', 'markdown']) assert.ok(k in sent.meeting, `meeting.${k} is sent`);
+  assert.ok(Array.isArray(sent.meeting.actionItems) && Array.isArray(sent.meeting.transcript));
+  assert.deepEqual(Object.keys(sent.meeting.transcript[0]).sort(), ['endMs', 'label', 'startMs', 'text', 'translation']);
+  assert.match(sent.meeting.markdown, /^# Planning\n/);
   const st = await s.json('GET', '/api/integrations');
   assert.equal(st.obsidian.configured, true);
   assert.equal(st.notion.configured, false);
