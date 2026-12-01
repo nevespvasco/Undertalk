@@ -12,7 +12,17 @@ Claude Desktop (`claude_desktop_config.json`):
 { "mcpServers": { "undertalk": { "command": "node", "args": ["/path/to/undertalk/scripts/mcp-server.js"] } } }
 ```
 
-`--data <folder>` points at another data folder (default: the app's own). Undertalk must have been opened once on this version, so that the database is up to date.
+Undertalk must have been opened once on this version, so that the database is up to date.
+
+**Which data folder it reads.** `--data` is optional. Without it the server uses, in this order: `$UNDERTALK_DATA` (or the older `$WHISPERBRAIN_DATA`) when set; the desktop app's folder, when it holds `undertalk.sqlite`; the headless server's folder (`~/.local/share/undertalk`). It only looks: it never moves or renames a folder. Pass `--data <folder>` to read another one (a copy, a second profile).
+
+| System | The desktop app's data folder |
+|---|---|
+| Linux | `~/.config/Undertalk` (or `$XDG_CONFIG_HOME/Undertalk`) |
+| macOS | `~/Library/Application Support/Undertalk` |
+| Windows | `%APPDATA%\Undertalk` |
+
+Only the Linux path has been run against the real server. The macOS and Windows paths are Electron's standard folder for an app called Undertalk, and are covered by tests with made-up folders, not tried on those systems. If the server says `unable to open database file`, it did not find the database: open the app once, or pass `--data`.
 
 | Tool | What it does |
 |---|---|
