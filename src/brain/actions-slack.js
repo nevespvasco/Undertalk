@@ -20,16 +20,67 @@ const day = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${Strin
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const oneLine = (s, n = 200) => esc(String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n));
 
-// Markdown (what the summary is written in) -> Slack mrkdwn
+// Markdown (what the summary is written in) -> Slack mrkdwn. Written as small scans, line by line, not as backtracking patterns.
+const keepChar = (ch) => { const c = ch.charCodeAt(0); return c === 9 || c === 10 || c > 31 && c !== 127; };   // control characters out; tab and new line stay
+const LK0 = '\uE000', LK1 = '\uE001';                                   // private-use marks: a link waits here while the rest is escaped
+
+// [label](https://...) -> a placeholder, remembering the pair
+function takeLinks(text, links) {
+  let out = '', i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('[', i);
+    if (open < 0) break;
+    const mid = text.indexOf('](', open);
+    const label = mid > open ? text.slice(open + 1, mid) : '';
+    const close = mid > 0 ? text.indexOf(')', mid) : -1;
+    const url = close > 0 ? text.slice(mid + 2, close) : '';
+    if (label && !label.includes('\n') && !label.includes(']') && /^https?:\/\/\S+$/.test(url)) {
+      links.push([label, url]);
+      out += `${text.slice(i, open)}${LK0}${links.length - 1}${LK1}`;
+      i = close + 1;
+    } else { out += text.slice(i, open + 1); i = open + 1; }
+  }
+  return out + text.slice(i);
+}
+
+// **x** and __x__ -> *x* (complete pairs only)
+function bold(line, mark) {
+  const parts = line.split(mark);
+  if (parts.length < 3) return line;
+  const pairs = Math.floor((parts.length - 1) / 2);
+  let out = parts[0];
+  for (let k = 1; k < parts.length; k++) out += (k <= pairs * 2 ? '*' : mark) + parts[k];
+  return out;
+}
+
+function mrkdwnLine(raw) {
+  const line = raw.trimEnd();
+  const lead = line.length - line.trimStart().length;
+  const body = line.slice(lead);
+  let hashes = 0;
+  while (body[hashes] === '#') hashes++;
+  if (hashes >= 1 && hashes <= 6 && isSpaceAt(body, hashes) && body.slice(hashes).trim()) return `*${body.slice(hashes).trim()}*`;
+  let out = line;
+  if ('-*+'.includes(body[0] || 'x') && isSpaceAt(body, 1)) out = `${line.slice(0, lead)}• ${body.slice(1).trimStart()}`;
+  return bold(bold(out, '**'), '__');
+}
+const isSpaceAt = (t, i) => t[i] !== undefined && t[i].trim() === '';
+
 function mrkdwn(md) {
   const links = [];
-  let t = String(md ?? '').replace(/\r\n?/g, '\n').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => { links.push([label, url]); return `\u0000${links.length - 1}\u0000`; });
-  t = esc(t)
-    .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
-    .replace(/\*\*(?!\s)(.+?)(?<!\s)\*\*/g, '*$1*').replace(/__(?!\s)(.+?)(?<!\s)__/g, '*$1*')
-    .replace(/^(\s*)[-*+]\s+/gm, '$1• ')
-    .replace(/\u0000(\d+)\u0000/g, (m, i) => `<${links[+i][1]}|${esc(links[+i][0])}>`);
-  return t.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  const clean = Array.from(String(md ?? '').replace(/\r\n?/g, '\n')).filter(keepChar).join('').replace(/[\uE000\uE001]/g, '');
+  const escaped = esc(takeLinks(clean, links)).split('\n').map(mrkdwnLine).join('\n');
+  let out = escaped;
+  links.forEach(([label, url], i) => { out = out.split(`${LK0}${i}${LK1}`).join(`<${url}|${esc(label)}>`); });
+  while (out.includes('\n\n\n')) out = out.split('\n\n\n').join('\n\n');
+  return out.trim();
+}
+
+// cut a text to at most n characters without leaving half a word at the end
+function cutAtWord(text, n) {
+  const cut = text.slice(0, n);
+  const sp = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'), cut.lastIndexOf('\t'));
+  return sp > 0 ? cut.slice(0, sp).trimEnd() : cut;
 }
 
 function message({ note, decisions, promises }) {
@@ -39,7 +90,7 @@ function message({ note, decisions, promises }) {
   const rest = [dec, act].filter(Boolean).join('\n\n');
   let summary = mrkdwn(note.summary?.trim() || '');
   const room = LIMIT - head.length - rest.length - 12;
-  if (summary.length > room) summary = `${summary.slice(0, Math.max(0, room - 1)).replace(/\s+\S*$/, '')}…`;
+  if (summary.length > room) summary = `${cutAtWord(summary, Math.max(0, room - 1))}…`;
   return [head, summary, rest].filter(Boolean).join('\n\n');
 }
 
