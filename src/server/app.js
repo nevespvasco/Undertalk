@@ -76,6 +76,7 @@ const { Days } = require('../brain/day');
 const { Digest } = require('../brain/digest');
 const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
+const { ProjectSuggestions } = require('../brain/project-suggestions');
 const { Ideas } = require('../brain/ideas');
 const { Rules } = require('../brain/rules');
 const { AppLock } = require('../core/lock');
@@ -315,6 +316,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
+  const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes });
   const ideas = new Ideas({ db: conn, projects, knowledge });
   dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0006-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
@@ -367,7 +369,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail rules look at what a sync just brought (cheap: only threads changed since the last look)
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
-  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter, asks });
+  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter, asks });
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
   const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
@@ -498,7 +500,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
