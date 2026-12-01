@@ -847,7 +847,7 @@ const MIGRATIONS = [
   ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
   ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
   `,
-  // v36: project bindings (docs/adr/0003-project-sources.md). A binding is only a POINTER: this project, that source, and a selector inside
+  // v37: project bindings (docs/adr/0004-project-sources.md). A binding is only a POINTER: this project, that source, and a selector inside
   // it (a Slack channel id, a repository owner/name, a folder path, a Notion page id, a Linear team key). It reads nothing and grants
   // nothing; removing the project or the source removes the pointer and nothing else.
   `

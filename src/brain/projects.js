@@ -41,7 +41,7 @@ class Projects {
     return this.get(id);
   }
 
-  // ---- bindings: pointers to where the project's work lives. They read nothing and never change any source's grant (ADR 0003). ----
+  // ---- bindings: pointers to where the project's work lives. They read nothing and never change any source's grant (ADR 0004). ----
   bindings(projectId) {
     return this.db.prepare(`SELECT b.*, s.name AS source_name, s.kind AS source_kind FROM project_bindings b JOIN sources s ON s.id = b.source_id
       WHERE b.project_id = ? ORDER BY b.created_at, b.id`).all(projectId).map(bindingRow);

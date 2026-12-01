@@ -1,5 +1,5 @@
 'use strict';
-// A project can be bound to where its work lives (docs/adr/0003-project-sources.md): a binding is only a pointer.
+// A project can be bound to where its work lives (docs/adr/0004-project-sources.md): a binding is only a pointer.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

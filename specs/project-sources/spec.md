@@ -2,7 +2,7 @@
 
 - Status: done
 - Owner: —
-- Related: issue #98, `docs/adr/0003-project-sources.md`, `docs/adr/0002-access-grants.md`
+- Related: issue #98, `docs/adr/0004-project-sources.md`, `docs/adr/0002-access-grants.md`
 
 ## Goal
 
@@ -11,7 +11,7 @@ already kept from there shows up in the project, marked as bound, without wideni
 
 ## Done when
 
-- [x] `project_bindings` table (migration v36); both FKs cascade
+- [x] `project_bindings` table (migration v37); both FKs cascade
 - [x] `Projects.bind / unbind / bindings`; `GET|POST /api/projects/:id/bindings`, `DELETE /api/projects/:id/bindings/:bid`
 - [x] `members()` includes bound items and meetings, each marked `matchedBy: 'binding' | 'words'`
 - [x] Project page: panel to add/remove bindings, picking only from connected sources; "bound" chip; en + pt strings

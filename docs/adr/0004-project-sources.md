@@ -1,4 +1,4 @@
-# ADR 0003 — Project sources: a binding is only a pointer
+# ADR 0004 — Project sources: a binding is only a pointer
 
 - Status: accepted (2026-12-01)
 - Issue: #98
@@ -12,7 +12,7 @@ decides what is read, kept and who may see it.
 
 ## Decision
 
-**1. One new table, `project_bindings`** (migration v36, the next free one: 35 existed): `project_id`, `source_id`, `kind`
+**1. One new table, `project_bindings`** (migration v37, next after #121's v36; 35 existed before): `project_id`, `source_id`, `kind`
 (slack · repo · folder · notion · linear), `selector` (channel name or id · `owner/name` · folder path inside the source · page id ·
 team key), unique per project/source/selector. Both foreign keys cascade: removing a source or a project removes the pointer
 quietly and nothing else.
@@ -43,4 +43,4 @@ shape (repository `owner/name`, folder without `.`/`..` segments). Matching is o
 - Existing projects behave exactly as before (a characterization test pins words-only membership).
 - Narrowing a source to "none" empties what the project shows from it; the pointer stays and shows again if the grant is opened up.
 - A Slack, GitHub or folder source that was never synced shows nothing yet; this is by design.
-- Migration numbers are global (`AGENTS.md`): this PR took the next free one at the time; whichever PR merges second renumbers.
+- Migration and ADR numbers are global (`AGENTS.md`): v36 and ADR 0003 belong to the tasks PR (#121); this one is v37 and 0004.
