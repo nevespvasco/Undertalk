@@ -847,6 +847,23 @@ const MIGRATIONS = [
   ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
   ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
   `,
+  // v36: the one task list (src/brain/tasks.js, docs/adr/0003-task-list.md). The list itself is a view over its sources; this table
+  // holds only what no source holds: tasks the person typed by hand (text is set, source = 'manual') and the state of one task
+  // from any source (done here, snoozed, dismissed), keyed by a stable task key. For a task from a source, text stays NULL:
+  // the words are never copied into a second store.
+  `
+  CREATE TABLE tasks (
+    key TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    text TEXT,
+    due_at INTEGER,
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'done', 'snoozed', 'dismissed')),
+    until_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX tasks_source ON tasks (source, state);
+  `,
   // v37: project bindings (docs/adr/0004-project-sources.md). A binding is only a POINTER: this project, that source, and a selector inside
   // it (a Slack channel id, a repository owner/name, a folder path, a Notion page id, a Linear team key). It reads nothing and grants
   // nothing; removing the project or the source removes the pointer and nothing else.
