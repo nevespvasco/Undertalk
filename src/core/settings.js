@@ -139,7 +139,7 @@ const DEFAULTS = {
   slack: { token: '', userToken: '' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
-  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '' },
+  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
   myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
@@ -229,6 +229,7 @@ function validate(key, value) {
     }
     if (key === 'digest') {
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.wrapTime)) throw new Error('digest.wrapTime must be a time like 17:30');
       if (merged.slackUser && !/^[UW][A-Z0-9]{6,}$/.test(merged.slackUser)) throw new Error('digest.slackUser must be your own Slack member id (like U012ABCDE)');
       if (/\.\.|^[/\\]|^[a-zA-Z]:|\0/.test(merged.dailyNote)) throw new Error('digest.dailyNote must be a path inside the vault');
     }

@@ -74,6 +74,8 @@ export const SETTINGS_INDEX = [
   {"sec":"ai","title":"Tell me about my day at a set time","panel":"Morning digest","kind":"row"},
   {"sec":"ai","title":"Time","panel":"Morning digest","kind":"field"},
   {"sec":"ai","title":"Weekdays only","panel":"Morning digest","kind":"row"},
+  {"sec":"ai","title":"Tell me when it is time to wrap up the day","panel":"Morning digest","kind":"row"},
+  {"sec":"ai","title":"Wrap-up time","panel":"Morning digest","kind":"field"},
   {"sec":"ai","title":"Offer to copy it into my Obsidian daily note","panel":"Morning digest","kind":"row"},
   {"sec":"ai","title":"Daily note path in the vault","panel":"Morning digest","kind":"field"},
   {"sec":"ai","title":"Offer to send it to me on Slack","panel":"Morning digest","kind":"row"},

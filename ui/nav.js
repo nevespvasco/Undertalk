@@ -24,6 +24,7 @@ export const DOORS = [
       L('#/tasks', 'Tasks', 'list', ['tasks'], { title: 'Everything left to do, from every source' }),
       L('#/promises', 'Promises', 'check', ['promises']),
       L('#/review', 'Weekly review', 'clock', ['review']),
+      L('#/wrapup', 'Wrap up the day', 'sun', ['wrapup']),
       L('#/calendar', 'Calendar', 'calendar', ['calendar']),
       L('#/actions', 'Action items', 'list', ['actions'], { count: 'openActions' }),
     ] }],
