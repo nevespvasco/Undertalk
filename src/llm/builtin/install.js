@@ -1,5 +1,5 @@
 'use strict';
-// Downloads and keeps the built-in text AI (ADR 0007): the llama.cpp server program and one or more GGUF models, under
+// Downloads and keeps the built-in text AI (ADR 0010): the llama.cpp server program and one or more GGUF models, under
 // <data>/models/text. Resumable (a half-finished file is kept as `.part` and continued with a Range request), checked against
 // the SHA-256 pinned in catalog.js before it is used, and removed again with `remove()`, which frees the disk.
 const fs = require('node:fs');

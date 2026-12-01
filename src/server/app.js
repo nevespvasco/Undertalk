@@ -103,7 +103,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const semantic = new SemanticIndex({ db: conn, notes, embedder: new HashEmbedder() });
   semantic.enabled = () => settings.get('semanticSearch');
   const models = new Models(modelsDir || path.join(dataDir, 'models'), { bus });
-  // the built-in text AI (ADR 0007): downloaded like the speech models, started on first use, stopped when idle
+  // the built-in text AI (ADR 0010): downloaded like the speech models, started on first use, stopped when idle
   const textModels = new TextModels(modelsDir || path.join(dataDir, 'models'), { bus, ...(builtinCatalog || {}) });
   const textRuntime = new TextRuntime({ textModels, settings, bus, isRecording: () => !!recording.status().active || dictation.state !== 'idle', ...(builtinRuntime || {}) });
   // the store tags and judges voice prints by the model that makes them: follow what is installed (and what a download changes)

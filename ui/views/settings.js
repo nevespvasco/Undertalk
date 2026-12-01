@@ -244,7 +244,7 @@ const SECTION = {
   async models() {
     const s = S.settings, adv = S.state?.speechAdvice, f = adv?.features || {};
     const text = (await api('GET', '/api/advice').catch(() => null))?.llm;   // the text models: asked of the server, so it may take a moment
-    const builtin = await api('GET', '/api/textai').catch(() => null);   // the built-in text AI (ADR 0007)
+    const builtin = await api('GET', '/api/textai').catch(() => null);   // the built-in text AI (ADR 0010)
     const installed = S.models.filter((m) => m.installed && m.role !== 'draft');
     const name = (id) => installed.find((m) => m.id === id)?.name || id || t('None installed');
     const options = (current) => `<option value="auto" ${!current || current === 'auto' ? 'selected' : ''}>${t('Automatic')}</option>${installed.map((m) => `<option value="${m.id}" ${current === m.id ? 'selected' : ''}>${esc(m.name)} · ${m.sizeMB} MB</option>`).join('')}`;

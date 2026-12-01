@@ -2,7 +2,7 @@
 
 - Status: done (#79 ADR, #80 download and run, #81 provider)
 - Owner: —
-- Related: issues #79, #80, #81 (part of #67), `docs/adr/0007-built-in-text-model.md`
+- Related: issues #79, #80, #81 (part of #67), `docs/adr/0010-built-in-text-model.md`
 
 ## Goal
 

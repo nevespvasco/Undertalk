@@ -3,7 +3,7 @@
 // the privacy rules and the Settings → AI screen. Pure data: it starts and contacts nothing.
 //
 // group 'local'         the AI runs on this computer (or a server the person names): Ollama, or any OpenAI-compatible URL
-// group 'builtin'       the text model Undertalk downloads and runs itself (src/llm/builtin, ADR 0007): the OpenAI chat protocol on a fixed
+// group 'builtin'       the text model Undertalk downloads and runs itself (src/llm/builtin, ADR 0010): the OpenAI chat protocol on a fixed
 //                       loopback port, so it is this computer for every privacy rule; the secret key and the start-on-use are the runtime's
 // group 'key'           a company's own API, paid by use, reached with an API key; every one speaks the OpenAI chat protocol
 // group 'subscription'  the person's own paid plan (Claude, ChatGPT, Gemini), used through the company's command-line program, which

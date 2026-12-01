@@ -96,7 +96,7 @@ const DEFAULTS = {
     keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
-  textAi: {                     // the built-in text AI (src/llm/builtin, ADR 0007)
+  textAi: {                     // the built-in text AI (src/llm/builtin, ADR 0010)
     keepReady: 'recent',        // when the program is in memory: 'always', 'recent' (started at the first use, stopped after 10 minutes idle), 'never' (stopped about 30 s after use)
     model: 'auto',              // 'auto' (the recommended one that is installed) or the id of an installed model
   },

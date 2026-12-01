@@ -100,7 +100,7 @@ the AppImage starts on Ubuntu 24.04 (expected: with `--no-sandbox` added by `App
 
 ## 4. The built-in text AI (llama.cpp server)
 
-ADR 0007. The program (`llama-server` from llama.cpp, MIT) and the GGUF model are **not in the installer**: they are downloaded
+ADR 0010. The program (`llama-server` from llama.cpp, MIT) and the GGUF model are **not in the installer**: they are downloaded
 from Settings → Models & performance (or the Setup check) into `<data>/models/text`, each checked against the SHA-256 pinned in
 `src/llm/builtin/catalog.js`. So `electron-builder.yml` needs no `asarUnpack` entry and no native module, and the installer does not
 grow. The binary is unpacked at run time into the data folder, made executable (`chmod 755`) and started with `spawn`.

@@ -1,5 +1,5 @@
 'use strict';
-// Runs the built-in text AI (ADR 0007): the llama.cpp server as a child process on 127.0.0.1. Started by the first request
+// Runs the built-in text AI (ADR 0010): the llama.cpp server as a child process on 127.0.0.1. Started by the first request
 // (`ensure()`), stopped after the idle time the person chose ("Keep ready", same words as for dictation), and never started
 // while the computer is short of memory for it plus the speech engine.
 //
