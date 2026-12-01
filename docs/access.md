@@ -55,7 +55,7 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 - Answers are cached for 15 minutes, keyed by the question **and** the source's access, so changing the access never serves what the
   old one allowed. The access log records that a question went out, never what it was.
 - Not possible: Gmail under “only who and when” (Google refuses searches there), Discord (it has no search), Slack without a user
-  token (`search:read`), Notion beyond titles.
+  token (`search:read`); the Slack DM source (`slack-me`) is never live-searched, Notion beyond titles.
 
 ## Linking mail to people and meetings
 

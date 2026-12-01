@@ -29,6 +29,7 @@ import * as inbox from './views/inbox.js';
 import * as promises from './views/promises.js';
 import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
+import * as wrapup from './views/wrapup.js';
 import * as projects from './views/projects.js';
 import * as ideas from './views/ideas.js';
 import * as rules from './views/rules.js';
@@ -61,7 +62,7 @@ function setDrawer(open) {
 
 // ---------- routing ----------
 const ROUTES = {
-  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, projects, project: projects, ideas, rules,
+  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, wrapup, projects, project: projects, ideas, rules,
 };
 // Each page gets a signal that aborts when the next one starts, and alive(): a slow page that comes back after the user has
 // moved on must not draw over the new one (views check alive() after their awaits; route() drops what a stale one throws).
@@ -325,6 +326,8 @@ function connectEvents() {
     'google.connected': async (d) => { S.settings = await api('GET', '/api/settings'); toast(t('Google Calendar connected ({email})', { email: d.email || '' }), { ok: true }); viewEvent('google.connected', d); },
     'google.error': (d) => fail(d.message),
     'dictation.error': (d) => fail(d.message),
+    // an idea said out loud (the second dictation key): shown with Undo, which removes it again
+    'dictation.idea': (d) => { toast(`💡 ${d.text}`, { ok: true, timeout: 8000, actions: [{ label: t('Undo'), run: () => api('DELETE', `/api/ideas/${d.id}`).then(() => toast(t('Idea removed'), { ok: true })).catch(fail) }, { label: t('Open'), run: () => go('#/ideas') }] }); },
     'dictation.result': (d) => { if (d.text) toast(`🎙 ${d.text}`, { timeout: 4000, actions: d.id ? [{ label: t('Open'), run: () => go(`#/dictations?focus=${d.id}`) }] : [] }); },
     settings: async () => { S.settings = await api('GET', '/api/settings'); applyTheme(); renderSidebar(); renderTopbar(); renderRecbar(); },
   });

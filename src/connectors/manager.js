@@ -94,7 +94,7 @@ class SourceManager {
     const svc = this.services[kind];
     if (!svc) throw err(`unknown service "${kind}"`);
     if (!svc.ready(this.ctx, config)) throw err(`Connect ${kind} first: its token or sign-in is missing.`, 412);
-    const level = { readLevel: 'part', ...grant };
+    const level = { readLevel: 'part', ...(svc.defaultGrant || {}), ...grant };   // a service may start narrower than 'part' (Slack DMs: metadata, kept on this computer)
     const checked = svc.validate(config, level);
     const source = this.items.addSource({ kind, name: name || `${kind}`, mode: 'copy', sensitivity, config: { ...checked, remote: true }, grant: level });
     this.enqueueSync(source.id);
