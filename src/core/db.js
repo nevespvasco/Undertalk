@@ -919,6 +919,36 @@ const MIGRATIONS = [
   CREATE UNIQUE INDEX ideas_source_ref ON ideas(source_ref) WHERE source_ref <> '';
   CREATE INDEX ideas_source ON ideas(source_id);
   `,
+  // v41: groups of alike ideas and old ideas brought back (docs/adr/0008-idea-groups.md). A group is only made when the person accepts a
+  // suggestion; idea_apart holds the pairs they said are not the same (dismissed or split), so they are not suggested again;
+  // resurface_off is "never bring this one back"; idea_resurfaced is the one time an idea was shown again (and what it was shown for).
+  `
+  CREATE TABLE idea_groups (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE ideas ADD COLUMN group_id TEXT REFERENCES idea_groups(id) ON DELETE SET NULL;
+  ALTER TABLE ideas ADD COLUMN resurface_off INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX ideas_group ON ideas(group_id);
+  CREATE TABLE idea_apart (
+    a TEXT NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    b TEXT NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    PRIMARY KEY (a, b)
+  );
+  CREATE INDEX idea_apart_b ON idea_apart(b);
+  CREATE TABLE idea_resurfaced (
+    idea_id TEXT PRIMARY KEY REFERENCES ideas(id) ON DELETE CASCADE,
+    shown_on TEXT NOT NULL,
+    shown_at INTEGER NOT NULL,
+    ref_kind TEXT NOT NULL DEFAULT '',
+    ref_id TEXT NOT NULL DEFAULT '',
+    ref_title TEXT NOT NULL DEFAULT '',
+    ref_uri TEXT NOT NULL DEFAULT '',
+    project_id TEXT
+  );
+  CREATE INDEX idea_resurfaced_day ON idea_resurfaced(shown_on);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

@@ -99,23 +99,53 @@ function review(ctx) {
   return n ? [{ text: String(n), count: n, source: { kind: 'inbox', id: 'suggestions', uri: '#/inbox' }, ref: { kind: 'count', id: 'suggestions' }, fact: `${n} suggestion${n === 1 ? '' : 's'} wait${n === 1 ? 's' : ''} in the Inbox for your review.` }] : [];
 }
 
+// What is going on now, to bring old ideas back against: today's calendar events, meetings and notes of the last two days, and what is new in
+// each project. { kind, id, title, text, uri, projectId? }. Only text already in this app, compared on this computer (src/brain/ideas.js).
+function activityOf(ctx) {
+  const out = ctx.events.filter((e) => !e.allDay && e.summary).map((e) => ({ kind: 'event', id: e.uid || e.id, title: e.summary, text: e.summary, uri: e.url || '' }));
+  const since = ctx.dayStart - 2 * DAY;
+  for (const n of ctx.notes.list({ limit: 40 })) {
+    if ((n.startedAt || n.createdAt) < since) continue;
+    out.push({ kind: 'meeting', id: n.id, title: n.title || '', text: `${n.title || ''}\n${n.summary || ''}\n${String(n.body || '').slice(0, 600)}`, uri: `#/note/${n.id}` });
+  }
+  const shared = {};
+  for (const p of ctx.projects.rows()) {
+    const m = ctx.projects.members(p, shared);
+    for (const n of m.meetings.filter((x) => (x.startedAt || x.createdAt) >= since)) out.push({ kind: 'meeting', id: n.id, title: n.title || '', text: `${n.title || ''}\n${n.summary || ''}`, uri: `#/note/${n.id}`, projectId: p.id });
+    for (const d of m.docs.filter((x) => x.occurredAt >= since)) out.push({ kind: 'note', id: d.id, title: d.title || '', text: `${d.title || ''}\n${d.preview || ''}`, uri: d.uri || `#/documents/${d.id}`, projectId: p.id });
+  }
+  return out;
+}
+
+// old ideas that now relate to something going on: shown once each, a few a day, never one the person said to leave alone.
+// Ideas are the person's own private notes: the line carries no `fact`, so the optional narration never sees them (see factsOf).
+async function ideasBack(ctx) {
+  if (!ctx.ideas) return [];
+  const shown = await ctx.ideas.resurface({ activity: activityOf(ctx) });
+  return shown.map((s) => ({
+    text: s.idea.text, tag: 'idea', at: s.idea.createdAt, ideaId: s.idea.id, because: s.because.title, projectId: s.projectId,
+    source: { kind: 'idea', id: s.idea.id, uri: '#/ideas' }, ref: { kind: 'idea', id: s.idea.id }, private: true,
+  }));
+}
+
 const SECTIONS = [
   { id: 'meetings', build: meetings },
   { id: 'waiting', build: waiting },
   { id: 'owed', build: owed },
   { id: 'projects', build: projects },
+  { id: 'ideas', build: ideasBack },
   { id: 'review', build: review },
 ];
 
 class Days {
-  constructor({ notes, assertions, inbox, reminders, projects, items = null, settings = null, mayShare = () => true, now = () => Date.now() }) {
-    Object.assign(this, { notes, assertions, inbox, reminders, projects, items, settings, mayShare, now });
+  constructor({ notes, assertions, inbox, reminders, projects, items = null, settings = null, mayShare = () => true, ideas = null, now = () => Date.now() }) {
+    Object.assign(this, { notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas, now });
   }
 
   // events: today's calendar events (src/meetings/calendar.js); without a calendar there are none
   async build({ events = [] } = {}) {
     const now = this.now(), dayStart = dayStartOf(now);
-    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events, notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items };
+    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events, notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items, ideas: this.ideas };
     const sections = [];
     for (const s of SECTIONS) {
       let lines = [];
@@ -139,7 +169,7 @@ class Days {
 // The facts of the day as numbered lines, for a model to phrase and for the citations to be checked against.
 function factsOf(day) {
   const f = [];
-  for (const s of day.sections) for (const l of s.lines) f.push({ n: f.length + 1, text: l.fact || l.text, ref: l.ref || null });
+  for (const s of day.sections) for (const l of s.lines) if (!l.private) f.push({ n: f.length + 1, text: l.fact || l.text, ref: l.ref || null });   // ideas are private: never narrated
   return f;
 }
 

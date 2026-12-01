@@ -1,6 +1,6 @@
 // Home: start a meeting (online / in person / upload), recent meetings, today's calendar with auto-capture
 // toggles, and open action items.
-import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
+import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtDate, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
 import { startRecording, takeNotesFor, recordDetected } from '../recording.js';
 import { openImport } from './transfer.js';
 import { openBrief } from '../brief.js';
@@ -86,6 +86,7 @@ export async function render(main, { alive = () => true } = {}) {
           { label: t('Off — just remind me'), selected: S.settings.captureCalendar === 'off', run: () => set('off') },
         ], { align: 'end' });
       } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
+      else if (a === 'idea-never') { await api('POST', `/api/ideas/${e.target.closest('[data-idea]').dataset.idea}/resurface`, { on: false }); await render(main); }
       else if (a === 'day-brief') { const ev = JSON.parse(e.target.closest('[data-brief]').dataset.brief); await openBrief(ev); }
       else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
       else if (a === 'nm-start') await startFromForm();
@@ -150,12 +151,15 @@ function eventCard(e, prefs, now) {
 const todoCard = (a) => `<div class="card todo ${a.done ? 'done' : ''}" data-id="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(a.text)}</div><div class="xsmall muted ellipsis">${a.owner ? esc(a.owner) + ' · ' : ''}${a.due ? esc(a.due) + ' · ' : ''}<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a></div></div></div>`;
 
 // ---- Your day: facts at the top of Today (src/brain/day.js). Every line opens its source; a section with no lines is not there. ----
-const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', owed: 'Owed to you', projects: 'Since yesterday in your projects', review: 'To review' };
+const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };
 const dayHref = (uri) => (/^https?:/i.test(uri || '') ? ` href="${esc(safeUrl(uri))}" target="_blank" rel="noopener noreferrer"` : uri ? ` href="${esc(uri)}"` : '');
 const dayTag = (l) => (l.tag === 'overdue' ? t('Overdue') : l.tag === 'today' ? t('Due today') : l.tag === 'noreply' ? t('No reply for {n} days', { n: l.days }) : l.tag === 'reminder' ? t('Reminder') : l.tag === 'meeting' ? t('Meeting') : l.tag === 'decision' ? t('Decision') : l.tag === 'note' ? t('Note') : '');
 function dayLine(l, id) {
   const tag = dayTag(l);
   if (id === 'review') return `<li><a${dayHref(l.source.uri)}>${icon('inbox', 'sm')} ${l.count === 1 ? t('1 suggestion to review') : t('{n} suggestions to review', { n: l.count })}</a></li>`;
+  if (id === 'ideas') {
+    return `<li><span class="muted">${t('You had this idea on {date}', { date: fmtDate(l.at, { day: 'numeric', month: 'long' }) })}:</span> <a href="#/ideas">${esc(l.text)}</a>${l.because ? ` <span class="muted">· ${t('it came up again in')} ${esc(l.because)}</span>` : ''} <button class="btn xs ghost" data-act="idea-never" data-idea="${esc(l.ideaId)}" title="${t('Do not bring this idea back again')}">${t('Not again')}</button></li>`;
+  }
   const text = id === 'meetings' ? `${fmtHour(l.at)} – ${fmtHour(l.end)} ${esc(l.title || t('Untitled event'))}` : esc(l.text);
   const who = id === 'owed' && l.owner ? `<span class="muted">${esc(l.owner)}</span> · ` : '';
   const link = l.source.uri ? `<a${dayHref(l.source.uri)}>${text}</a>` : `<span>${text}</span>`;

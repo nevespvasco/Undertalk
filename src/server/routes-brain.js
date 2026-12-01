@@ -212,6 +212,17 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/projects', async ({ body }) => app.projects.create(object(body)));
   r('GET', '/api/projects/:id', async ({ params }) => app.projects.page(params.id));
   r('PATCH', '/api/projects/:id', async ({ params, body }) => app.projects.update(params.id, object(body)));
+  // old ideas that now relate to what is new in this project (last 14 days); each is shown once, the day's allowance is shared with Your day
+  r('GET', '/api/projects/:id/ideas-back', async ({ params }) => {
+    const p = app.projects.get(params.id);
+    if (!p) throw new HttpError(404, 'not found');
+    const since = Date.now() - 14 * 86_400_000, m = app.projects.members(p, {});
+    const activity = [
+      ...m.meetings.filter((n) => (n.startedAt || n.createdAt) >= since).map((n) => ({ kind: 'meeting', id: n.id, title: n.title || '', text: `${n.title || ''}\n${n.summary || ''}`, uri: `#/note/${n.id}` })),
+      ...m.docs.filter((d) => d.occurredAt >= since).map((d) => ({ kind: 'note', id: d.id, title: d.title || '', text: `${d.title || ''}\n${d.preview || ''}`, uri: d.uri || `#/documents/${d.id}` })),
+    ];
+    return app.ideas.resurface({ activity, scope: { projectId: p.id } });
+  });
   r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
@@ -220,6 +231,13 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit })
     .map((i) => (i.personId ? { ...i, personName: app.knowledge.entities.summary(i.personId)?.name || '' } : i)));   // who wrote what an idea was taken from
   r('POST', '/api/ideas', async ({ body }) => app.ideas.add(object(body)));
+  // groups of alike ideas: suggested (never forced), accepted, split or dismissed; and old ideas brought back (docs/adr/0008-idea-groups.md)
+  r('GET', '/api/ideas/groups', async () => ({ suggestions: await app.ideas.suggestions(), groups: app.ideas.groups() }));
+  r('POST', '/api/ideas/groups', async ({ body }) => app.ideas.accept(object(body)));
+  r('POST', '/api/ideas/groups/dismiss', async ({ body }) => app.ideas.dismiss(object(body)));
+  r('PATCH', '/api/ideas/groups/:id', async ({ params, body }) => app.ideas.renameGroup(params.id, object(body).title));
+  r('POST', '/api/ideas/:id/split', async ({ params }) => app.ideas.split(params.id));
+  r('POST', '/api/ideas/:id/resurface', async ({ params, body }) => app.ideas.setResurface(params.id, object(body).on === true));   // { on: false } = never bring it back
   r('PATCH', '/api/ideas/:id', async ({ params, body }) => app.ideas.update(params.id, object(body)));
   r('POST', '/api/ideas/:id/promote', async ({ params, body }) => app.ideas.promote(params.id, object(body)));
   r('DELETE', '/api/ideas/:id', async ({ params }) => { if (!app.ideas.remove(params.id)) throw new HttpError(404, 'idea not found'); return { ok: true }; });

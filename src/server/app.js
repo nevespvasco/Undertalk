@@ -60,6 +60,7 @@ const { AiRuns } = require('../audit/ai-runs');
 const { ChunkIndex } = require('../search/index');
 const { LlmEmbedder } = require('../search/embedder');
 const { can } = require('../access/grants');
+const { neverRead } = require('../connectors/chat');
 const { AccessLog } = require('../access/log');
 const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
@@ -313,7 +314,16 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
-  const ideas = new Ideas({ db: conn, projects, knowledge });
+  // Grouping and bringing ideas back: an idea taken from a source follows that source's grant (a source that is gone, may no longer be read, or
+  // has the idea's channel / person / words on its never-read list shows nothing), and its text is only ever embedded by a server on THIS
+  // computer (docs/adr/0008-idea-groups.md): any other server, or none, and words are compared instead.
+  const ideaVisible = (idea) => {
+    if (!idea.sourceRef) return true;
+    const s = idea.sourceId && items.source(idea.sourceId);
+    return !!s && can(s, 'read.body') && !neverRead(s.filter?.never, { channel: idea.sourceLabel, text: idea.text });
+  };
+  const ideaEmbed = async (texts) => (embedder.configured() && isThisComputer(embedder.target().baseUrl) ? embedder.embed(texts) : null);
+  const ideas = new Ideas({ db: conn, projects, knowledge, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay') });
   dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0006-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
@@ -345,7 +355,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
-  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
+  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
