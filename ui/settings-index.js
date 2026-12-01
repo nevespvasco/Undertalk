@@ -5,6 +5,7 @@ export const SETTINGS_INDEX = [
   {"sec":"account","title":"Your name","panel":"Account management","kind":"row"},
   {"sec":"account","title":"Your email","panel":"Account management","kind":"row"},
   {"sec":"account","title":"Company domains","panel":"Account management","kind":"row"},
+  {"sec":"account","title":"Your accounts","kind":"panel"},
   {"sec":"account","title":"Your data","kind":"panel"},
   {"sec":"account","title":"App lock","kind":"panel"},
   {"sec":"account","title":"Backups","kind":"panel"},
