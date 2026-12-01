@@ -24,6 +24,8 @@ function respond(messages) {
   const notes = /You translate meeting notes written in Markdown into (.+?)\./.exec(sys);
   if (notes) return `${notes[1]}: ${/<enhanced_notes>\n([\s\S]*)\n<\/enhanced_notes>/.exec(user)[1]}`;
   if (sys.startsWith('You turn a meeting')) { summarizeSystems.push(sys); return '## Notes\n- agreed'; }
+  const title = /You translate the title of a meeting into (.+?)\./.exec(sys);
+  if (title) return `${title[1]}: ${/<meeting_title>\n([\s\S]*)\n<\/meeting_title>/.exec(user)[1]}`;
   return 'A title';
 }
 
@@ -107,6 +109,10 @@ test('API: a summary in another language, kept while the summary stands; notes c
   assert.match(summarizeSystems.at(-1), /Write in Spanish, whatever language the meeting was held in/);
   await s.app.ai.summarize(n.id, { language: 'pt-PT' });
   assert.match(summarizeSystems.at(-1), /Write in Portuguese \(Portugal\)/, 'one run can ask for another language');
+  await s.json('POST', `/api/notes/${n.id}/summarize`, { language: 'pt-PT' });
+  assert.match(summarizeSystems.at(-1), /Write in Portuguese \(Portugal\)/, 'the page asks for a language through the API');
+  await s.json('POST', `/api/notes/${n.id}/summarize`, { language: 'meeting' });
+  assert.doesNotMatch(summarizeSystems.at(-1), /whatever language/, 'the meeting\'s own language, even when Settings name another');
   await s.json('PUT', '/api/settings', { translation: { enabled: false } });
   await s.app.ai.summarize(n.id);
   assert.doesNotMatch(summarizeSystems.at(-1), /whatever language/, 'translation off: the chosen notes language is not used');
@@ -133,6 +139,25 @@ test('API: export with the translation: the translation alone, or the original a
   await assert.rejects(md('&lang=en&translation=sideways'), (e) => e.status === 400);
   const q = await md('&translation=both');
   assert.doesNotMatch(q, /English:/, 'no language: nothing to add');
+});
+
+test('API: a title in another language, kept while the title stands, and used by an export that carries the translation', async (t) => {
+  const s = await boot(t);
+  const { n } = meeting(s.app);
+  await s.json('PUT', '/api/settings', { translation: { enabled: true, targets: ['en'] } });
+  s.app.notes.update(n.id, { title: 'Orçamento' });
+  assert.equal((await s.json('GET', `/api/notes/${n.id}/title-translation?lang=en`)).text, null);
+  await assert.rejects(s.json('GET', `/api/notes/${n.id}/title-translation?lang=xx`), (e) => e.status === 400);
+  const made = await s.json('POST', `/api/notes/${n.id}/title-translation`, { lang: 'en' });
+  assert.equal(made.text, 'English: Orçamento');
+  assert.equal((await s.json('GET', `/api/notes/${n.id}/title-translation?lang=en`)).text, made.text);
+  const md = (q) => s.text(`/api/notes/${n.id}/export?format=md${q}`);
+  assert.match(await md(''), /^# Orçamento$/m, 'no translation asked: the title as it is');
+  assert.match(await md('&lang=en&translation=translation'), /^# English: Orçamento$/m);
+  assert.match(await md('&lang=en&translation=both'), /^# English: Orçamento$/m, 'a view that shows the translation shows the translated title');
+  s.app.notes.update(n.id, { title: 'Contas' });
+  assert.equal((await s.json('GET', `/api/notes/${n.id}/title-translation?lang=en`)).text, null, 'the title changed');
+  assert.match(await md('&lang=en&translation=translation'), /^# Contas$/m, 'a stale translation is never exported: the title as it is');
 });
 
 test('API: sending with a translation refuses a language or a mode that does not exist, as an export does', async (t) => {

@@ -274,6 +274,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail older than a year is searched by words only: embedding a whole mailbox would take hours and most of it is never asked about
   const oldMail = (kind, id) => { if (kind !== 'item') return false; const it = items.item(id); return !!it && it.kind === 'email' && it.occurredAt < Date.now() - 365 * 86_400_000; };
   ai.index = chunkIndex; ai.mayShare = mayShare; translator.mayShare = mayShare;
+  translator.terms = (id) => termsForNote({ notes, speakers, knowledge, settings, briefings, fixes: dictationFixes }, id);   // names and glossary terms are kept as written
   // Live search (src/search/live.js): one adapter per service; those that need a token are only asked when they are connected.
   const liveSearch = new LiveSearch({ db: conn, items, accessLog, ctx: Object.defineProperties({ items }, Object.getOwnPropertyDescriptors(connectorCtx)) });   // (keeps connectorCtx's lazy getters lazy)
   liveSearch.register(require('../search/adapters/gmail'));
