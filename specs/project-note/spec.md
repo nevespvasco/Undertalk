@@ -37,7 +37,7 @@ with the project's meetings, decisions, open promises and people, and every upda
 
 ## Plan
 
-1. `src/brain/project-note.js` (block, render, diff), migration v40 `project_notes`, `Projects.note/setNote`.
+1. `src/brain/project-note.js` (block, render, diff), migration v41 `project_notes`, `Projects.note/setNote`.
 2. `src/brain/actions-projectnote.js` (two handlers), Notion client block helpers.
 3. Routes, project page panel, access sheet, docs.
 
