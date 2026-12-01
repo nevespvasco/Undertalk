@@ -1,4 +1,4 @@
-# ADR 0009 — Ideas into the Obsidian vault: opt-in, chosen folder, and the source's grant
+# ADR 0016 — Ideas into the Obsidian vault: opt-in, chosen folder, and the source's grant
 
 - Status: accepted (2026-12-01)
 - Related: issue #108, `specs/idea-obsidian-export/spec.md`, `docs/adr/0002-access-grants.md`, `docs/adr/0005-ideas.md`

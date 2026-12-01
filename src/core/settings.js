@@ -136,9 +136,12 @@ const DEFAULTS = {
   zoom: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false },
   linear: { apiKey: '', teamId: '', teamName: '' },
-  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0009-ideas-to-obsidian.md)
+  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
   slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
+  // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
+  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
   myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
@@ -161,7 +164,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'] };
 const MASK = '********';
@@ -235,6 +238,12 @@ function validate(key, value) {
       merged.ideaReactions = merged.ideaReactions === true;
     }
     if (key === 'obsidian') merged.ideasFolder = String(merged.ideasFolder ?? '').trim().replace(/^[\\/]+|[\\/]+$/g, '').slice(0, 200);   // corrected, not refused: where the vault may be written is checked when writing
+    if (key === 'digest') {
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.wrapTime)) throw new Error('digest.wrapTime must be a time like 17:30');
+      if (merged.slackUser && !/^[UW][A-Z0-9]{6,}$/.test(merged.slackUser)) throw new Error('digest.slackUser must be your own Slack member id (like U012ABCDE)');
+      if (/\.\.|^[/\\]|^[a-zA-Z]:|\0/.test(merged.dailyNote)) throw new Error('digest.dailyNote must be a path inside the vault');
+    }
     if (key === 'meet' && !(Number.isInteger(merged.port) && merged.port >= 1024 && merged.port <= 65000)) throw new Error('meet.port must be a port from 1024 to 65000');
     if (key === 'assistant') {
       if (!['bullets', 'spoken'].includes(merged.mode)) throw new Error('assistant.mode must be bullets or spoken');

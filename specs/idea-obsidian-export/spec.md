@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner: Vasco
-- Related: issue #108 (part of #73), `docs/adr/0009-ideas-to-obsidian.md`, `docs/adr/0005-ideas.md`, `docs/adr/0008-idea-groups.md`, `docs/integrations.md`, `src/integrations/ideas-export.js`, `test/ideas-obsidian.test.js`
+- Related: issue #108 (part of #73), `docs/adr/0016-ideas-to-obsidian.md`, `docs/adr/0005-ideas.md`, `docs/adr/0008-idea-groups.md`, `docs/integrations.md`, `src/integrations/ideas-export.js`, `test/ideas-obsidian.test.js`
 
 ## Goal
 

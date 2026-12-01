@@ -1,5 +1,5 @@
 'use strict';
-// Group similar ideas and bring old ones back (specs/idea-groups/spec.md, docs/adr/0008-idea-groups.md): suggestions from words offline or
+// Group similar ideas and bring old ones back (specs/idea-groups/spec.md, docs/adr/0015-idea-groups.md): suggestions from words offline or
 // from embeddings made on this computer, accept / split / dismiss, and old ideas shown once, a few a day, on Your day and project pages.
 const test = require('node:test');
 const assert = require('node:assert/strict');

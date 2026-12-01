@@ -1,4 +1,4 @@
-# ADR 0008 — Idea groups and resurfacing: suggested, local, and following the source's grant
+# ADR 0015 — Idea groups and resurfacing: suggested, local, and following the source's grant
 
 - Status: accepted (2026-12-01)
 - Related: issue #107, `specs/idea-groups/spec.md`, `docs/adr/0005-ideas.md`, `docs/adr/0007-ideas-from-slack.md`
@@ -14,7 +14,7 @@ Issue #107 asks to group ideas that say the same thing and to bring an old idea 
 3. **Ideas from a source follow its grant.** An idea with a source (ADR 0007) is neither grouped nor brought back when the source is gone, may not be read at `none` / `metadata`, or lists the idea's channel, person or words as never-read.
 4. **Resurfacing is rare, once and dismissible.** An open idea older than 30 days that relates strongly to what is new is shown once, at most `ideaResurfacePerDay` (default 3, 0 = never) a day, on Your day and on the project page; "Not again" (`resurface_off`) stops it for good. What was shown and for what is kept (`idea_resurfaced`) so the same list is shown all day.
 5. **Never in the narration.** The Your day line for an idea has no `fact` and is marked `private`; `factsOf` skips it, so the optional AI narration never carries an idea, local or not.
-6. **Migration v41**: `idea_groups`, `idea_apart`, `idea_resurfaced`, and `ideas.group_id` / `ideas.resurface_off`. Additive.
+6. **Migration v43**: `idea_groups`, `idea_apart`, `idea_resurfaced`, and `ideas.group_id` / `ideas.resurface_off`. Additive.
 
 ## Consequences
 

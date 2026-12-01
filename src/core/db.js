@@ -904,7 +904,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
   `,
-  // v40: where an idea came from (docs/adr/0007-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
+  // v40 and v41 are reserved by pull requests #136 and #142 (empty here so the numbers stay in step; whoever merges first replaces its own).
+  '',
+  '',
+  // v42: where an idea came from (docs/adr/0014-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
   // (slack:<source>:<channel>:<ts>), unique so that reading the same reaction twice is one idea; source_uri opens it, source_label names
   // it (#channel), source_context is the thread parent, source_state is '' or 'reaction-removed'. person_id is whoever wrote it.
   // Deleting the source or the person never deletes the idea.
@@ -919,7 +922,7 @@ const MIGRATIONS = [
   CREATE UNIQUE INDEX ideas_source_ref ON ideas(source_ref) WHERE source_ref <> '';
   CREATE INDEX ideas_source ON ideas(source_id);
   `,
-  // v41: groups of alike ideas and old ideas brought back (docs/adr/0008-idea-groups.md). A group is only made when the person accepts a
+  // v43: groups of alike ideas and old ideas brought back (docs/adr/0015-idea-groups.md). A group is only made when the person accepts a
   // suggestion; idea_apart holds the pairs they said are not the same (dismissed or split), so they are not suggested again;
   // resurface_off is "never bring this one back"; idea_resurfaced is the one time an idea was shown again (and what it was shown for).
   `

@@ -105,7 +105,7 @@ class Integrations {
     throw err('unknown target');
   }
 
-  // ---- ideas to the vault (docs/adr/0009-ideas-to-obsidian.md) ----
+  // ---- ideas to the vault (docs/adr/0016-ideas-to-obsidian.md) ----
   // Writing into the vault is an outside-the-app write: off until switched on, only into the folder the person chose, and each idea only
   // where its source allows (`can(source, 'export')`: an idea from a private Slack source stays here until that source allows export).
   ideasVault() {

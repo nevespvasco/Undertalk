@@ -1,5 +1,5 @@
 'use strict';
-// An idea as a Markdown note for an Obsidian vault (docs/adr/0009-ideas-to-obsidian.md): the same conventions as the meeting export
+// An idea as a Markdown note for an Obsidian vault (docs/adr/0016-ideas-to-obsidian.md): the same conventions as the meeting export
 // (src/integrations/format.js, obsidian.js): YAML frontmatter, [[wikilinks]], and one file per idea that is updated in place.
 //
 //   ---

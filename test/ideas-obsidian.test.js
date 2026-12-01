@@ -1,5 +1,5 @@
 'use strict';
-// Ideas into an Obsidian vault (specs/idea-obsidian-export/spec.md, docs/adr/0009-ideas-to-obsidian.md): one Markdown note per idea in the
+// Ideas into an Obsidian vault (specs/idea-obsidian-export/spec.md, docs/adr/0016-ideas-to-obsidian.md): one Markdown note per idea in the
 // folder the person chose, with YAML frontmatter and [[links]], updated in place; off until switched on; only where the idea's source
 // allows; "keep up to date" only for the person's own words. All on a temporary vault folder.
 const test = require('node:test');
