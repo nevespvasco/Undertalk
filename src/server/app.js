@@ -384,7 +384,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail rules look at what a sync just brought (cheap: only threads changed since the last look)
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
-  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter, asks });
+  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter, asks, tasks });
   const projectPages = new ProjectPages({ db: conn, projects, tasks, items, notes, assertions, settings, mayShare, ideas });
   // Proposals an MCP client left for the app (src/mcp/queue.js): checked again here and shown in the Inbox, never run by themselves
   const mcpProposals = new McpProposals({ dir: McpProposals.dirIn(dataDir), settings, actions, projects, assertions, notes, items, accessLog });

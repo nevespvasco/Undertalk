@@ -16,13 +16,16 @@ export async function render(main, { alive = () => true } = {}) {
     const data = await api('GET', `/api/tasks${q ? `?${q}` : ''}`);
     if (!alive()) return;
     const tasks = data.tasks;
+    // one row for the same task from more than one source: where else it is, and the way back to two tasks
+    const merged = (x) => `<div class="xsmall muted" style="margin-top:4px">${icon('merge', 'sm')} ${[...x.merged.members.slice(1).map((m) => `${esc(t(m.sourceLabel))}: ${m.href ? `<a class="plain" href="${esc(m.href)}">${esc(m.title)}</a>` : esc(m.title)}${m.status === 'done' ? ` (${t('done')})` : ''}`), ...x.merged.also.map((a) => `<a href="${esc(a.href)}" target="_blank" rel="noopener noreferrer">${esc(t('also in {where}', { where: a.label }))}</a>${a.done ? ` (${t('done')})` : ''}`)].join(' · ')}${x.merged.conflict ? ` · <span style="color:var(--warn, var(--danger))">${t('the sources disagree about whether it is done')}</span>` : ''}
+      ${x.merged.members.slice(1).map((m) => `<button class="btn xs ghost" data-split="${esc(m.key)}" title="${esc(t('They are not the same task: show them as two again. Nothing is deleted.'))}">${t('Split off {source}', { source: t(m.sourceLabel) })}</button>`).join(' ')}</div>`;
     const late = (x) => x.dueAt && x.dueAt < Date.now() && x.status === 'open';
     const row = (x) => `<div class="row task ${x.status === 'done' ? 'done' : ''}" data-key="${esc(x.key)}" style="gap:12px;align-items:flex-start;padding:10px 4px;border-top:1px solid var(--line)">
       <input type="checkbox" class="cbx" data-tick ${x.status === 'done' ? 'checked' : ''} aria-label="${x.status === 'done' ? t('Reopen') : t('Done')}">
       <div class="grow"><div style="${x.status === 'done' ? 'text-decoration:line-through' : ''}">${x.href ? `<a href="${esc(x.href)}" class="plain" title="${esc(t('Open where it comes from'))}">${esc(x.title)}</a>` : esc(x.title)}</div>
         <div class="xsmall muted">${[esc(sourceName(x.source, data.sources)), x.dueAt && `${icon('clock', 'sm')} ${day(x.dueAt)}${late(x) ? ` <span style="color:var(--danger)">${t('late')}</span>` : ''}`, x.meta?.meeting && esc(x.meta.meeting), x.meta?.asker && `<span title="${esc(x.meta.quote || '')}">${esc(x.meta.where ? t('asked by {who} in {where}', { who: x.meta.asker, where: x.meta.where }) : t('asked by {who}', { who: x.meta.asker }))}</span>`,
-          x.done && (x.done.by === 'here' ? t('done here only; the source does not know yet') : x.source === 'manual' ? t('done') : t('done in {source}', { source: sourceName(x.source, data.sources) })),
-          x.owner && x.owner !== 'me' && esc(x.owner)].filter(Boolean).join(' · ')}</div></div>
+          x.done && (x.done.by === 'here' ? t('done here only; the source does not know yet') : x.done.sourceLabel ? t('done in {source}', { source: t(x.done.sourceLabel) }) : x.source === 'manual' ? t('done') : t('done in {source}', { source: sourceName(x.source, data.sources) })),
+          x.owner && x.owner !== 'me' && esc(x.owner)].filter(Boolean).join(' · ')}</div>${x.merged ? merged(x) : ''}</div>
       ${x.status === 'open' ? `<button class="btn xs ghost" data-snooze title="${esc(t('Hide until tomorrow'))}">${icon('clock', 'sm')} ${t('Snooze')}</button><button class="btn xs ghost" data-dismiss title="${esc(t('Remove it from this list. The source is not changed.'))}">${icon('x', 'sm')}</button>` : ''}</div>`;
     const body = f.status === 'done' ? (tasks.length ? `<section class="panel">${tasks.map(row).join('')}</section>` : '')
       : GROUPS.map(([g, label]) => { const rows = tasks.filter((x) => x.group === g); return rows.length ? `<section class="panel mb"><div class="panel-head"><h3>${t(label)} <span class="faint">${rows.length}</span></h3></div>${rows.map(row).join('')}</section>` : ''; }).join('');
@@ -46,6 +49,7 @@ export async function render(main, { alive = () => true } = {}) {
     const key = e.target.closest('.task')?.dataset.key;
     if (key && e.target.closest('[data-snooze]')) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return act(key, 'snooze', { until: d.getTime() }); }
     if (key && e.target.closest('[data-dismiss]')) return act(key, 'dismiss');
+    const split = e.target.closest('[data-split]'); if (split) return act(split.dataset.split, 'unmerge');
     if (e.target.closest('[data-add]')) {
       const input = main.querySelector('#tk-text'), text = input.value.trim();
       if (!text) { input.focus(); return; }

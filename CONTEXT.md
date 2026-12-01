@@ -47,6 +47,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
 | Write-back (outside write) | An action that changes something outside Undertalk (a line of a vault file, a Notion block, a Slack message). Off per source until switched on, one approval each, shown first, logged; never automatic (`docs/adr/0011-writes-outside-the-app.md`). |
 | Project note | The one note (Obsidian file or Notion page) where Undertalk may keep a marked block of a project's facts up to date; no target = off; every refresh is approved (`specs/project-note/spec.md`). |
+| Merged task | The same task seen in two sources, drawn as one row with both sources. A view: nothing in either task changes, and it can be split again. Certain when both point at the same GitHub or Linear issue; otherwise only proposed in the Inbox (`docs/adr/0013-task-dedup.md`). |
 | Ask (suggestion) | Something someone asked of me in a Slack DM or mention or a GitHub comment, offered in the Inbox as a possible task with the exact words it rests on and who asked. Becomes a task only when accepted (`docs/adr/0012-ask-suggestions.md`). |
 | Provenance | Where a derived row came from (item, span, quote, actor, model). |
 | Edge | Typed link between entities and items (attended, mentions, …). |

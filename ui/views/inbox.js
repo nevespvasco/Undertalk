@@ -25,6 +25,13 @@ const card = (c) => {
       <blockquote class="quote-block">“${esc(c.quote)}”<div class="xsmall muted">${esc(c.asker)}${src ? ` · <a class="quote-src" href="#/documents/${esc(src.itemId)}">${esc(src.title)}</a>${src.uri ? ` · <a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer">${t('Open the original')}</a>` : ''}` : ''}</div></blockquote>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="ask-accept">${t('Make it a task')}</button><button class="btn sm ghost" data-do="ask-dismiss">${t('Dismiss')}</button></div></div>`;
   }
+  if (c.type === 'same-task') {
+    const side = (s) => `<div class="grow" style="min-width:0"><div class="xsmall muted">${esc(t(s.sourceLabel))}${s.dueAt ? ` · ${icon('clock', 'sm')} ${day(s.dueAt)}` : ''}</div><div>${s.href ? `<a class="plain" href="${esc(s.href)}">${esc(s.title)}</a>` : esc(s.title)}</div></div>`;
+    return `<div class="card inbox-card" data-id="${esc(c.id)}" data-type="same-task"><div class="xsmall muted">${icon('merge', 'sm')} ${t('These look like the same task')}</div>
+      <div class="row" style="gap:16px;align-items:flex-start;margin:6px 0">${side(c.a)}${side(c.b)}</div>
+      <div class="xsmall muted">${t('Shown once if you say yes. Nothing is deleted, and you can split them again on the Tasks page.')}</div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="same-yes">${t('Yes, show it once')}</button><button class="btn sm ghost" data-do="same-no">${t('Not the same')}</button></div></div>`;
+  }
   if (c.type === 'overdue' || c.type === 'waiting') {
     return `<div class="card inbox-card" data-id="${c.id}" data-type="${c.type}"><div class="xsmall muted">${icon('clock', 'sm')} ${c.type === 'overdue' ? t('You promised, and it is late') : t('Waiting on someone, and it is late')}</div>
       <div class="strong" style="margin:4px 0">${esc(c.text)}</div><div class="small muted">${who(c)} · ${link(c.source)}</div>
@@ -112,6 +119,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       if (what === 'accept' || what === 'dismiss') await api('POST', `/api/assertions/${id}/${what}`);
       else if (what === 'ask-accept') { await api('POST', `/api/asks/${id}/accept`); done(t('Added to your tasks')); }
       else if (what === 'ask-dismiss') await api('POST', `/api/asks/${id}/dismiss`);
+      else if (what === 'same-yes' || what === 'same-no') { const [a, b] = id.split('|'); await api('POST', '/api/task-links', { a, b, decision: what === 'same-yes' ? 'accept' : 'reject' }); }
       else if (what === 'done') await api('POST', `/api/assertions/${id}/done`);
       else if (what === 'rdone') await api('POST', `/api/reminders/${id}/done`);
       else if (what === 'rdismiss') await api('POST', `/api/reminders/${id}/dismiss`);
