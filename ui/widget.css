@@ -60,7 +60,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .pill .mid, .pill .warn { display: inline-flex; align-items: center; }
 .card .slot-consent:empty { display: none; }
 
-.line .tr-line { opacity: .75; font-style: italic; }
+.line .tr-line { opacity: .75; font-style: italic; margin-top: 2px; padding-left: 8px; border-left: 2px solid var(--accent-line); }
+.line .txt { overflow-wrap: anywhere; } /* a long word or URL in either language wraps instead of widening the narrow window */
 
 /* live assistant: the newest suggestion above the transcript, and the ask box */
 .slot-assistant:empty { display: none; }

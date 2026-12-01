@@ -1,7 +1,7 @@
 # Spec: Morning digest
 
 - Status: implemented; the Settings panel and notification not yet checked in a running Electron app (see the PR)
-- Related: issue #92 (part of #70), `src/brain/digest.js`, `docs/adr/0007-morning-digest.md`, `specs/your-day/spec.md`
+- Related: issue #92 (part of #70), `src/brain/digest.js`, `docs/adr/0008-morning-digest.md`, `specs/your-day/spec.md`
 
 ## Goal
 
@@ -23,7 +23,7 @@ digest is *proposed* for the Obsidian daily note and as a Slack message to thems
 
 ## Out of scope
 
-- A standing approval for Obsidian/Slack (ADR 0007). Choosing the vault's own daily-note plugin format beyond `YYYY MM DD` tokens.
+- A standing approval for Obsidian/Slack (ADR 0008). Choosing the vault's own daily-note plugin format beyond `YYYY MM DD` tokens.
 
 ## Test plan
 

@@ -4,7 +4,8 @@
 // pipeline (RecordingManager -> ASR worker -> transcript store -> the after-Stop speaker passes), then scores the
 // stored words and speakers against the reference with WDER, cpWER and tcpWER (metrics.js).
 //
-//   node eval/run.js [--only ami-IS1009a] [--configs online,refine,diarize] [--meeteval path/to/meeteval-wer] [--no-split]
+//   node eval/run.js [--only ami-IS1009a] [--set pt-pt]   (--set pt-pt: only the European Portuguese recordings, pt-pt-*, configs online and diarize+refine unless --configs says otherwise; see eval/ptpt/README.md)
+//                    [--only ami-IS1009a] [--configs online,refine,diarize] [--meeteval path/to/meeteval-wer] [--no-split]
 // (--no-split: lines are not cut live where the voice changes, speakerSplitLive off, as before 2026-11-28)
 //                    [--threshold 0.5] [--window-shift 0.1]   (diarization clustering threshold, segmentation hop)
 //                    [--dump DIR]   (also write each run's final words to DIR/<recording>.<config>.json, for eval/overlap.js)
@@ -25,7 +26,8 @@ const { Models } = require('../src/asr/models');
 const { AsrEngine } = require('../src/asr/engine');
 const { RecordingManager } = require('../src/recording/manager');
 const { parseWav, floatToPcm16 } = require('../src/audio/pcm');
-const { score, scoreTime, normalize, toSegLst } = require('./metrics');
+const { score, scoreTime, normalize, toSegLst, overlapLoss } = require('./metrics');
+const { isPtPt } = require('./ptpt');
 
 // CPU seconds used so far by this process and by its finished child processes (the diarization workers), from
 // /proc/self/stat (Linux; elsewhere null).
@@ -141,10 +143,12 @@ const pct = (x) => (x === null || x === undefined ? '  n/a' : typeof x === 'stri
   const models = new Models(modelsDir);
   if (opt('--embedding')) { const f = path.resolve(opt('--embedding')); models.speakerPath = () => f; } // embedding bake-off: another voice model, live and after Stop
   const only = opt('--only', '').split(',').filter(Boolean);
-  const configs = opt('--configs', Object.keys(CONFIGS).join(',')).split(',');
+  const ptSet = opt('--set') === 'pt-pt';
+  if (opt('--set') && !ptSet) throw new Error(`unknown --set ${opt('--set')} (only pt-pt)`);
+  const configs = opt('--configs', ptSet ? 'online,diarize+refine' : Object.keys(CONFIGS).join(',')).split(',');
   const bin = opt('--meeteval', null);
-  const recs = fs.existsSync(DATA) ? fs.readdirSync(DATA).filter((n) => !only.length || only.includes(n)).sort() : [];
-  if (!recs.length) throw new Error('no recordings: run node eval/prepare.js first');
+  const recs = fs.existsSync(DATA) ? fs.readdirSync(DATA).filter((n) => (!only.length || only.includes(n)) && (!ptSet || isPtPt(n))).sort() : [];
+  if (!recs.length) throw new Error(ptSet ? 'no pt-pt-* recordings in .eval/data: see eval/ptpt/README.md' : 'no recordings: run node eval/prepare.js first');
   const engine = new AsrEngine({ speakerModel: () => (models.speakerInstalled() ? models.speakerPath() : null), segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null) });
   const results = [];
   try {
@@ -156,9 +160,10 @@ const pct = (x) => (x === null || x === undefined ? '  n/a' : typeof x === 'stri
         const s = score(rec.words, r.words);
         const t = scoreTime(rec.words, r.words);
         const me = bin ? meeteval(bin, rec.words, r.words, name) : null;
-        results.push({ recording: name, config: c, ...s, time: t, meeteval: me, seconds: r.seconds, resources: r.resources, warnings: r.warnings });
+        const ol = overlapLoss(rec.words, r.words);
+        results.push({ recording: name, config: c, ...s, time: t, overlapLoss: ol, meeteval: me, seconds: r.seconds, resources: r.resources, warnings: r.warnings });
         if (opt('--dump')) { fs.mkdirSync(opt('--dump'), { recursive: true }); fs.writeFileSync(path.join(opt('--dump'), `${name}.${c}.json`), JSON.stringify(r.words)); }
-        console.log(`${name.padEnd(14)} ${c.padEnd(15)} WER ${pct(s.wer)} (in overlap ${pct(t.werInOverlap)}, outside ${pct(t.werOutOverlap)})  WDER ${pct(s.wder)}  cpWER ${pct(s.cpwer)}  tcpWER ${pct(s.tcpwer)}  ORC-WER ${pct(s.orcwer)}  DER ${pct(t.der)}  JER ${pct(t.jer)}  overlap P/R ${pct(t.overlap.precision)}/${pct(t.overlap.recall)}  speakers ${s.hypSpeakers}/${s.refSpeakers}`
+        console.log(`${name.padEnd(14)} ${c.padEnd(15)} WER ${pct(s.wer)} (in overlap ${pct(t.werInOverlap)}, outside ${pct(t.werOutOverlap)})  WDER ${pct(s.wder)}  cpWER ${pct(s.cpwer)}  tcpWER ${pct(s.tcpwer)}  ORC-WER ${pct(s.orcwer)}  DER ${pct(t.der)}  JER ${pct(t.jer)}  overlap P/R ${pct(t.overlap.precision)}/${pct(t.overlap.recall)}  overlapped ${pct(ol.overlapShareWords)} % of words, lost ${pct(ol.lostShare)} %, misattributed ${pct(ol.misattributedShare)} %  speakers ${s.hypSpeakers}/${s.refSpeakers}`
           + (me ? `  [meeteval cpWER ${pct(me.cpwer)} tcpWER ${pct(me.tcpwer)}]` : '') + `  (${r.seconds.total.toFixed(0)} s,${r.seconds.live ? ` live catch-up ${r.seconds.live.toFixed(0)} s,` : ''} after Stop ${r.seconds.stop.toFixed(1)} s, speaker pass ${r.seconds.speakers.toFixed(1)} s, ${r.resources.stopCpuSeconds != null ? `${r.resources.stopCpuSeconds.toFixed(0)} CPU-s after Stop, ` : ''}peak RSS ${r.resources.peakRssMB} MB)`
           + (r.warnings.length ? `  warnings: ${r.warnings.join('; ')}` : ''));
       }
