@@ -58,7 +58,7 @@ The transport is stdio (one JSON message per line). The server never writes to y
 
 ## Letting a program suggest things (off by default)
 
-A program you connect can also **propose**: a task, a reminder, or an action made from a promise you accepted. A proposal is not done; it waits in the Inbox, marked *Proposed by <program>*, with its exact words, and runs only when you approve it, like every action ([ADR 0007](adr/0007-mcp-proposals.md)).
+A program you connect can also **propose**: a task, a reminder, or an action made from a promise you accepted. A proposal is not done; it waits in the Inbox, marked *Proposed by <program>*, with its exact words, and runs only when you approve it, like every action ([ADR 0013](adr/0013-mcp-proposals.md)).
 
 Nothing is on until you switch it on: **Access & privacy → Programs that may suggest things**, then type the name the program gives when it connects (for Claude Desktop, `Claude Desktop`; for Claude Code, `claude-code`). Until then the three tools below are not even listed for it.
 

@@ -1,5 +1,5 @@
 'use strict';
-// The hand-over between the MCP server and the app (docs/adr/0007-mcp-proposals.md). The MCP server opens the database read-only and
+// The hand-over between the MCP server and the app (docs/adr/0013-mcp-proposals.md). The MCP server opens the database read-only and
 // never writes to it; a proposal from a client is one small JSON file in <data folder>/mcp-proposals/, which the running app picks up,
 // checks again and turns into a proposal in the Inbox (src/brain/mcp-proposals.js). A file is only a request: nothing runs because it exists.
 const fs = require('node:fs');

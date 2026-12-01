@@ -6,18 +6,35 @@ Folders & vaults → **Connect a service**. What each source may read, who may s
 |---|---|---|---|
 | **GitHub** | A personal access token with read access to the repositories | Issues and pull requests with their comments, one item each | Only what changed since the last run (`since`); every 15 min |
 | **Slack** | The token of **your own** Slack app (`channels:history`, `channels:read`, `users:read`, and `groups:history` for private channels) | Channels you list, one item per channel per day, replies included | An app of your own is not under the limits Slack put on shared apps. A short `Retry-After` is waited out; a long one stops the run until the next |
+| **Slack, for me** | A Slack **user** token (`xoxp-`) you add yourself (never the app's token): `im:history`, `mpim:history`, `im:read`, `mpim:read`, `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read` | Only the DMs and group DMs you tick, and @mentions of you in the channels your Slack source already reads | Off until you add it. Starts at *only who and when*, private, on this computer, not on MCP. Un-ticking or revoking deletes what was kept. Never-read list applies first. [ADR 0006](adr/0006-slack-dms.md) |
 | **Discord** | Your own bot token (the same as the voice feature), View Channel + Read Message History, Message Content intent on | Channels you list, one item per channel per day | Your own server only. Personal accounts and unofficial clients are never used |
 | **Gmail** | Google sign-in from *Add a mailbox* (the permissions follow the access you choose: `gmail.metadata`, `gmail.readonly`, plus `gmail.compose` / `gmail.modify` for drafts, send, labels); several mailboxes are fine | Threads matching your search and the source's grant (labels any-of, never-read list); at the metadata level only who/when/subject | Incremental by `historyId` with every change type (added, deleted, labels), so Trash/Spam/archive propagate; a long history or first listing continues across runs without skipping; a stale history (404) starts again and tombstones what left the window |
+| **Notion database** | The Notion key in Integrations, and the database shared with it (••• → Connections) | The rows of one database, one item each: title, status (open/done), due date, owner (matched to people by e-mail) and project, as you map them. Role: tasks or projects. Read-only | Only rows edited since the last run (`last_edited_time`); once a day a full pass tombstones deleted rows; ~3 requests/s, `Retry-After` honoured; up to 5,000 rows. At *only who and when* no text and no owners are kept |
 | **Notion / Linear** | The keys already in Integrations | Pages and issues you **already imported**, read again every 6 h | Nothing new is pulled in by itself |
 
 **What the e-mail connector adds to the Inbox:** a thread where you wrote last, asked something, and nobody answered for 3 to 30 days ("No reply yet"). Nothing is sent: it can be opened, turned into a reminder, or dismissed.
+
+**What Slack, for me adds to the Inbox:** a message addressed to you (a DM you ticked, or a mention) that you have not answered within the window you set (48 h by default). It is a flag on the day's item (`awaitingReply`), recomputed over the last 7 days, and works at *only who and when*. Nothing is sent.
 
 **Discord data package.** Import the ZIP Discord sends when you request your data (Folders & vaults): the messages you wrote, one item per channel per day, private by default.
 
 **Scanned PDFs** are read by OCR where `pdftoppm` and `tesseract` are installed (setting `ocrLanguages`, default `por+eng`); otherwise they are kept as PDFs with no text and the note says what to install.
 
-**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server writes nothing itself: a program you switched on can only leave a *proposal* for the Inbox (`docs/mcp.md`, ADR 0007), which you approve or reject like any other.
+**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server writes nothing itself: a program you switched on can only leave a *proposal* for the Inbox (`docs/mcp.md`, ADR 0013), which you approve or reject like any other.
 
 ## What has and has not been tested
+
+### GitHub: what is waiting on you
+
+After the normal read, the GitHub connector asks the Search API (`@me` is whoever the token belongs to) for four things and flags the matching items with `meta.onMe`:
+
+| `onMe` | What |
+|---|---|
+| `review` | open pull requests where your review is requested |
+| `assigned` | open issues and pull requests assigned to you |
+| `mine-blocked` | your own open, non-draft pull requests with a merge conflict, changes requested, or a failing check (`meta.blockedBy`: `conflicts`, `changes-requested`, `failing-checks`; at most 30 looked at per run) |
+| `mentioned` | mentions of you in the last N days (`mentionDays` in the source config, 1–30; off by default) |
+
+REST search was chosen over GraphQL: one call per category, and a fine-grained token with read access to issues, pull requests and checks is enough. A flag is cleared at the next run when the review is given, the assignee changes, or the thing is merged or closed; the item itself stays. The grant applies: below "all" only the repositories listed on the source are looked at, "titles only" stores no text, and the never-read list is applied first. A token that may not search makes the run fail with a message saying which permission is missing.
 
 The connectors are tested against **simulated servers** that follow each service's documented API (`test/services.test.js`): cursors, one item per thread or per day, rate limits, bad tokens, tombstones, privacy. They have **not** been run against the real GitHub, Slack, Discord or Google, which needs your own accounts. Expect to meet a difference or two the first time (a scope name, a field a real server sends differently); the error shown on the source card says what the service answered.

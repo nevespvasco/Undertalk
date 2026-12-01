@@ -88,23 +88,24 @@ function byDay(messages) {
 // The item of one channel-day, exactly as it is handed to items.upsert (also what a live search opens): used by saveDays and by the
 // live adapters, so a day found by a search looks the same as one that was synced.
 // metadataOnly: who wrote and how many, no text at all.
-function dayItem({ channel, day: d, list, uriOf, metadataOnly = false }) {
+// suffix / label / metaOf: a second kind of item for the same channel and day (Slack: the messages that mention me), with its own flags
+function dayItem({ channel, day: d, list, uriOf, metadataOnly = false, suffix = '', label = '', metaOf = null }) {
   const people = [...new Set(list.map((m) => m.who))];
   return {
-    externalId: `${channel.id}:${d}`, kind: 'message',
-    title: metadataOnly ? `${channel.name} · ${d} · ${list.length} message${list.length === 1 ? '' : 's'} from ${people.slice(0, 8).join(', ')}` : `${channel.name} · ${d}`,
+    externalId: `${channel.id}:${d}${suffix}`, kind: 'message',
+    title: (metadataOnly ? `${channel.name} · ${d} · ${list.length} message${list.length === 1 ? '' : 's'} from ${people.slice(0, 8).join(', ')}` : `${channel.name} · ${d}`) + (label ? ` · ${label}` : ''),
     text: metadataOnly ? '' : list.map((m) => `[${hhmm(m.at)}] ${m.who}: ${m.text}`).join('\n'),
     uri: uriOf ? uriOf(channel, list[0]) : '',
     occurredAt: list[list.length - 1].at, metaInHash: true,
-    meta: { channel: channel.name, channelId: channel.id, day: d, messages: list.length, people: people.slice(0, 20), ...(metadataOnly ? { metadataOnly: true } : {}) },
+    meta: { channel: channel.name, channelId: channel.id, day: d, messages: list.length, people: people.slice(0, 20), ...(metadataOnly ? { metadataOnly: true } : {}), ...(metaOf ? metaOf(d, list) : {}) },
   };
 }
 
 // Save each day as an item of the source. -> { created, updated, unchanged }
-function saveDays({ items, source, channel, messages, uriOf, metadataOnly = false }) {
+function saveDays({ items, source, channel, messages, uriOf, metadataOnly = false, suffix = '', label = '', metaOf = null }) {
   const out = { created: 0, updated: 0, unchanged: 0 };
   for (const [d, list] of byDay(messages)) {
-    const r = items.upsert(source.id, dayItem({ channel, day: d, list, uriOf, metadataOnly }));
+    const r = items.upsert(source.id, dayItem({ channel, day: d, list, uriOf, metadataOnly, suffix, label, metaOf }));
     out[r.action === 'revived' ? 'updated' : r.action]++;
   }
   return out;

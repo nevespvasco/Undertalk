@@ -1,4 +1,4 @@
-# ADR 0007 — MCP clients may propose into the Inbox, never run
+# ADR 0013 — MCP clients may propose into the Inbox, never run
 
 - Status: proposed (needs a human decision on the defaults below, per AGENTS.md "what AI may send / change")
 - Issue: #109 (part of #74)

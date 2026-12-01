@@ -26,6 +26,9 @@ class Assertions {
   // The person this app belongs to (their name from Settings), as an entity when they are one.
   meId() { const n = this.settings?.get('userName'); if (!n) return null; this.entities.refresh(); return this.entities.resolve({ name: n, create: false }); }
 
+  // Is this platform account (slack:<team>:<user>, github:<login>) one of the user's own? meId() says who, this says "that account is me".
+  isMeAccount(account) { this.entities.refresh(); return this.entities.isMyAccount(account); }
+
   // a promise that is yours (you owe it), or one somebody else made to you; with no owner known it is treated as yours
   isMine(a) { const me = this.meId(); return !a.owner?.id || !me || a.owner.id === me; }
 

@@ -1,5 +1,5 @@
 'use strict';
-// MCP tools that PROPOSE into the Inbox and never run anything (specs/mcp-proposals/spec.md, docs/adr/0007-mcp-proposals.md).
+// MCP tools that PROPOSE into the Inbox and never run anything (specs/mcp-proposals/spec.md, docs/adr/0013-mcp-proposals.md).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

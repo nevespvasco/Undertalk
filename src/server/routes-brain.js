@@ -20,6 +20,16 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/sources', async () => app.sources.view());
   // the services that can be connected (GitHub, Slack, Discord, Gmail, Notion and Linear polling) and whether each has its token or sign-in
   r('GET', '/api/services', async () => Object.values(app.sources.services).map((v) => ({ kind: v.kind, ready: !!v.ready(app.sources.ctx), everyMin: Math.round(v.every / 60000) })));
+  // Notion databases the integration can see, and one database's properties (for mapping them): read-only
+  r('GET', '/api/notion/databases', async ({ query }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    return app.integrations.notion().databases(query.q || '');
+  });
+  r('GET', '/api/notion/databases/:id', async ({ params }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    const db = await app.integrations.notion().database(params.id);
+    return { id: db.id, title: require('../integrations/notion').titleOf(db), properties: Object.entries(db.properties || {}).map(([name, p]) => ({ name, type: p.type, ...(p.status ? { options: p.status.options?.map((o) => o.name) } : p.select ? { options: p.select.options?.map((o) => o.name) } : {}) })) };
+  });
   r('POST', '/api/sources', async ({ body }) => {
     const { service } = object(body);
     const grant = body.grant && typeof body.grant === 'object' ? object(body.grant) : {};   // the access sheet's answers (src/access/grants.js)
@@ -131,6 +141,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
 
   // ---- people: merge proposals, merge, undo ----
+  // "These accounts are me": the user's own Slack and GitHub accounts, found from the tokens; the user confirms which are theirs
+  r('GET', '/api/me/accounts', async () => ({ ...(await app.myAccounts.detect()), saved: app.settings.get('myAccounts').accounts }));
+  r('POST', '/api/me/accounts', async ({ body }) => app.myAccounts.confirm(Array.isArray(object(body).accounts) ? object(body).accounts.map(String) : []));
   r('GET', '/api/people/proposals', async () => app.entities.proposals());
   r('POST', '/api/people/proposals/:id/:decision', async ({ params }) => app.entities.decide(Number(params.id), params.decision));
   r('POST', '/api/entities/:id/merge', async ({ params, body }) => app.entities.merge(params.id, String(object(body).into || '')));
@@ -147,7 +160,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (assertion && assertion.state !== 'accepted') throw new HttpError(409, 'only a promise you accepted can be sent anywhere');
     return app.actions.propose(String(b.kind || ''), { assertion, note: assertion?.noteId ? app.notes.get(assertion.noteId) : null, webhookId: b.webhookId }, { assertionId: assertion?.id || null });
   });
-  // MCP clients that may propose into the Inbox (off for every client until switched on here; docs/adr/0007-mcp-proposals.md)
+  // MCP clients that may propose into the Inbox (off for every client until switched on here; docs/adr/0013-mcp-proposals.md)
   r('GET', '/api/mcp/proposers', async () => ({ clients: app.settings.get('mcpProposers'), waiting: app.db.prepare("SELECT origin, COUNT(*) AS n FROM actions WHERE state = 'pending' AND origin LIKE 'mcp:%' GROUP BY origin").all().map((x) => ({ client: x.origin.slice(4), n: x.n })) }));
   r('POST', '/api/mcp/reject-all', async ({ body }) => ({ rejected: app.actions.rejectOrigin(app.mcpProposals.origin(object(body).client)) }));
   r('POST', '/api/outbound/:id/approve', async ({ params, body }) => app.actions.approve(params.id, { confirmRisky: body?.confirmRisky === true }));
@@ -230,6 +243,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
   r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  // the evening (src/brain/day.js WRAP); "move to tomorrow" only makes or moves a reminder
+  r('GET', '/api/day/wrap', async () => app.days.wrapUp());
+  r('POST', '/api/day/wrap/move', async ({ body }) => {
+    const b = object(body);
+    if (!b.assertionId && !b.reminderId) throw new HttpError(400, 'assertionId or reminderId is required');
+    if (b.assertionId && !app.assertions.get(String(b.assertionId))) throw new HttpError(404, 'not found');
+    return app.days.moveToTomorrow({ assertionId: b.assertionId ? String(b.assertionId) : null, reminderId: b.reminderId ? String(b.reminderId) : null, text: String(b.text || '') });
+  });
   r('POST', '/api/day/narrate', async ({ res }) => {
     if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
     const day = await app.days.build({ events: await todaysEvents() });
