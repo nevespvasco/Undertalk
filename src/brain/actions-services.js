@@ -49,7 +49,7 @@ const HANDLERS = {
       const ts = threadTs ? String(threadTs).trim() : '';
       if (ts && !/^\d{9,11}\.\d{3,8}$/.test(ts)) throw err('A thread is named by the time of its first message (like 1700000000.000100).');
       const body = messageText(text, LIMITS.slack);
-      const where = /^[CGD][A-Z0-9]{7,}$/.test(ch) ? ch : `#${ch}`;
+      const where = /^[CGDUW][A-Z0-9]{7,}$/.test(ch) ? ch : `#${ch}`;
       return {
         title: `Post in Slack ${where}${ts ? ' (in a thread)' : ''}: “${short(body)}”`,
         args: { channel: ch, text: body, ...(ts ? { threadTs: ts } : {}) },
