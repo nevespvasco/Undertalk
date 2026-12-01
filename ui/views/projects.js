@@ -26,8 +26,22 @@ export async function render(main, { name, parts, alive = () => true }) {
   };
 }
 
+const KIND_LABEL = { slack: 'Slack channel', repo: 'Repository', folder: 'Folder', notion: 'Notion page', linear: 'Linear team' };
+const BINDABLE = { slack: 'slack', github: 'repo', folder: 'folder', obsidian: 'folder', notion: 'notion', linear: 'linear' };
+const HINT = { slack: 'Channel name or id', repo: 'owner/name', folder: 'Folder inside the source (empty = all of it)', notion: 'Notion page id', linear: 'Team key, like ENG' };
+const bindingsPanel = (p, sources) => {
+  const usable = sources.filter((s) => BINDABLE[s.kind]);
+  const first = usable[0];
+  return `<section class="panel"><div class="panel-head"><h3>${icon('link')} ${t('Where its work lives')}</h3>${tip(t('Point this project at a Slack channel, repository, folder, Notion page or Linear team. Everything already kept from there belongs to the project. This reads nothing new and gives the project no extra access; removing a pointer deletes nothing.'))}</div>
+    ${p.bindings.length ? `<ul class="list">${p.bindings.map((b) => `<li>${esc(t(KIND_LABEL[b.kind]))}: <b>${esc(b.selector || t('everything'))}</b> <span class="muted">· ${esc(b.sourceName)}</span> <button class="btn ghost icon" data-unbind="${esc(b.id)}" aria-label="${t('Remove')}">${icon('trash', 'sm')}</button></li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}
+    ${usable.length ? `<div class="formgrid mt-s"><div class="field"><label for="pb-src">${t('Source')}</label><select id="pb-src">${usable.map((s) => `<option value="${esc(s.id)}" data-kind="${BINDABLE[s.kind]}">${esc(s.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="pb-sel">${t('Which part')}</label><input id="pb-sel" autocomplete="off" placeholder="${esc(t(HINT[BINDABLE[first.kind]]))}"></div></div>
+      <div class="row mt-s" style="justify-content:flex-end"><button class="btn" data-bind>${icon('plus', 'sm')} ${t('Add')}</button></div>`
+    : `<div class="small muted mt-s">${t('Connect a source first (Slack, GitHub, a folder, Notion or Linear).')}</div>`}</section>`;
+};
+
 async function page(main, id) {
-  const p = await api('GET', `/api/projects/${id}`);
+  const [p, sources] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => [])]);
   main.innerHTML = `<div class="page">
     <div class="note-top"><button class="btn ghost icon" data-act="back" aria-label="${t('Back')}">${icon('back')}</button><div class="tt"><h1 style="font-size:26px">${esc(p.name)}</h1>
       <div class="note-meta"><span>${icon('hash', 'sm')}${p.keywords.map(esc).join(', ')}</span>${p.lastAt ? `<span>${icon('clock', 'sm')}${t('Last activity')}: ${day(p.lastAt)}</span>` : ''}</div></div>
@@ -35,9 +49,13 @@ async function page(main, id) {
     <div class="note-grid"><div class="stack loose">
       <section class="panel"><div class="panel-head"><h3>${icon('check')} ${t('Open promises')}</h3></div>${p.promises.length ? `<ul class="list">${p.promises.map((a) => `<li>${esc(a.text)} <span class="muted">${a.owner.name ? `· ${esc(a.owner.name)} ` : ''}${a.dueAt ? `· ${t('by')} ${fmtDate(a.dueAt, { day: 'numeric', month: 'short' })}` : ''}</span> ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Decisions')}</h3></div>${p.decisions.length ? `<ul class="list">${p.decisions.map((a) => `<li class="${a.state === 'superseded' ? 'muted' : ''}">${a.state === 'superseded' ? `<s>${esc(a.text)}</s>` : esc(a.text)} ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
-      <section class="panel"><div class="panel-head"><h3>${icon('video')} ${t('Meetings')}</h3></div>${p.meetings.length ? `<ul class="list">${p.meetings.map((n) => `<li><a href="#/note/${n.id}">${esc(n.title || t('Untitled meeting'))}</a> <span class="muted">· ${day(n.startedAt || n.createdAt)}</span></li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section></div>
-      <aside class="note-aside"><section class="panel"><div class="panel-head"><h3>${icon('file')} ${t('Notes & files')}</h3></div>${p.docs.length ? `<ul class="list">${p.docs.map((d) => `<li><a href="#/documents/${d.id}">${esc(d.title || t('Untitled'))}</a></li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section></aside></div></div>`;
+      <section class="panel"><div class="panel-head"><h3>${icon('video')} ${t('Meetings')}</h3></div>${p.meetings.length ? `<ul class="list">${p.meetings.map((n) => `<li><a href="#/note/${n.id}">${esc(n.title || t('Untitled meeting'))}</a> <span class="muted">· ${day(n.startedAt || n.createdAt)}</span>${n.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section></div>
+      <aside class="note-aside"><section class="panel"><div class="panel-head"><h3>${icon('file')} ${t('Notes & files')}</h3></div>${p.docs.length ? `<ul class="list">${p.docs.map((d) => `<li><a href="#/documents/${d.id}">${esc(d.title || t('Untitled'))}</a>${d.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section>${bindingsPanel(p, sources)}</aside></div></div>`;
+  main.onchange = (e) => { if (e.target.id === 'pb-src') { const k = e.target.selectedOptions[0]?.dataset.kind; $('#pb-sel', main).placeholder = t(HINT[k] || ''); } };
   main.onclick = async (e) => {
+    const un = e.target.closest('[data-unbind]')?.dataset.unbind;
+    if (un) { try { await api('DELETE', `/api/projects/${id}/bindings/${un}`); await page(main, id); } catch (err) { fail(err); } return; }
+    if (e.target.closest('[data-bind]')) { try { await api('POST', `/api/projects/${id}/bindings`, { sourceId: $('#pb-src', main).value, selector: $('#pb-sel', main).value }); await page(main, id); } catch (err) { fail(err); } return; }
     const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
     try {
       if (a === 'back') history.length > 1 ? history.back() : go('#/projects');
