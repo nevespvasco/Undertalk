@@ -66,6 +66,7 @@ export const SETTINGS_INDEX = [
   {"sec":"ai","title":"API key","panel":"AI model","kind":"field"},
   {"sec":"ai","title":"Model","panel":"AI model","kind":"field"},
   {"sec":"ai","title":"After a meeting, by itself","kind":"panel"},
+  {"sec":"ai","title":"Write a status on project pages with the AI","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Phrase “Your day” with the AI","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Look for decisions and commitments","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Also send to an AI server that is not on this computer","panel":"After a meeting, by itself","kind":"row"},
