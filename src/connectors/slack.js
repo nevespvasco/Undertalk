@@ -9,6 +9,7 @@
 //   part:     the channels config lists, minus the "never read" list (channels, people, words), applied before anything is stored
 //   all:      every channel the Slack app is in (public and private, up to 300), minus the same list
 const { request } = require('./http');
+const { learnSlack } = require('./identities');
 const { DAY, startOfDay, saveDays, add, levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, filterNever, channelBlocked, forgetChannel } = require('./chat');
 
 const BASE = 'https://slack.com/api';
@@ -82,8 +83,10 @@ async function readMessages({ channelId, oldest, latest, ctx, withReplies = true
 const toMessages = (all, people) => all.filter((m) => m.text).map((m) => ({ at: Math.round(Number(m.ts) * 1000), who: people.get(m.user) || m.username || m.bot_profile?.name || m.user || 'someone', uid: m.user || '', text: clean(m.text, people), ref: m.ts }));
 const slackUri = (c, m) => `https://slack.com/app_redirect?channel=${c.id}&message_ts=${m.ref}`;
 
+// The users of the workspace as Slack lists them (empty when the token may not list them)
+const membersOf = (ctx) => paginate('users.list', { limit: 200 }, ctx, 'members').catch(() => []);
 // The people of the workspace, id -> name (empty when the token may not list them: ids are shown instead)
-async function peopleOf(ctx) { return new Map((await paginate('users.list', { limit: 200 }, ctx, 'members').catch(() => [])).map((u) => [u.id, u.profile?.display_name || u.real_name || u.name || u.id])); }
+async function peopleOf(ctx) { return new Map((await membersOf(ctx)).map((u) => [u.id, u.profile?.display_name || u.real_name || u.name || u.id])); }
 
 // The channels this token can see (public and private, not archived). `member` ones only when asked: the app is in them.
 async function channelsOf(ctx, { memberOnly = false } = {}) {
@@ -91,14 +94,16 @@ async function channelsOf(ctx, { memberOnly = false } = {}) {
   return memberOnly ? known.filter((c) => c.is_member !== false) : known;
 }
 
-async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now = () => Date.now(), app = null }) {
+async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, entities = null, now = () => Date.now(), app = null }) {
   const token = settings.get('slack').token;
   if (!token) throw Object.assign(new Error('Add a Slack token first.'), { permanent: true });
   const blocked = blockedReason(source, now());
   if (blocked) return skippedRun(blocked);
   const level = levelOf(source), metadataOnly = level === 'metadata', never = source.filter?.never;
   const ctx = { token, base: bases.slack || BASE, fetchImpl, sleep };
-  const people = await peopleOf(ctx);
+  const members = await membersOf(ctx);
+  const people = new Map(members.map((u) => [u.id, u.profile?.display_name || u.real_name || u.name || u.id]));
+  const seen = new Set();                                               // who wrote in what was stored, to attach their accounts to the people they are
   const known = await channelsOf(ctx);
   // what to read: the channels config lists, or (at 'all') every channel the app is in plus any it lists
   let targets;
@@ -130,6 +135,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
             from = cut; rest = { oldest, latest: cut }; } else { from = startOfDay(all.lowest); rest = { oldest, latest: from }; }
         }
         const messages = filterNever(never, channel, toMessages(all, people)).filter((m) => m.at >= from && (latest == null || m.at < latest));
+        for (const m of messages) if (m.uid) seen.add(m.uid);             // only what was kept (the never-read list is applied already)
         add(out, saveDays({ items, source, channel, messages, uriOf: slackUri, metadataOnly }));
         return { all, rest: rest && rest.latest > rest.oldest ? rest : null };
       };
@@ -146,10 +152,17 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   } finally {
     items.updateSource(source.id, { config: cursorPatch(cursors, level) });      // what was read stays read, even when a rate limit stopped the run
   }
+  if (entities && seen.size) {                                          // accounts of the people met: never a reason to fail the run
+    try {
+      const needsTeam = members.some((m) => seen.has(m.id) && !m.team_id);
+      const team = needsTeam ? (await api('auth.test', {}, ctx).catch(() => ({}))).team_id || '' : '';
+      learnSlack({ entities, members, seen, team });
+    } catch { /* the messages are stored; the accounts follow at the next run */ }
+  }
   // messages you reacted to with the idea emoji become ideas (off by default; its own read, never breaks the channel sync)
-  const ideas = await require('./slack-ideas').capture({ source, settings, ideas: app?.ideas, entities: app?.knowledge?.entities, fetchImpl, bases, sleep, now });
+  const ideas = await require('./slack-ideas').capture({ source, settings, ideas: app?.ideas, entities: entities || app?.knowledge?.entities, fetchImpl, bases, sleep, now });
   if (ideas) out.ideas = ideas;
   return out;
 }
 
-module.exports = { kind: 'slack', every, validate, ready, check, sync, clean, api, paginate, readMessages, toMessages, peopleOf, channelsOf, slackUri, BASE };
+module.exports = { kind: 'slack', every, validate, ready, check, sync, clean, api, paginate, readMessages, toMessages, peopleOf, membersOf, channelsOf, slackUri, BASE };

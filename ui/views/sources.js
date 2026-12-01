@@ -14,9 +14,10 @@ const SERVICES = {
   outlook: { name: 'Outlook / Microsoft 365', ic: 'mail', outlook: true, what: 'Mail from Outlook.com or Microsoft 365, through your own Microsoft app. You choose how much is read' },
   imap: { name: 'E-mail (IMAP)', ic: 'mail', imap: true, what: 'Any mailbox that speaks IMAP (Fastmail, iCloud, your own server). You choose how much is read' },
   notion: { name: 'Notion', ic: 'doc', poll: true, what: 'Keeps the pages you imported up to date' },
+  'notion-db': { name: 'Notion database', ic: 'doc', poll: true, db: true, what: 'Follows a database of projects or tasks: status, due date, owner and project of each row. Read-only' },
   linear: { name: 'Linear', ic: 'checksq', poll: true, what: 'Keeps the issues you imported up to date' },
 };
-const NO_TOKEN_NOTE = { notion: 'Connect Notion in Integrations first.', linear: 'Connect Linear in Integrations first.' };
+const NO_TOKEN_NOTE = { notion: 'Connect Notion in Integrations first.', 'notion-db': 'Connect Notion in Integrations first.', linear: 'Connect Linear in Integrations first.' };
 
 const ago = (ms) => {
   if (!ms) return t('not read yet');
@@ -76,7 +77,8 @@ export async function render(main, { alive = () => true } = {}) {
       ${d.imap ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="imap-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Your password is kept sealed on this computer. Gmail, Outlook and iCloud need an app password.'))}</div>` : ''}
       ${d.google ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="gmail-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('You choose what is read and what Google is asked for. Each mailbox is its own source with its own access.'))}</div>` : ''}
       ${d.poll && !tokenOk ? `<div class="hint mt-s">${t(NO_TOKEN_NOTE[v.kind])} <a href="#/integrations">${t('Integrations')}</a></div>` : ''}
-      ${tokenOk && !d.google ? `<div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><button class="btn sm" data-svc-act="check">${t('Check')}</button><button class="btn sm primary" data-svc-act="add">${icon('plus', 'sm')} ${t('Add…')}</button></div>
+      ${d.db && tokenOk ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="notion-db-add">${icon('plus', 'sm')} ${t('Add a database…')}</button>${tip(t('Pick a Notion database such as Projects or Tasks, say which property is the status, the due date, the owner and the project, and look at five rows before adding it. Nothing is written to Notion.'))}</div>${st.msg ? `<div class="small mt-s" style="color:${st.bad ? 'var(--danger)' : 'var(--ok)'}">${esc(st.msg)}</div>` : ''}<div class="xsmall muted mt-s">${t('Checked every {n} minutes.', { n: v.everyMin })}</div>` : ''}
+      ${tokenOk && !d.google && !d.db ? `<div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><button class="btn sm" data-svc-act="check">${t('Check')}</button><button class="btn sm primary" data-svc-act="add">${icon('plus', 'sm')} ${t('Add…')}</button></div>
         ${st.msg ? `<div class="small mt-s" style="color:${st.bad ? 'var(--danger)' : 'var(--ok)'}">${esc(st.msg)}</div>` : ''}<div class="xsmall muted mt-s">${t('Checked every {n} minutes.', { n: v.everyMin })}</div>` : ''}</div>`;
   };
   const label = (s) => ({ native: t('Recorded here and imported files'), notion: 'Notion', linear: 'Linear', obsidian: 'Obsidian' }[s.kind] || s.name);
@@ -161,6 +163,46 @@ export async function render(main, { alive = () => true } = {}) {
       if (ev.type !== 'google.connected') return say(t('The sign-in did not finish. Press Add a mailbox again when you are ready.'), true);
       S.settings = await api('GET', '/api/settings').catch(() => S.settings);
       try { await api('POST', '/api/sources', { service: 'gmail', name: `Gmail ${ev.data?.email || ''}`.trim(), config: { ...r.config, account: ev.data?.account || 'primary' }, grant: r.grant }); draft.svc = null; done(t('Added. Reading…')); return draw(); } catch (e) { return say(e.message, true); }
+    }
+    if (act === 'notion-db-add') {
+      let dbs = [];
+      try { dbs = await api('GET', '/api/notion/databases'); } catch (e) { return say(e.message, true); }
+      if (!dbs.length) return say(t('No database is shared with your Notion integration yet. Open the database in Notion, ••• → Connections, and add it.'), true);
+      const opt = (v, text, sel) => `<option value="${esc(v)}" ${sel ? 'selected' : ''}>${esc(text)}</option>`;
+      const picked = await modal({ title: t('Follow a Notion database'), wide: true,
+        body: `<div class="stack"><div class="field"><label for="nd-db">${t('Database')}</label><select id="nd-db">${dbs.map((x, i) => opt(x.id, x.title || t('Untitled'), i === 0)).join('')}</select></div>
+          <div class="field"><label for="nd-role">${t('Its rows are')}</label><select id="nd-role"><option value="tasks">${t('Tasks')}</option><option value="projects">${t('Projects')}</option></select></div>
+          <div class="formgrid" id="nd-map"></div>
+          <div class="field" id="nd-done-f" hidden><label for="nd-done">${t('Values that mean done (for a select)')}</label><input id="nd-done" placeholder="Done, Shipped" autocomplete="off"></div>
+          <div class="small" id="nd-msg"></div><div id="nd-prev"></div></div>`,
+        foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn" data-prev>${t('Preview 5 rows')}</button><button class="btn primary" data-ok>${t('Continue')}</button>`,
+        onMount: (dl, close) => {
+          const q = (s2) => dl.querySelector(s2);
+          const KINDS = { status: ['status', 'select', 'checkbox'], date: ['date'], person: ['people'], relation: ['relation'] };
+          const LABEL = { status: t('Status (open or done)'), date: t('Due date'), person: t('Owner'), relation: t('Project') };
+          let props = [];
+          const read = () => ({ databaseId: q('#nd-db').value, role: q('#nd-role').value, mapping: { ...Object.fromEntries(Object.keys(KINDS).map((k) => [k, q(`#nd-m-${k}`)?.value || '']).filter(([, v]) => v)), doneValues: q('#nd-done').value } });
+          const load = async () => {
+            q('#nd-msg').textContent = ''; q('#nd-prev').innerHTML = '';
+            try { props = (await api('GET', `/api/notion/databases/${q('#nd-db').value}`)).properties; } catch (e) { q('#nd-msg').style.color = 'var(--danger)'; q('#nd-msg').textContent = e.message; return; }
+            q('#nd-map').innerHTML = Object.keys(KINDS).map((k) => `<div class="field"><label for="nd-m-${k}">${LABEL[k]}</label><select id="nd-m-${k}"><option value="">${t('— none —')}</option>${props.filter((p) => KINDS[k].includes(p.type)).map((p) => opt(p.name, p.name)).join('')}</select></div>`).join('');
+            q('#nd-map').onchange = () => { q('#nd-done-f').hidden = props.find((p) => p.name === q('#nd-m-status').value)?.type !== 'select'; };
+          };
+          q('#nd-db').onchange = load; void load();
+          q('[data-prev]').onclick = async () => {
+            q('#nd-msg').style.color = ''; q('#nd-msg').textContent = t('Reading…');
+            try {
+              const r = await api('POST', '/api/sources/check', { service: 'notion-db', config: read() });
+              q('#nd-msg').style.color = 'var(--ok)'; q('#nd-msg').textContent = t('Works: {name}', { name: r.title });
+              q('#nd-prev').innerHTML = `<div class="stack tight mt-s">${r.preview.map((x) => `<div class="row between small"><span>${esc(x.title)}</span><span class="muted">${[x.status, x.due, x.owners.join(', ')].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('') || `<div class="muted small">${t('No rows yet.')}</div>`}</div>`;
+            } catch (e) { q('#nd-msg').style.color = 'var(--danger)'; q('#nd-msg').textContent = e.message; }
+          };
+          q('[data-ok]').onclick = () => close({ ...read(), name: dbs.find((x) => x.id === q('#nd-db').value)?.title });
+        } });
+      if (!picked) return;
+      const r = await openAccessSheet({ provider: 'notion-db', mode: 'connect' });
+      if (!r) return;
+      try { await api('POST', '/api/sources', { service: 'notion-db', name: `Notion · ${picked.name || t('database')}`, config: { databaseId: picked.databaseId, role: picked.role, mapping: picked.mapping }, grant: r.grant }); draft.svc = null; done(t('Added. Reading…')); return draw(); } catch (e) { return say(e.message, true); }
     }
     if (act === 'check') { try { const r = await api('POST', '/api/sources/check', { service: kind }); return say(`${t('Works')}: ${r.user || r.team || r.bot || r.email || t('connected')}`); } catch (e) { return say(e.message, true); } }
     if (act === 'add') {
