@@ -1,5 +1,5 @@
 'use strict';
-// How alike two short texts are, for grouping ideas and for bringing an old idea back (docs/adr/0008-idea-groups.md).
+// How alike two short texts are, for grouping ideas and for bringing an old idea back (docs/adr/0015-idea-groups.md).
 // Two ways, the same answer shape (a number from 0 to 1, higher is more alike):
 //   words       offline: content words (stop words out, plurals folded), weighted by how rare they are among the texts compared
 //               (tf-idf), cosine. English and Portuguese, like topics (src/knowledge/keyphrases.js). Crude on purpose: it finds ideas that

@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner: Vasco
-- Related: issue #107 (part of #73), `docs/adr/0008-idea-groups.md`, `docs/adr/0005-ideas.md`, `src/brain/ideas.js`, `src/brain/idea-similarity.js`, `src/brain/day.js`, `test/ideas-groups.test.js`
+- Related: issue #107 (part of #73), `docs/adr/0015-idea-groups.md`, `docs/adr/0005-ideas.md`, `src/brain/ideas.js`, `src/brain/idea-similarity.js`, `src/brain/day.js`, `test/ideas-groups.test.js`
 
 ## Goal
 
@@ -36,7 +36,7 @@ Ten variants of "offline mode" read as one theme with ten mentions, and an old i
 ## Plan
 
 1. Failing tests: words, vectors, accept / dismiss / split, grants, resurfacing and its limits, Your day, API.
-2. Migration v41, `idea-similarity.js`, `Ideas` methods, Day section, routes.
+2. Migration v43, `idea-similarity.js`, `Ideas` methods, Day section, routes.
 3. Ideas page panel and select, Your day line, project page panel.
 
 ## Test plan

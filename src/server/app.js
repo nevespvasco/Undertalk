@@ -73,6 +73,7 @@ const { Briefs } = require('../brain/brief');
 const { Inbox } = require('../brain/inbox');
 const { Reviews } = require('../brain/review');
 const { Days } = require('../brain/day');
+const { Digest } = require('../brain/digest');
 const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
 const { Ideas } = require('../brain/ideas');
@@ -258,7 +259,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // OCR for scanned PDFs, only where pdftoppm and tesseract are installed (checked once, the first time a PDF has no text)
   let ocrReady = null;
   const ocr = async (buf) => { ocrReady ??= (connectorOptions.ocrExec ? { available: true } : await ocrTools.available()); if (!ocrReady.available) throw new Error(ocrReady.reason); return ocrTools.ocrPdf(buf, { lang: settings.get('ocrLanguages'), exec: connectorOptions.ocrExec }); };
-  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
+  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
   const tick = () => new Promise((r) => setImmediate(r));
 
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
@@ -316,7 +317,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const projects = new Projects({ db: conn, notes, items, assertions });
   // Grouping and bringing ideas back: an idea taken from a source follows that source's grant (a source that is gone, may no longer be read, or
   // has the idea's channel / person / words on its never-read list shows nothing), and its text is only ever embedded by a server on THIS
-  // computer (docs/adr/0008-idea-groups.md): any other server, or none, and words are compared instead.
+  // computer (docs/adr/0015-idea-groups.md): any other server, or none, and words are compared instead.
   const ideaVisible = (idea) => {
     if (!idea.sourceRef) return true;
     const s = idea.sourceId && items.source(idea.sourceId);
@@ -356,6 +357,8 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas });
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
+  const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
@@ -455,6 +458,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     sources.start();
     wantIndex();
     reminders.start();
+    if (detect) digest.start();
     runner.enqueue('maintenance', {}, { key: 'daily', runAfter: 60_000, maxAttempts: 1 });
   }).catch(() => {});
   // Search by meaning is opt-in: the index is only built, and the extension only loaded, when it is on
@@ -482,7 +486,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
@@ -533,6 +537,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       lock.close();   // the MCP server sees the app as locked while it is closed
       sources.stop();
       reminders.stop();
+      digest.stop();
       clearInterval(backupTimer);
       clearInterval(maintenanceTimer);
       runner.stop().catch(() => {});   // takes no new job; one cut short by the closing database runs again at the next start

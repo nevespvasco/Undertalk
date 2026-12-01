@@ -39,4 +39,4 @@ make it reachable by every path that reads items the moment someone widens a gra
   (capture from a meeting line, dictation, Slack) will pass their origin to `POST /api/ideas`.
 - Alternative rejected: an `items` row of kind `idea` under an "Ideas" source (the issue's suggestion), because of point 2 above.
 
-Amended by ADR 0008: an embedding model **on this computer** may compare ideas (to suggest groups and to bring old ones back); no remote server ever does.
+Amended by ADR 0015: an embedding model **on this computer** may compare ideas (to suggest groups and to bring old ones back); no remote server ever does.

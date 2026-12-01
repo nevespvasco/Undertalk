@@ -244,7 +244,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit })
     .map((i) => (i.personId ? { ...i, personName: app.knowledge.entities.summary(i.personId)?.name || '' } : i)));   // who wrote what an idea was taken from
   r('POST', '/api/ideas', async ({ body }) => app.ideas.add(object(body)));
-  // groups of alike ideas: suggested (never forced), accepted, split or dismissed; and old ideas brought back (docs/adr/0008-idea-groups.md)
+  // groups of alike ideas: suggested (never forced), accepted, split or dismissed; and old ideas brought back (docs/adr/0015-idea-groups.md)
   r('GET', '/api/ideas/groups', async () => ({ suggestions: await app.ideas.suggestions(), groups: app.ideas.groups() }));
   r('POST', '/api/ideas/groups', async ({ body }) => app.ideas.accept(object(body)));
   r('POST', '/api/ideas/groups/dismiss', async ({ body }) => app.ideas.dismiss(object(body)));
@@ -259,6 +259,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
   r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  // the evening (src/brain/day.js WRAP); "move to tomorrow" only makes or moves a reminder
+  r('GET', '/api/day/wrap', async () => app.days.wrapUp());
+  r('POST', '/api/day/wrap/move', async ({ body }) => {
+    const b = object(body);
+    if (!b.assertionId && !b.reminderId) throw new HttpError(400, 'assertionId or reminderId is required');
+    if (b.assertionId && !app.assertions.get(String(b.assertionId))) throw new HttpError(404, 'not found');
+    return app.days.moveToTomorrow({ assertionId: b.assertionId ? String(b.assertionId) : null, reminderId: b.reminderId ? String(b.reminderId) : null, text: String(b.text || '') });
+  });
   r('POST', '/api/day/narrate', async ({ res }) => {
     if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
     const day = await app.days.build({ events: await todaysEvents() });
