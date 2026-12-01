@@ -159,3 +159,31 @@ test('the Tasks page and its menu entry are translated and routed', async () => 
   assert.deepEqual([...new Set(words)].filter((w) => !PT[w.replace(/\\'/g, "'")] && !/^\{/.test(w)), []);
   assert.match(fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8'), /import \* as tasks from '\.\/views\/tasks\.js'/);
 });
+
+test('Obsidian adapter: a vault\'s checkbox tasks are listed live, stay private, follow the grant, and ticking is "done here" only', async () => {
+  const { ItemStore } = require('../src/items/store');
+  const { FolderConnector } = require('../src/connectors/folder');
+  const { obsidianAdapter } = require('../src/brain/tasks');
+  const { can } = require('../src/access/grants');
+  const root = tmpDir('wb-tasks-vault-');
+  fs.mkdirSync(path.join(root, 'P'));
+  const file = path.join(root, 'P', 'plan.md');
+  fs.writeFileSync(file, '# Plan\n- [ ] Call Rui 📅 2026-12-03\n- [x] Book room\n');
+  const before = fs.readFileSync(file, 'utf8');
+  const db = open(':memory:');
+  const st = new ItemStore(db);
+  const src = st.addSource({ kind: 'obsidian', name: 'Vault', config: { path: root }, sensitivity: 'private' });
+  await new FolderConnector({ source: src, items: st }).scan();
+  const tasks = new Tasks({ db, adapters: [obsidianAdapter({ items: st, can })], now: () => NOW });
+  const open1 = tasks.list();
+  assert.deepEqual(open1.map((x) => x.title), ['Call Rui']);
+  assert.equal(open1[0].group, 'week');
+  assert.equal(open1[0].href.startsWith('#/documents/'), true);
+  assert.deepEqual(tasks.list({ status: 'done' }).map((x) => x.title), ['Book room']);
+  assert.deepEqual(tasks.list({ audience: 'mcp' }), [], 'a private vault never leaves');
+  assert.equal(tasks.done(open1[0].key).done.by, 'here');
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'the vault is untouched');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE text IS NOT NULL").get().n, 0, 'no vault text in the tasks table');
+  st.setGrant(src.id, { readLevel: 'none' });
+  assert.deepEqual(tasks.list({ status: 'all' }), [], 'a source that is switched off contributes nothing');
+});

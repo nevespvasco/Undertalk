@@ -19,8 +19,7 @@ The owner left the choice to us. Constraints: what a private source holds must n
 
 - `src/brain/tasks.js` defines a tiny **source adapter**: `{ id, label, collect(), complete?(), reopen?() }`. `collect()` returns
   tasks with a stable `ref`; the key of a task is `source:ref` (for a line of a file, `taskRef(path, line)` hashes the path and the
-  words, not the line number). Today there is one adapter, **promises** (accepted or done commitments that are mine). The Obsidian
-  and GitHub adapters are small follow-ups once #116 and #115 are merged; reminders and action items can follow the same way.
+  words, not the line number). Adapters: **promises** (accepted or done commitments that are mine) and **obsidian** (checkbox lines in `items.meta.tasks`, read live, never copied). The GitHub adapter is a small follow-up once #115 is merged; reminders and action items can follow the same way.
 - Migration **v36** adds one table, `tasks(key, source, text, due_at, state, until_at, …)`. It holds (a) tasks typed by hand
   (`source = 'manual'`, the only rows with `text`) and (b) per-task state for any source: `done` (here), `snoozed` (until a time),
   `dismissed`. For a task from a source `text` stays NULL: **source text is never copied**.

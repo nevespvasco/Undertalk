@@ -156,4 +156,30 @@ function promiseAdapter({ assertions, notes = null, shared = null }) {
   };
 }
 
-module.exports = { Tasks, promiseAdapter, taskRef, groupOf, AUDIENCES };
+// Checkbox tasks read from a vault or folder (`items.meta.tasks`, src/connectors/tasks.js). The words stay in the item; this reads them
+// live, so a source that is switched off or narrowed (no body kept) contributes nothing. The ref is the file and the words, not the line.
+// Done here only: nothing is written back to the vault (#97). Shareable only by both of that source's grants.
+function obsidianAdapter({ items, can }) {
+  return {
+    id: 'obsidian', label: 'Obsidian',
+    collect() {
+      const out = [];
+      const srcs = new Map();
+      for (const r of items.db.prepare("SELECT id FROM items WHERE deleted_at IS NULL AND kind <> 'meeting' AND meta LIKE '%\"tasks\":%'").all()) {
+        const it = items.item(r.id);
+        if (!it?.meta?.tasks?.length) continue;
+        if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
+        const src = srcs.get(it.sourceId);
+        if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+        const shareable = !!can(src, 'ai.remote', { item: it }) && !!can(src, 'mcp', { item: it });
+        for (const x of it.meta.tasks) {
+          const due = x.due || x.scheduled;
+          out.push({ ref: taskRef(it.path || it.externalId || it.id, x.text), title: x.text, dueAt: due ? new Date(`${due}T23:59:59`).getTime() : null, owner: 'me', href: `#/documents/${it.id}`, done: !!x.done, doneAt: x.doneOn ? new Date(`${x.doneOn}T12:00:00`).getTime() : null, shareable, meta: { meeting: it.title } });
+        }
+      }
+      return out;
+    },
+  };
+}
+
+module.exports = { Tasks, promiseAdapter, obsidianAdapter, taskRef, groupOf, AUDIENCES };
