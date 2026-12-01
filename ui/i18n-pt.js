@@ -2214,4 +2214,10 @@ export const PT = {
   'Measure the built-in AI': 'Medir a IA integrada',
   'Measuring… the model is loaded first, this can take a minute.': 'A medir… o modelo é carregado primeiro, pode demorar um minuto.',
   'Remove this model? You can download it again later.': 'Remover este modelo? Pode descarregá-lo outra vez mais tarde.',
+  'Built-in': 'Integrada',
+  'Built-in (on this computer)': 'Integrada (neste computador)',
+  'The built-in AI has no program for this system yet. Use Ollama or an API key.': 'A IA integrada ainda não tem programa para este sistema. Use o Ollama ou uma chave de API.',
+  'Runs on this computer: nothing is sent anywhere. It starts when it is needed and stops when idle; change that in Models & performance.': 'Corre neste computador: nada é enviado para lado nenhum. Arranca quando é preciso e pára quando está parada; altere isso em Modelos e desempenho.',
+  'Not downloaded yet. Download a model in Models & performance (Settings), then come back.': 'Ainda não foi descarregada. Descarregue um modelo em Modelos e desempenho (Definições) e volte aqui.',
+  'built-in, on this computer': 'integrado, neste computador',
 };

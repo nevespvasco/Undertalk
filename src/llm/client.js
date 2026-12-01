@@ -171,6 +171,7 @@ class LlmClient {
     if (!(provider.id === 'openai-api' && /^(o\d|gpt-5)/i.test(model))) body.temperature = temperature ?? cfg.temperature;
     if (frequencyPenalty) body.frequency_penalty = frequencyPenalty;
     if (reasoning === 'off' && ollama) body.reasoning_effort = 'none';
+    if (provider.builtin) body.chat_template_kwargs = { enable_thinking: false };   // llama.cpp: the Qwen3 models would think first; notes do not need it (ADR 0007)
     for (let attempt = 0; ; attempt++) {
       const run = { yielded: false, thought: false, finish: null };
       for await (const t of this.attempt(cfg, body, signal, run, { idleMs, firstByteMs, onProgress })) { run.yielded = true; yield t; }

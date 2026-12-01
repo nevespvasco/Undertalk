@@ -285,7 +285,7 @@ const SECTION = {
       'no-main-model': t('Choose a main model in the AI settings first: the quick one is picked relative to it.'),
       'main-unknown': t('The server does not list {main}, so there is nothing to compare yet.', { main: r.main }),
     }[r.code] || '');
-    const quickOptions = () => `<option value="auto" ${s.llm.quickModel === 'auto' ? 'selected' : ''}>${t('Automatic')}</option><option value="" ${s.llm.quickModel === '' ? 'selected' : ''}>${t('The main model for everything')}</option>${(text?.models || []).filter((m) => m.name !== s.llm.model).map((m) => `<option value="${esc(m.name)}" ${s.llm.quickModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.sizeMB ? ` · ${m.sizeMB} MB` : ''}</option>`).join('')}`;
+    const quickOptions = () => `<option value="auto" ${s.llm.quickModel === 'auto' ? 'selected' : ''}>${t('Automatic')}</option><option value="" ${s.llm.quickModel === '' ? 'selected' : ''}>${t('The main model for everything')}</option>${s.llm.provider !== 'builtin' ? (builtin?.models || []).filter((m) => m.installed).map((m) => `<option value="builtin:${esc(m.id)}" ${s.llm.quickModel === `builtin:${m.id}` ? 'selected' : ''}>${esc(m.name)} · ${t('built-in, on this computer')}</option>`).join('') : ''}${(text?.models || []).filter((m) => m.name !== s.llm.model).map((m) => `<option value="${esc(m.name)}" ${s.llm.quickModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.sizeMB ? ` · ${m.sizeMB} MB` : ''}</option>`).join('')}`;
     const textPanel = q ? `<section class="panel"><div class="panel-head"><h3>${t('Text AI')} ${tip(t('Most of what the AI does here uses the model you chose in the AI settings. Four small jobs do not need it: the meeting title, term cards, turning a sentence into a rule and ordering excerpts. They can run on a smaller model that answers sooner and holds less memory. It is only chosen when it is safe, and never while the live assistant is working.'))}</h3></div>
       ${rowTip(t('Quick tasks'), `<p>${textWhy(q.reason)}</p>${(text.candidates || []).filter((c) => c.verdict === 'no').slice(0, 4).map((c) => `<p><b>${esc(c.name)}</b>: ${{ 'embedding-model': t('makes search vectors, not text.'), 'thinking-cutoff': t('has been cut off while thinking.'), 'not-much-smaller': t('{mb} MB: not much smaller than the main model.', { mb: c.sizeMB }), 'size-unknown': t('its size is not known.') }[c.why.code] || ''}</p>`).join('')}`, `<select id="mc-quick">${quickOptions()}</select>`)}
       <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: <b>${esc(q.pick || s.llm.model || t('The main model for everything'))}</b></span>${text.mode === 'suggest' && q.differs ? `<button class="btn sm" data-act="mc-apply-quick" data-model="${esc(q.auto)}">${t('Apply')}: ${esc(q.auto)}</button>` : ''}</div></section>` : '';
@@ -309,9 +309,9 @@ const SECTION = {
     const l = S.settings.llm;
     llmProviders = (await api('GET', '/api/llm/providers').catch(() => ({ providers: [] }))).providers;
     const cur = llmProviders.find((p) => p.id === l.provider) || llmProviders[0] || { id: 'ollama', group: 'local', kind: 'http' };
-    const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
+    const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.id === 'builtin' ? t('Built-in (on this computer)') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
     return `<section class="panel"><div class="panel-head"><h3>${t('AI model')} ${tip(t('Run it on this computer (Ollama), use a company\'s API with your key, or use your own Claude, ChatGPT or Gemini subscription through its command-line program. Only text is sent, never audio, and with a cloud AI nothing is sent by itself after a meeting unless you allow it below.'))}</h3></div>
-      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider">${optgroup(t('On this computer'), 'local')}${optgroup(t('With an API key'), 'key')}${optgroup(t('With my subscription'), 'subscription')}</select>`)}
+      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider">${optgroup(t('Built-in'), 'builtin')}${optgroup(t('On this computer'), 'local')}${optgroup(t('With an API key'), 'key')}${optgroup(t('With my subscription'), 'subscription')}</select>`)}
       <div id="llm-row-url">${field('llm-url', t('Server URL'), `<input type="url" id="llm-url" value="${esc(l.baseUrl)}">`)}</div>
       <div id="llm-row-key">${field('llm-key', t('API key'), `<input type="password" id="llm-key" value="${esc(l.apiKey)}" autocomplete="off">`)}<div class="xsmall muted" id="llm-key-link"></div></div>
       ${field('llm-model', t('Model'), `<div class="row"><input id="llm-model" list="llm-models" value="${esc(l.model)}"><datalist id="llm-models"></datalist><button class="btn" data-act="llm-list">${icon('refresh', 'sm')}</button></div>`)}
@@ -557,7 +557,7 @@ const llmProvider = () => llmProviders.find((p) => p.id === $('#llm-provider')?.
 const llmForm = () => {
   const p = llmProvider();
   const url = !p || p.group === 'local' ? $('#llm-url').value.trim() : p.baseUrl;
-  return { provider: $('#llm-provider').value, baseUrl: url, apiKey: p?.kind === 'cli' ? '' : $('#llm-key').value, model: $('#llm-model').value.trim() };
+  return { provider: $('#llm-provider').value, baseUrl: url, apiKey: p?.kind === 'cli' || p?.builtin ? '' : $('#llm-key').value, model: $('#llm-model').value.trim() };
 };
 // What the chosen provider needs: which fields show, the link to get a key, the models it offers, and what the person should know
 function syncLlmForm() {
@@ -565,10 +565,11 @@ function syncLlmForm() {
   if (!p) return;
   const local = p.group === 'local', cli = p.kind === 'cli';
   $('#llm-row-url').hidden = !local;
-  $('#llm-row-key').hidden = cli;
+  $('#llm-row-key').hidden = cli || !!p.builtin;
   $('#llm-key-link').innerHTML = p.keyUrl ? `<a href="${esc(p.keyUrl)}" target="_blank" rel="noreferrer">${t('Get a key')}</a>` : '';
   $('#llm-models').innerHTML = (p.models || []).map((m) => `<option value="${esc(m)}">`).join('');
-  const note = !local ? (cli
+  const note = p.builtin ? (!p.supported ? t('The built-in AI has no program for this system yet. Use Ollama or an API key.') : p.installed ? t('Runs on this computer: nothing is sent anywhere. It starts when it is needed and stops when idle; change that in Models & performance.') : t('Not downloaded yet. Download a model in Models & performance (Settings), then come back.'))
+    : !local ? (cli
     ? (p.installed ? t('Uses {name} installed on this computer, signed in as you. Each request counts against your plan, and the text goes to the company.', { name: p.name })
       : t('{name} is not installed. Install it with: {cmd} then sign in once with: {login}', { name: p.name, cmd: p.installHint, login: p.loginHint }))
     : t('What the AI reads is sent to {name}. Nothing is sent by itself after a meeting unless you allow it below.', { name: p.name })) : '';

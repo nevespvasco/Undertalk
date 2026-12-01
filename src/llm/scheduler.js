@@ -91,6 +91,8 @@ class LlmScheduler {
         // the ledger: where the request goes, read now (the settings may change before it ends), and the model the client resolved
         const config = llm.getConfig() || {};
         let model = config.model || '';
+        // a quick task on the built-in model never leaves this computer, whatever the main provider is: the ledger says so
+        const builtinQuick = typeof quick === 'string' && quick.startsWith('builtin:') && llm.builtin ? llm.builtin.runtime.baseUrl : null;
         const t0 = Date.now();
         let charsOut = 0, ok = true, error = null, code = '', again = false;
         try {
@@ -116,7 +118,7 @@ class LlmScheduler {
           }
         } finally {
           slot.release();
-          if (scheduler.onRun) { try { scheduler.onRun({ lane: priority, config: { baseUrl: config.baseUrl, model }, messages, charsOut, ms: Date.now() - t0, ok, error, sources, task, code }); } catch { /* a ledger problem never breaks an AI call */ } }
+          if (scheduler.onRun) { try { scheduler.onRun({ lane: priority, config: { baseUrl: builtinQuick || config.baseUrl, model }, messages, charsOut, ms: Date.now() - t0, ok, error, sources, task, code }); } catch { /* a ledger problem never breaks an AI call */ } }
         }
         if (!again) return;
       }

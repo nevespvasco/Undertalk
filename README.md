@@ -166,17 +166,20 @@ On first launch Undertalk opens a **Set up Undertalk** check that lists what thi
 Then:
 
 1. **Settings → Audio & transcription**: download a speech model. The 26 MB voice model for speaker recognition comes with it.
-2. **An AI server.** The summary, the chat and the live assistant need one, and Undertalk does not ship one. Undertalk looks for [Ollama](https://ollama.com) on `127.0.0.1:11434`, so with it the defaults work. Install it, start it and download a model once:
+2. **An AI model.** The summary, the chat and the live assistant need one. Two ways, and you only need one:
 
-   | | Install and start | Then, on every system |
-   |---|---|---|
-   | **Linux** | `curl -fsSL https://ollama.com/install.sh \| sh` (it starts as a service) | `ollama pull llama3.2` |
-   | **macOS** | `brew install ollama` then `brew services start ollama` (or download the app from ollama.com) | `ollama pull llama3.2` |
-   | **Windows** | `winget install Ollama.Ollama` (it runs from the tray) | `ollama pull llama3.2` |
+   - **Built-in (nothing else to install).** In **Settings → Models & performance → Built-in text AI** (or the **Download the built-in AI** button in the Setup check) download a small model, about 2.4 GB for the recommended one. It runs on this computer, starts when it is first needed and stops when idle, and nothing leaves the machine. On a fresh install with no other AI it becomes your AI by itself once downloaded; otherwise pick **Built-in (on this computer)** in **Settings → AI**. It is slower and less accurate than a cloud model: about three and a half minutes for a 30-minute meeting on four CPU threads, and it needs about 6.5 GB of free memory. Linux x64 is the only system it has been exercised on so far.
+   - **Ollama** (or another server). Undertalk looks for [Ollama](https://ollama.com) on `127.0.0.1:11434`, so with it the defaults work. Install it, start it and download a model once:
 
-   Then open **Settings → AI** and press test. Any other OpenAI-compatible server (LM Studio, a hosted API) works too: put its address and key there. The live assistant only talks to a server on this computer unless you allow another one (Settings → Assistant).
+     | | Install and start | Then, on every system |
+     |---|---|---|
+     | **Linux** | `curl -fsSL https://ollama.com/install.sh \| sh` (it starts as a service) | `ollama pull llama3.2` |
+     | **macOS** | `brew install ollama` then `brew services start ollama` (or download the app from ollama.com) | `ollama pull llama3.2` |
+     | **Windows** | `winget install Ollama.Ollama` (it runs from the tray) | `ollama pull llama3.2` |
 
-   **Ollama's context window.** Ollama runs every model with its own context size (often 4,096 tokens), whatever the model could take, and cuts a longer prompt from the start. Undertalk asks Ollama what context the loaded model runs with (`/api/ps`, or a `num_ctx` in the model's parameters) and keeps each prompt within it, less the instructions and room for the reply; a long meeting is then summarised in more parts. For fuller notes and answers, give Ollama a larger context: start it with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve` (or set that variable for the Ollama service), or make a model with `PARAMETER num_ctx 16384` in its Modelfile. A larger context needs more memory. With other servers, and before Ollama has loaded the model, the budget in Settings → AI (24,000 characters) is used as it is.
+   With a server, open **Settings → AI** and press test. Any other OpenAI-compatible server (LM Studio, a hosted API) works too: put its address and key there. The live assistant only talks to a server on this computer unless you allow another one (Settings → Assistant).
+
+   **The built-in model's context window** is 16,384 tokens, read from the running program, so a long meeting is split to fit. **Ollama's context window.** Ollama runs every model with its own context size (often 4,096 tokens), whatever the model could take, and cuts a longer prompt from the start. Undertalk asks Ollama what context the loaded model runs with (`/api/ps`, or a `num_ctx` in the model's parameters) and keeps each prompt within it, less the instructions and room for the reply; a long meeting is then summarised in more parts. For fuller notes and answers, give Ollama a larger context: start it with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve` (or set that variable for the Ollama service), or make a model with `PARAMETER num_ctx 16384` in its Modelfile. A larger context needs more memory. With other servers, and before Ollama has loaded the model, the budget in Settings → AI (24,000 characters) is used as it is.
 3. Check **Settings → Setup check** whenever something does not work: it tests each item above and shows the fix.
 
 <details>

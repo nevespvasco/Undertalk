@@ -3,15 +3,18 @@
 // the privacy rules and the Settings → AI screen. Pure data: it starts and contacts nothing.
 //
 // group 'local'         the AI runs on this computer (or a server the person names): Ollama, or any OpenAI-compatible URL
+// group 'builtin'       the text model Undertalk downloads and runs itself (src/llm/builtin, ADR 0007): the OpenAI chat protocol on a fixed
+//                       loopback port, so it is this computer for every privacy rule; the secret key and the start-on-use are the runtime's
 // group 'key'           a company's own API, paid by use, reached with an API key; every one speaks the OpenAI chat protocol
 // group 'subscription'  the person's own paid plan (Claude, ChatGPT, Gemini), used through the company's command-line program, which
 //                       must be installed and signed in on this computer. A plan is not an API key, so there is no URL: baseUrl is
 //                       'cli://<id>', which the privacy rules already read as "not this computer" (policy.js isThisComputer).
 
-const GROUPS = ['local', 'key', 'subscription'];
+const GROUPS = ['local', 'builtin', 'key', 'subscription'];
 
 const PROVIDERS = [
   { id: 'ollama', name: 'Ollama', group: 'local', kind: 'http', baseUrl: 'http://127.0.0.1:11434/v1', embeddings: true },
+  { id: 'builtin', name: 'Built-in (on this computer)', group: 'builtin', kind: 'http', baseUrl: 'http://127.0.0.1:11437/v1', embeddings: false, builtin: true },
   { id: 'openai', name: 'OpenAI-compatible server', group: 'local', kind: 'http', baseUrl: '', custom: true, embeddings: true },
 
   { id: 'anthropic', name: 'Claude (Anthropic API)', group: 'key', kind: 'http', baseUrl: 'https://api.anthropic.com/v1',
@@ -44,7 +47,9 @@ const isProviderId = (id) => BY_ID.has(id);
 const providerOf = (cfg) => BY_ID.get(cfg?.provider) || BY_ID.get('ollama');
 // Is the AI the person's own plan, reached through a command-line program?
 const isCli = (cfg) => providerOf(cfg).kind === 'cli';
+// The built-in text model (the app starts and stops it itself)
+const isBuiltin = (cfg) => providerOf(cfg).builtin === true;
 // A company's cloud: not on this computer whatever the URL says (a key-group provider is always remote)
 const isCloud = (cfg) => { const p = providerOf(cfg); return p.group === 'key' || p.group === 'subscription'; };
 
-module.exports = { PROVIDERS, GROUPS, getProvider, isProviderId, providerOf, isCli, isCloud };
+module.exports = { PROVIDERS, GROUPS, getProvider, isProviderId, providerOf, isCli, isBuiltin, isCloud };

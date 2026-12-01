@@ -214,6 +214,7 @@ function validate(key, value) {
       if (!isProviderId(merged.provider)) merged.provider = 'ollama';
       const p = getProvider(merged.provider);
       if (p.kind === 'cli') { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }
+      else if (p.builtin) { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }   // its address and key are the app's own, not the person's
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
     if (key === 'dictation') {

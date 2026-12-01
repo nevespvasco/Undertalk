@@ -20,7 +20,7 @@ test('the table: every provider has what the screen and the client read from it'
   const ids = new Set();
   for (const p of PROVIDERS) {
     assert.ok(!ids.has(p.id), `${p.id} twice`); ids.add(p.id);
-    assert.ok(['local', 'key', 'subscription'].includes(p.group), p.id);
+    assert.ok(['local', 'builtin', 'key', 'subscription'].includes(p.group), p.id);
     assert.ok(['http', 'cli'].includes(p.kind), p.id);
     if (p.kind === 'cli') assert.ok(p.bin && p.installHint && p.loginHint && p.baseUrl === `cli://${p.id}`, p.id);
     if (p.group === 'key') assert.match(p.baseUrl, /^https:\/\//, p.id);
