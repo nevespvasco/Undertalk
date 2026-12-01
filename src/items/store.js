@@ -229,6 +229,11 @@ class ItemStore {
     return { action: revived ? 'revived' : 'updated', item: this.item(cur.id) };
   }
 
+  // the live items of a source that are on the user (meta.onMe is not empty): what is waiting on them in GitHub
+  onMeItems(sourceId) {
+    return this.db.prepare("SELECT * FROM items WHERE source_id = ? AND deleted_at IS NULL AND meta LIKE '%\"onMe\":[\"%'").all(sourceId).map(itemRow);
+  }
+
   // the file's modified time and size, remembered so the next scan can skip it when they have not changed
   setMeta(id, meta) { this.db.prepare('UPDATE items SET meta = ? WHERE id = ?').run(JSON.stringify(meta), id); }
 
