@@ -118,6 +118,12 @@ class Projects {
     return { meetings: list, docs, decisions, promises, lastAt, bindings };
   }
 
+  // the meetings that belong to a project, for filtering what came from a meeting (null when there is no such project)
+  noteIds(id) {
+    const p = this.get(id);
+    return p ? new Set(this.members(p).meetings.map((n) => n.id)) : null;
+  }
+
   page(id) {
     const p = this.get(id);
     if (!p) throw err('not found', 404);
