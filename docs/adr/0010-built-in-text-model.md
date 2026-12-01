@@ -40,8 +40,9 @@ not a recommendation to everyone.
 longer meetings are already split by the context budget (`src/llm/budget.js`), which #81 feeds from the server's `/props`
 (`n_ctx`). Memory at that context: 6.2 GB for the 4B, 3.8 GB for the 1.7B, 10.2 GB for the 8B (resident, whole process).
 
-**5. The server listens on `127.0.0.1` only**, on a random free port, with `--no-webui`, started on first use and stopped after
-idle (#80). It counts as "this computer" for every access grant and the AI-run ledger (#81).
+**5. The server listens on `127.0.0.1` only**, on the fixed port 11437 (the address in Settings → AI must stay the same), with
+`--no-webui` and `--api-key` set to a secret kept in the data folder, so a request from a web page or another program (any foreign
+`Host`/`Origin`) is answered 401. It is started on first use and stopped after idle (#80). It counts as "this computer" for every access grant and the AI-run ledger (#81).
 
 ### Numbers
 

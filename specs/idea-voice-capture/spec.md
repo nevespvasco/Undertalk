@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner: Vasco
-- Related: issue #105 (part of #73), `docs/adr/0006-idea-voice-capture.md`, `docs/adr/0005-ideas.md`, `specs/ideas/spec.md`, `src/dictation/dictation.js`, `test/dictation-idea.test.js`
+- Related: issue #105 (part of #73), `docs/adr/0018-idea-voice-capture.md`, `docs/adr/0005-ideas.md`, `specs/ideas/spec.md`, `src/dictation/dictation.js`, `test/dictation-idea.test.js`
 
 ## Goal
 

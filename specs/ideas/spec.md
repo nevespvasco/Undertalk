@@ -22,6 +22,7 @@ You can jot an idea in one line, keep all of them in one list, link each to a pr
 - [ ] "Came up before" list (meetings, notes, other ideas).
 - [ ] ⌘K "New idea", "Save as idea" on a meeting line.
 - [ ] Promote to a real task (needs the task list, #94).
+- [x] Export to an Obsidian folder (`specs/idea-obsidian-export/spec.md`, #108).
 - [x] Group similar ideas and bring old ones back (`specs/idea-groups/spec.md`, #107).
 - [x] Capture from Slack: messages you react to with :bulb: (`specs/idea-slack-reactions/spec.md`, #106).
 - [x] Capture by voice with a second dictation shortcut (`specs/idea-voice-capture/spec.md`, #105).

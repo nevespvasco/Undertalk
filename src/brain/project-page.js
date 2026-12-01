@@ -10,6 +10,8 @@ const { isThisComputer } = require('../core/policy');
 
 const DAY = 86_400_000;
 const FIRST_WINDOW_DAYS = 7;
+const AWAY_DAYS = 7;   // "where was I" shows after this many days without opening the project
+const BRIEF_ITEMS = 5;
 const IDLE_DAYS = 21;
 const MAX_TIMELINE = 120;
 const MAX_QUESTION_NOTES = 15;
@@ -71,13 +73,14 @@ class ProjectPages {
     return [...out.values()].sort((a, b) => b.count - a.count).slice(0, 8).map((p) => ({ name: p.name, count: p.count, via: [...p.via] }));
   }
 
-  overview(id) {
+  // opts.since: show what changed after this moment instead of after the last visit (the brief uses the last project meeting)
+  overview(id, { since = null } = {}) {
     const p = this.projects.get(id);
     if (!p) throw Object.assign(new Error('not found'), { status: 404 });
     const now = this.now();
     const m = this.projects.members(p);
     const last = this.lastVisit(id);
-    const sinceAt = last ?? now - FIRST_WINDOW_DAYS * DAY;
+    const sinceAt = since ?? last ?? now - FIRST_WINDOW_DAYS * DAY;
     const docs = m.docs.filter((d) => this.visible(d.sourceId));
     const kindOf = (d) => this.items.source(d.sourceId)?.kind || 'folder';
     const decisionsAt = (a) => a.occurredAt || a.createdAt || 0;
@@ -110,7 +113,61 @@ class ProjectPages {
     };
     const lastAt = m.lastAt;
     const idle = m.promises.length && lastAt && (now - lastAt) / DAY >= IDLE_DAYS ? { days: Math.floor((now - lastAt) / DAY), open: m.promises.length } : null;
-    return { id, name: p.name, generatedAt: now, since: { at: sinceAt, firstVisit: last == null }, quiet: idle, changed, open, people: this.people(m.meetings, docs), timeline, sourceKinds: [...new Set(timeline.map((e) => e.sourceKind))], counts: { meetings: m.meetings.length, docs: docs.length } };
+    const out = { id, name: p.name, generatedAt: now, since: { at: sinceAt, firstVisit: last == null && since == null }, quiet: idle, changed, open, people: this.people(m.meetings, docs), timeline, sourceKinds: [...new Set(timeline.map((e) => e.sourceKind))], counts: { meetings: m.meetings.length, docs: docs.length } };
+    out.whereWasI = since == null ? this.whereWasI({ last, now, meetings: m.meetings, open, changed }) : null;
+    return out;
+  }
+
+  // "Where was I": shown once when a project is opened after 7+ days away. Facts only: the last thing I said in one of its meetings, my open
+  // items, and what others did since. Nothing here is written by a model; the UI marks the visit, which is what makes it go away.
+  whereWasI({ last, now, meetings, open, changed }) {
+    if (last == null || now - last < AWAY_DAYS * DAY) return null;
+    let said = null;
+    for (const n of meetings.slice(0, MAX_QUESTION_NOTES)) {
+      const r = this.db.prepare("SELECT id, text, start_ms FROM segments WHERE note_id = ? AND channel = 'mic' AND length(trim(text)) > 3 ORDER BY start_ms DESC LIMIT 1").get(n.id);
+      if (r) { said = { text: r.text.trim().slice(0, 240), at: n.startedAt || n.createdAt, title: n.title || '', source: { kind: 'meeting', id: n.id, uri: noteUri(n.id, r.id) }, ref: { kind: 'note', id: n.id } }; break; }
+    }
+    const have = new Set(open.mine.map((a) => fold(a.text)));
+    const mine = [...open.mine, ...open.tasks.filter((t) => !have.has(fold(t.text)))].slice(0, BRIEF_ITEMS);
+    const others = changed.slice(0, 8);
+    if (!said && !mine.length && !others.length) return null;
+    return { days: Math.floor((now - last) / DAY), since: last, said, mine, others };
+  }
+
+  // Which project a calendar event belongs to: a project word in its title, or the title of one of a project's own meetings (a recurring meeting).
+  matchEvent(event) {
+    const title = fold(event?.title || '');
+    if (!title) return null;
+    const padded = ` ${title} `;
+    let best = null;
+    const rows = this.projects.rows();
+    for (const p of rows) for (const k of p.keywords) { const fk = fold(k); if (fk && padded.includes(` ${fk} `) && (!best || fk.length > best.score)) best = { project: p, score: fk.length, via: 'words' }; }
+    if (best) return best;
+    for (const p of rows) if (this.projects.members(p).meetings.some((n) => n.title && fold(n.title) === title)) return { project: p, score: 0, via: 'meeting' };
+    return null;
+  }
+
+  // The project part of a meeting brief: last decisions, open promises, what changed since the last meeting of the project, blocked pull requests.
+  // Same facts and sources as the project page (so the same grants and source switches apply); each line says where to open it.
+  forEvent(event) {
+    const hit = this.matchEvent(event);
+    if (!hit) return null;
+    const { project: p, via } = hit;
+    const at = event.start || this.now();
+    const m = this.projects.members(p);
+    const lastMeeting = m.meetings.find((n) => (n.startedAt || n.createdAt) < at) || null;
+    const since = lastMeeting ? (lastMeeting.startedAt || lastMeeting.createdAt) : this.now() - FIRST_WINDOW_DAYS * DAY;
+    const o = this.overview(p.id, { since });
+    const decisions = m.decisions.filter((a) => a.state === 'accepted').sort((a, b) => (b.occurredAt || b.createdAt || 0) - (a.occurredAt || a.createdAt || 0)).slice(0, BRIEF_ITEMS)
+      .map((a) => ({ id: a.id, text: a.text, source: { kind: 'meeting', id: a.noteId, uri: noteUri(a.noteId, a.segmentId) }, ref: a.noteId ? { kind: 'note', id: a.noteId, segmentId: a.segmentId } : null }));
+    const changed = o.changed.filter((c) => c.type !== 'meeting' || (c.at > since && c.at < at)).slice(0, 8);
+    const out = {
+      id: p.id, name: p.name, via, since,
+      lastMeeting: lastMeeting ? { id: lastMeeting.id, title: lastMeeting.title || '', at: lastMeeting.startedAt || lastMeeting.createdAt } : null,
+      decisions, mine: o.open.mine.slice(0, BRIEF_ITEMS), theirs: o.open.theirs.slice(0, BRIEF_ITEMS), changed, blocked: o.open.blocked.slice(0, BRIEF_ITEMS),
+    };
+    out.empty = !out.lastMeeting && !decisions.length && !out.mine.length && !out.theirs.length && !changed.length && !out.blocked.length;
+    return out;
   }
 
   // numbered facts of the overview

@@ -899,14 +899,61 @@ const MIGRATIONS = [
   CREATE INDEX ideas_project ON ideas(project_id);
   CREATE INDEX ideas_topic ON ideas(topic_id);
   `,
-  // v39: an idea taken by voice may remember the window it was said over (docs/adr/0006-idea-voice-capture.md). Empty unless the person
+  // v39: an idea taken by voice may remember the window it was said over (docs/adr/0018-idea-voice-capture.md). Empty unless the person
   // allowed it (dictation.ideaSaveApp); additive, existing rows get ''.
   `
   ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
   `,
-  // v40 and v41 are reserved by pull requests #136 and #142 (empty here so the numbers stay in step; whoever merges first replaces its own).
-  '',
-  '',
+  // v40: asks made to me, offered as suggested tasks (src/brain/asks.js, docs/adr/0012-ask-suggestions.md). A suggestion rests on one
+  // message of an item (a Slack day, a GitHub issue): msg_key says which, quote is the exact words (checked in code against that
+  // message), asker is who wrote them. It is only a suggestion until accepted; accepting makes a task in the task list (task_key) and
+  // keeps this row for "who asked". A dismissed one keeps only its key (no words), so it is never offered again for that message.
+  // ask_scans remembers which messages were already looked at, so each is sent to a model once. Both go with their item (access narrowed,
+  // source removed), so no word of a message outlives what was allowed to be kept.
+  `
+  CREATE TABLE task_suggestions (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    text TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    asker TEXT NOT NULL DEFAULT '',
+    due_text TEXT NOT NULL DEFAULT '',
+    due_at INTEGER,
+    asked_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'suggested' CHECK (state IN ('suggested', 'accepted', 'dismissed')),
+    task_key TEXT,
+    model TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  );
+  CREATE INDEX task_suggestions_item ON task_suggestions(item_id, msg_key);
+  CREATE INDEX task_suggestions_state ON task_suggestions(state, asked_at DESC);
+  CREATE TABLE ask_scans (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    scanned_at INTEGER NOT NULL,
+    PRIMARY KEY (item_id, msg_key)
+  );
+  `,
+  // v41: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0011-writes-outside-the-app.md). No row = off, which
+  // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
+  // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so
+  // the next proposal can show what changes and an undo can put it back without asking Notion).
+  `
+  CREATE TABLE project_notes (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('obsidian', 'notion')),
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    block_id TEXT,
+    last_sig TEXT,
+    last_lines TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX project_notes_source ON project_notes(source_id);
+  `,
   // v42: where an idea came from (docs/adr/0014-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
   // (slack:<source>:<channel>:<ts>), unique so that reading the same reaction twice is one idea; source_uri opens it, source_label names
   // it (#channel), source_context is the thread parent, source_state is '' or 'reaction-removed'. person_id is whoever wrote it.
@@ -951,6 +998,19 @@ const MIGRATIONS = [
     project_id TEXT
   );
   CREATE INDEX idea_resurfaced_day ON idea_resurfaced(shown_on);
+  `,
+  // v44: the same task from two sources shows once (src/brain/task-links.js, docs/adr/0013-task-dedup.md). The task list is a view, so a merge
+  // changes nothing in a task: this table only holds the person's verdicts on a pair of task keys (a < b): 'accepted' (these are one task)
+  // and 'rejected' (these are not, or were split again). Links found by shared issue references are not stored; only a split of one is.
+  // No word of a task is kept here.
+  `
+  CREATE TABLE task_links (
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('accepted', 'rejected')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
+  );
   `,
 ];
 

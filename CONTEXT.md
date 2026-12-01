@@ -19,7 +19,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Project page | The living page of a project: what changed since your last visit, what is open, people, timeline by source, optional AI status from its facts (`src/brain/project-page.js`). |
 | Project suggestion | A project the Inbox proposes from structure that already exists (vault folders, project notes, Notion project rows, active repositories); accept, edit or dismiss (`src/brain/project-suggestions.js`). |
-| Morning digest | Your day brought to the person at a set time (`src/brain/digest.js`): a counts-only notification, plus optional *proposed* copies to the Obsidian daily note and a Slack message to themselves, each approved in the Inbox (ADR 0007). |
+| Morning digest | Your day brought to the person at a set time (`src/brain/digest.js`): a counts-only notification, plus optional *proposed* copies to the Obsidian daily note and a Slack message to themselves, each approved in the Inbox (ADR 0008). |
 | Wrap up the day | The evening view (`Days.wrapUp`, `src/brain/day.js`): done, promised today, still open (can move to tomorrow as a reminder only), decisions, meetings with no summary. Optional counts-only notification. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
@@ -46,6 +46,9 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Promise / commitment | Something someone said they would do; may need user acceptance. |
 | Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
 | Write-back (outside write) | An action that changes something outside Undertalk (a line of a vault file, a Notion block, a Slack message). Off per source until switched on, one approval each, shown first, logged; never automatic (`docs/adr/0011-writes-outside-the-app.md`). |
+| Project note | The one note (Obsidian file or Notion page) where Undertalk may keep a marked block of a project's facts up to date; no target = off; every refresh is approved (`specs/project-note/spec.md`). |
+| Merged task | The same task seen in two sources, drawn as one row with both sources. A view: nothing in either task changes, and it can be split again. Certain when both point at the same GitHub or Linear issue; otherwise only proposed in the Inbox (`docs/adr/0013-task-dedup.md`). |
+| Ask (suggestion) | Something someone asked of me in a Slack DM or mention or a GitHub comment, offered in the Inbox as a possible task with the exact words it rests on and who asked. Becomes a task only when accepted (`docs/adr/0012-ask-suggestions.md`). |
 | Provenance | Where a derived row came from (item, span, quote, actor, model). |
 | Edge | Typed link between entities and items (attended, mentions, …). |
 | Glossary (in-app) | Terms extracted or saved for a person/project — not this file. |
@@ -61,6 +64,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
 | Private | User intent that content must not leave; enforced through grants / `can(...)`. |
 | `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
+| Proposal from MCP | A task, reminder or action an outside program suggested over MCP (off per program by default); waits in the Inbox as "proposed by <program>" and does nothing until approved. |
 | MCP (Undertalk server) | Read-only tools (search, people, promises, tasks, projects, the day) so other apps can query the brain; never private sources, never unaccepted promises. |
 
 ## Integrations (product sense)

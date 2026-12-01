@@ -17,6 +17,21 @@ const card = (c) => {
       ${c.quote ? `<blockquote class="quote-block">“${esc(c.quote)}”<div class="xsmall muted">${c.speaker ? `${esc(c.speaker)} · ` : ''}${link(c.source)}</div></blockquote>` : ''}
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="accept">${t('Accept')}</button><button class="btn sm" data-do="edit">${t('Edit')}</button><button class="btn sm ghost" data-do="dismiss">${t('Dismiss')}</button></div></div>`;
   }
+  if (c.type === 'ask') {
+    const src = c.source;
+    return `<div class="card inbox-card ai" data-id="${c.id}" data-type="ask"><div class="xsmall muted"><span class="ai-mark">✦</span> ${t('Possible task: somebody asked you')}</div>
+      <div class="strong" style="margin:4px 0">${esc(c.text)}</div>
+      <div class="small muted"><b>${esc(c.asker)}</b>${(c.dueAt || c.dueText) ? ` · ${icon('clock', 'sm')} ${c.dueAt ? day(c.dueAt) : ''}${c.dueText ? ` <span class="faint">“${esc(c.dueText)}”</span>` : ''}` : ''}</div>
+      <blockquote class="quote-block">“${esc(c.quote)}”<div class="xsmall muted">${esc(c.asker)}${src ? ` · <a class="quote-src" href="#/documents/${esc(src.itemId)}">${esc(src.title)}</a>${src.uri ? ` · <a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer">${t('Open the original')}</a>` : ''}` : ''}</div></blockquote>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="ask-accept">${t('Make it a task')}</button><button class="btn sm ghost" data-do="ask-dismiss">${t('Dismiss')}</button></div></div>`;
+  }
+  if (c.type === 'same-task') {
+    const side = (s) => `<div class="grow" style="min-width:0"><div class="xsmall muted">${esc(t(s.sourceLabel))}${s.dueAt ? ` · ${icon('clock', 'sm')} ${day(s.dueAt)}` : ''}</div><div>${s.href ? `<a class="plain" href="${esc(s.href)}">${esc(s.title)}</a>` : esc(s.title)}</div></div>`;
+    return `<div class="card inbox-card" data-id="${esc(c.id)}" data-type="same-task"><div class="xsmall muted">${icon('merge', 'sm')} ${t('These look like the same task')}</div>
+      <div class="row" style="gap:16px;align-items:flex-start;margin:6px 0">${side(c.a)}${side(c.b)}</div>
+      <div class="xsmall muted">${t('Shown once if you say yes. Nothing is deleted, and you can split them again on the Tasks page.')}</div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="same-yes">${t('Yes, show it once')}</button><button class="btn sm ghost" data-do="same-no">${t('Not the same')}</button></div></div>`;
+  }
   if (c.type === 'overdue' || c.type === 'waiting') {
     return `<div class="card inbox-card" data-id="${c.id}" data-type="${c.type}"><div class="xsmall muted">${icon('clock', 'sm')} ${c.type === 'overdue' ? t('You promised, and it is late') : t('Waiting on someone, and it is late')}</div>
       <div class="strong" style="margin:4px 0">${esc(c.text)}</div><div class="small muted">${who(c)} · ${link(c.source)}</div>
@@ -34,8 +49,8 @@ const card = (c) => {
       : a.body !== undefined && a.to ? `${t('To')}: ${(a.to || []).join(', ')}${a.cc?.length ? `\n${t('Cc')}: ${a.cc.join(', ')}` : ''}\n${t('Subject')}: ${a.subject || ''}\n\n${a.body}`
       : a.threads ? `${a.add?.length ? `${t('Add')}: ${a.add.join(', ')}${a.create ? ` ${t('(creates the label if it is missing)')}` : ''}\n` : ''}${a.remove?.length ? `${t('Remove')}: ${a.remove.join(', ')}\n` : ''}\n${a.threads.slice(0, 30).map((x) => `• ${x.title}`).join('\n')}${a.threads.length > 30 ? `\n${t('… {n} more', { n: a.threads.length - 30 })}` : ''}`
       : `${a.title || ''}${a.description ? `\n\n${a.description}` : a.text ? `\n\n${a.text}` : a.payload ? `\n\n${JSON.stringify(a.payload, null, 2)}` : ''}`;
-    const verbOk = c.kind.startsWith('vault.') ? t('Approve and change the note') : c.kind === 'gmail.send' ? t('Approve and send') : c.kind === 'gmail.draft' ? t('Approve and save the draft') : t('Approve and do it');
-    return `<div class="card inbox-card" data-id="${c.id}" data-type="action"><div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${a.preview ? t('nothing has been changed') : t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
+    const verbOk = c.kind.startsWith('vault.') || c.kind === 'notion.projectNote' ? t('Approve and change the note') : c.kind === 'gmail.send' ? t('Approve and send') : c.kind === 'gmail.draft' ? t('Approve and save the draft') : t('Approve and do it');
+    return `<div class="card inbox-card" data-id="${c.id}" data-type="action">${c.origin?.startsWith('mcp:') ? `<div class="banner warn small" style="margin:0 0 6px">${icon('alert')}<div class="grow">${t('Proposed by {name}, a program connected over MCP.', { name: c.origin.slice(4) })} <button class="btn sm ghost" data-do="reject-client" data-client="${esc(c.origin.slice(4))}">${t('Reject all from {name}', { name: c.origin.slice(4) })}</button></div></div>` : ''}<div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${a.preview ? t('nothing has been changed') : t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
       <div class="strong" style="margin:4px 0">${esc(c.title)}</div>
       ${(c.flags || []).length ? `<div class="banner ${c.needsSecondYes ? 'danger' : 'warn'} small" style="margin:6px 0" role="alert">${icon('alert')}<div class="grow">${c.flags.map((f) => `<div>${esc(f.text)}</div>`).join('')}</div></div>` : ''}
       <pre class="small" style="white-space:pre-wrap;margin:6px 0;padding:8px 10px;background:var(--sunken);border:1px solid var(--line);border-radius:10px">${esc(shown)}</pre>
@@ -102,6 +117,9 @@ export async function render(main, { alive = () => true, signal = S.route.signal
     const id = el.dataset.id;
     try {
       if (what === 'accept' || what === 'dismiss') await api('POST', `/api/assertions/${id}/${what}`);
+      else if (what === 'ask-accept') { await api('POST', `/api/asks/${id}/accept`); done(t('Added to your tasks')); }
+      else if (what === 'ask-dismiss') await api('POST', `/api/asks/${id}/dismiss`);
+      else if (what === 'same-yes' || what === 'same-no') { const [a, b] = id.split('|'); await api('POST', '/api/task-links', { a, b, decision: what === 'same-yes' ? 'accept' : 'reject' }); }
       else if (what === 'done') await api('POST', `/api/assertions/${id}/done`);
       else if (what === 'rdone') await api('POST', `/api/reminders/${id}/done`);
       else if (what === 'rdismiss') await api('POST', `/api/reminders/${id}/dismiss`);
@@ -115,6 +133,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       }
       else if (what === 'review-ok') await api('POST', `/api/inbox/access-review/${id}/dismiss`);
       else if (what === 'followup') { await composeMail({ itemId: id, title: t('Follow up'), body: '' }); }
+      else if (what === 'reject-client') { const r = await api('POST', '/api/mcp/reject-all', { client: el.querySelector('[data-do="reject-client"]').dataset.client }); done(t('{n} rejected', { n: r.rejected })); }
       else if (what === 'reject-action') await api('POST', `/api/outbound/${id}/reject`);
       else if (what === 'resolve-done' || what === 'resolve-not') await api('POST', `/api/outbound/${id}/resolve`, { done: what === 'resolve-done' });
       else if (what === 'sup-yes' || what === 'sup-no') { const [o, n] = id.split(':'); await api('POST', `/api/inbox/supersede/${o}/${n}/${what === 'sup-yes' ? 'confirm' : 'reject'}`); }
@@ -131,10 +150,11 @@ export async function render(main, { alive = () => true, signal = S.route.signal
   const keys = (e) => {
     if (S.view.name !== 'inbox') { document.removeEventListener('keydown', keys); return; }
     if (e.target.closest('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
-    const first = $('.inbox-card[data-type="suggestion"]', main);
+    const first = $('.inbox-card[data-type="suggestion"], .inbox-card[data-type="ask"]', main);
     if (!first) return;
     const k = e.key.toLowerCase();
-    if (k === 'a') act(first, 'accept').catch(fail); else if (k === 'd') act(first, 'dismiss').catch(fail); else if (k === 'e') act(first, 'edit').catch(fail);
+    const ask = first.dataset.type === 'ask';
+    if (k === 'a') act(first, ask ? 'ask-accept' : 'accept').catch(fail); else if (k === 'd') act(first, ask ? 'ask-dismiss' : 'dismiss').catch(fail); else if (k === 'e' && !ask) act(first, 'edit').catch(fail);
   };
   document.addEventListener('keydown', keys, { signal });   // gone with the page: opening the Inbox again used to add a second one (A accepted twice)
 }

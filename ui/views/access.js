@@ -12,7 +12,7 @@ const OPS = { 'live.search': 'Live search sent', 'live.open': 'A result was open
 
 export async function render(main, { alive = () => true } = {}) {
   const draw = async () => {
-    const [ov, log, people] = await Promise.all([api('GET', '/api/access'), api('GET', '/api/access-log?limit=40'), api('GET', '/api/people').catch(() => [])]);
+    const [ov, log, people, mcp] = await Promise.all([api('GET', '/api/access'), api('GET', '/api/access-log?limit=40'), api('GET', '/api/people').catch(() => []), api('GET', '/api/mcp/proposers').catch(() => ({ clients: [], waiting: [] }))]);
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
     const byId = new Map(ov.sources.map((s) => [s.id, s]));
     main.innerHTML = `<div class="page">
@@ -36,6 +36,9 @@ export async function render(main, { alive = () => true } = {}) {
         <div class="small muted">${t('Deletes your one-to-one mail with them and never reads them again. Their meetings stay.')}</div>
         <div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><div class="field grow" style="margin:0;min-width:240px"><label for="fg-person">${t('Who')}</label><select id="fg-person"><option value="">${t('Choose…')}</option>${people.map((p) => `<option value="${esc(p.key || p.id)}" data-id="${esc(p.id || '')}">${esc(p.name)}</option>`).join('')}</select></div><button class="btn danger-outline" data-act="forget">${t('Forget them')}</button></div>
         ${ov.blocked ? `<div class="xsmall muted mt-s">${t('{n} addresses are blocked from being read again.', { n: ov.blocked })}</div>` : ''}</section>
+      <section class="panel mb"><div class="panel-head"><h3>${icon('plug')} ${t('Programs that may suggest things')} ${tip(t('Another program connected over MCP (Claude Desktop, Claude Code…) can read what your access settings allow. Switch one on here and it may also put suggestions in your Inbox: a task, a reminder, an action. They are only suggestions, marked with its name; nothing is done until you approve it.'))}</h3></div>
+        ${mcp.clients.length ? `<div class="stack tight">${mcp.clients.map((c) => { const n = (mcp.waiting.find((w) => w.client === c) || {}).n || 0; return `<div class="row between small" style="gap:10px"><span class="strong">${esc(c)}</span><span class="row" style="gap:8px">${n ? `<button class="btn sm danger-outline" data-act="mcp-reject" data-client="${esc(c)}">${t('Reject its {n} waiting', { n })}</button>` : ''}<button class="btn sm ghost" data-act="mcp-remove" data-client="${esc(c)}">${t('Switch off')}</button></span></div>`; }).join('')}</div>` : `<div class="small muted">${t('None. No program can suggest anything.')}</div>`}
+        <div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><div class="field grow" style="margin:0;min-width:240px"><label for="mcp-name">${t('Name the program gives (as shown in its MCP settings)')}</label><input id="mcp-name" maxlength="40" placeholder="Claude Desktop"></div><button class="btn sm" data-act="mcp-add">${t('Switch on')}</button></div></section>
       <section class="panel"><div class="panel-head"><h3>${icon('refresh')} ${t('What happened')}</h3><a class="link" href="#/activity">${t('AI calls')} ${icon('chevright', 'sm')}</a></div>
         ${log.length ? `<div class="stack tight">${log.map((l) => `<div class="row small" style="gap:10px"><span class="muted" style="width:120px">${esc(when(l.at))}</span><span class="grow ellipsis">${t(OPS[l.op] || l.op)}${l.sourceId && byId.get(l.sourceId) ? ` · ${esc(byId.get(l.sourceId).name)}` : ''}</span><span class="muted ellipsis" style="max-width:260px">${esc(l.detail)}</span></div>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}
         <div class="xsmall muted mt-s">${t('Only that something happened, never the text.')}</div></section></div>`;
@@ -107,6 +110,16 @@ export async function render(main, { alive = () => true } = {}) {
         if (r) { const out = await api('POST', `/api/sources/${s.id}/revoke`, { signOut: r.signOut }); done(t('{n} items forgotten.', { n: out.forgotten })); await reload(); }
       } else if (b.dataset.act === 'del-copies') {
         if (await confirmDialog(t('Delete the copies made before updates? They cannot be restored.'), { ok: t('Delete') })) { const out = await api('DELETE', '/api/access/copies'); done(t('{n} copies deleted.', { n: out.removed })); await reload(); }
+      } else if (b.dataset.act === 'mcp-add' || b.dataset.act === 'mcp-remove') {
+        const cur = (await api('GET', '/api/mcp/proposers')).clients;
+        const name = b.dataset.act === 'mcp-add' ? $('#mcp-name', main).value.trim() : b.dataset.client;
+        if (!name) return;
+        S.settings = await api('PUT', '/api/settings', { mcpProposers: b.dataset.act === 'mcp-add' ? [...cur, name] : cur.filter((c) => c !== name) });
+        await reload();
+      } else if (b.dataset.act === 'mcp-reject') {
+        const r = await api('POST', '/api/mcp/reject-all', { client: b.dataset.client });
+        done(t('{n} rejected', { n: r.rejected }));
+        await reload();
       } else if (b.dataset.act === 'forget') {
         const sel = $('#fg-person', main); if (!sel.value) return;
         const name = sel.selectedOptions[0].textContent;

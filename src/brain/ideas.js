@@ -25,7 +25,9 @@ class Ideas {
   // embed(texts) -> vectors | null: made on THIS computer or not at all (src/server/app.js); without it, or when it fails, words are compared.
   // visible(idea) -> bool: an idea taken from a source follows that source's grant: when it may no longer be read, the idea is neither
   // grouped nor brought back. perDay() -> how many old ideas may be brought back in a day (0 = none).
-  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, visible = () => true, perDay = () => 3 }) { Object.assign(this, { db, projects, knowledge, now, embed, visible, perDay }); this.vecs = new Map(); }
+  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, visible = () => true, perDay = () => 3, bus = null }) { Object.assign(this, { db, projects, knowledge, now, embed, visible, perDay, bus }); this.vecs = new Map(); }
+
+  changed(id) { this.bus?.publish('ideas.changed', { id }); }
 
   get(id) { return row(this.db.prepare('SELECT * FROM ideas WHERE id = ?').get(id)); }
   must(id) { const i = this.get(id); if (!i) throw err('idea not found', 404); return i; }
@@ -49,6 +51,7 @@ class Ideas {
     const id = newId(), at = this.now();
     this.db.prepare('INSERT INTO ideas (id, text, origin, project_id, topic_id, source_app, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, t, origin, projectId || null, topicId || null, String(sourceApp || '').slice(0, 200), at, at);
+    this.changed(id);
     return this.get(id);
   }
 
@@ -67,6 +70,7 @@ class Ideas {
     const id = newId(), at = this.now();
     this.db.prepare(`INSERT INTO ideas (id, text, origin, source_id, source_ref, source_uri, source_label, source_context, person_id, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, t, origin, sourceId, ref, String(uri).slice(0, 500), String(label).slice(0, 120), String(context).slice(0, 400), personId, at, at);
+    this.changed(id);
     return { idea: this.get(id), created: true };
   }
 
@@ -74,7 +78,7 @@ class Ideas {
   fromSource(sourceId) { return this.db.prepare("SELECT * FROM ideas WHERE source_id = ? AND source_ref <> '' AND source_state = ''").all(sourceId).map(row); }
 
   // The source no longer backs the idea (the reaction was removed). The idea itself, its text and its links stay.
-  markSource(id, state) { this.db.prepare('UPDATE ideas SET source_state = ?, updated_at = ? WHERE id = ?').run(String(state || '').slice(0, 40), this.now(), id); return this.get(id); }
+  markSource(id, state) { this.db.prepare('UPDATE ideas SET source_state = ?, updated_at = ? WHERE id = ?').run(String(state || '').slice(0, 40), this.now(), id); this.changed(id); return this.get(id); }
 
   checkLinks({ projectId, topicId }) {
     if (projectId && !this.projects.get(projectId)) throw err('That project does not exist.');
@@ -93,7 +97,7 @@ class Ideas {
       if (!['open', 'dropped'].includes(status)) throw err('status can be set to open or dropped; use promote to promote an idea');
       sets.push('status = ?', 'promoted_kind = NULL', 'promoted_to = NULL'); vals.push(status);
     }
-    if (sets.length) this.db.prepare(`UPDATE ideas SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, this.now(), id);
+    if (sets.length) { this.db.prepare(`UPDATE ideas SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, this.now(), id); this.changed(id); }
     return this.get(id);
   }
 
@@ -107,6 +111,7 @@ class Ideas {
     if (to === 'project') { ref = this.projects.create({ name: i.text.split('\n')[0].slice(0, 80) }).id; projectId = ref; }
     this.db.prepare("UPDATE ideas SET status = 'promoted', promoted_kind = ?, promoted_to = ?, project_id = ?, updated_at = ? WHERE id = ?")
       .run(to, ref, projectId, this.now(), id);
+    this.changed(id);
     return this.get(id);
   }
 

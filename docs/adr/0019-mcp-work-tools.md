@@ -1,4 +1,4 @@
-# ADR 0006 — MCP read tools for tasks, projects and the day
+# ADR 0019 — MCP read tools for tasks, projects and the day
 
 - Status: accepted (2026-12-01)
 - Issue: #111 (part of #74)

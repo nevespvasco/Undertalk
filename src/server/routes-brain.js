@@ -160,6 +160,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (assertion && assertion.state !== 'accepted') throw new HttpError(409, 'only a promise you accepted can be sent anywhere');
     return app.actions.propose(String(b.kind || ''), { assertion, note: assertion?.noteId ? app.notes.get(assertion.noteId) : null, webhookId: b.webhookId }, { assertionId: assertion?.id || null });
   });
+  // MCP clients that may propose into the Inbox (off for every client until switched on here; docs/adr/0017-mcp-proposals.md)
+  r('GET', '/api/mcp/proposers', async () => ({ clients: app.settings.get('mcpProposers'), waiting: app.db.prepare("SELECT origin, COUNT(*) AS n FROM actions WHERE state = 'pending' AND origin LIKE 'mcp:%' GROUP BY origin").all().map((x) => ({ client: x.origin.slice(4), n: x.n })) }));
+  r('POST', '/api/mcp/reject-all', async ({ body }) => ({ rejected: app.actions.rejectOrigin(app.mcpProposals.origin(object(body).client)) }));
   r('POST', '/api/outbound/:id/approve', async ({ params, body }) => app.actions.approve(params.id, { confirmRisky: body?.confirmRisky === true }));
   r('POST', '/api/outbound/:id/reject', async ({ params }) => app.actions.reject(params.id));
   r('POST', '/api/outbound/:id/undo', async ({ params }) => app.actions.undo(params.id));   // propose the opposite of what ran (it still waits for approval)
@@ -180,9 +183,16 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     return { tasks, sources: app.tasks.sources(), projects: app.projects.rows().map((p) => ({ id: p.id, name: p.name })) };
   });
   r('POST', '/api/tasks', async ({ body }) => { const b = object(body); return app.tasks.add({ text: b.text, dueAt: b.dueAt ?? null }); });
+  // the same task from two sources: accept (one task) or reject (not the same) a pair; splitting a merged task is POST /api/tasks/:key/unmerge
+  r('POST', '/api/task-links', async ({ body }) => {
+    const b = object(body);
+    if (b.decision === 'accept') return app.tasks.link(String(b.a || ''), String(b.b || ''));
+    if (b.decision === 'reject') return app.tasks.reject(String(b.a || ''), String(b.b || ''));
+    throw new HttpError(400, 'decision must be accept or reject');
+  });
   r('POST', '/api/tasks/:key/snooze', async ({ params, body }) => app.tasks.snooze(params.key, object(body).until));
   r('POST', '/api/tasks/:key/:action', async ({ params }) => {
-    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss' }[params.action];
+    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss', unmerge: 'unmerge' }[params.action];
     if (!fn) throw new HttpError(404, 'unknown action');
     // Where the source's own grant lists the edit, ticking (or reopening) also PROPOSES it there: nothing is written until it is approved in the
     // Inbox. If it cannot be proposed (the note changed since it was read) the tick here still stands and the answer says why.
@@ -191,6 +201,10 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (!wb) return task;
     try { const p = app.actions.propose(wb.kind, wb.input); return { ...task, writeBack: { actionId: p.id, title: p.title } }; } catch (e) { return { ...task, writeBack: { error: e.message } }; }
   });
+  // asks made to me in Slack and GitHub, suggested as tasks with the words they rest on; accepting is what makes the task
+  r('GET', '/api/asks', async () => app.asks.list());
+  r('POST', '/api/asks/:id/accept', async ({ params, body }) => { const b = object(body); return app.asks.accept(params.id, { text: b.text, dueAt: b.dueAt }); });
+  r('POST', '/api/asks/:id/dismiss', async ({ params }) => app.asks.dismiss(params.id));
   r('GET', '/api/commitments', async () => app.assertions.open());
   r('PATCH', '/api/assertions/:id', async ({ params, body }) => app.assertions.edit(params.id, object(body)));
   r('POST', '/api/assertions/:id/supersede', async ({ params, body }) => app.assertions.supersede(params.id, String(object(body).by || '')));
@@ -210,7 +224,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const b = object(body);
     const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true });
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
-    if (b.narrate && !brief.empty && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, signal: gone(res) }); } catch { brief.narrative = null; } }
+    if (b.narrate && !brief.empty && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;
   });
 
@@ -252,6 +266,15 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  // where the project's note is kept up to date (off until set); the update itself is a proposal in the Inbox (docs/adr/0011-writes-outside-the-app.md)
+  r('GET', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); const n = app.projects.note(params.id); return n && { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
+  r('PUT', '/api/projects/:id/note', async ({ params, body }) => { const n = app.projects.setNote(params.id, object(body)); return { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
+  r('DELETE', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.clearNote(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  r('POST', '/api/projects/:id/note/propose', async ({ params }) => {
+    const n = app.projects.note(params.id);
+    if (!n) throw new HttpError(412, "Choose where to keep this project's note first.");
+    return app.actions.propose(n.target === 'notion' ? 'notion.projectNote' : 'vault.projectNote', { projectId: params.id });
+  });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('POST', '/api/inbox/project-suggestion/:id/accept', async ({ params, body }) => { const b = object(body); return app.projectSuggestions.accept(params.id, { name: b.name, keywords: Array.isArray(b.keywords) ? b.keywords.map(String) : String(b.keywords || '').split(/[,\n]+/).map((k) => k.trim()).filter(Boolean) }); });
   r('POST', '/api/inbox/project-suggestion/:id/dismiss', async ({ params }) => { app.projectSuggestions.dismiss(params.id); return { ok: true }; });
@@ -262,6 +285,8 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // groups of alike ideas: suggested (never forced), accepted, split or dismissed; and old ideas brought back (docs/adr/0015-idea-groups.md)
   r('GET', '/api/ideas/groups', async () => ({ suggestions: await app.ideas.suggestions(), groups: app.ideas.groups() }));
   r('POST', '/api/ideas/groups', async ({ body }) => app.ideas.accept(object(body)));
+  // ideas into the Obsidian vault: off until switched on, one note per idea, updated in place (docs/adr/0016-ideas-to-obsidian.md)
+  r('POST', '/api/ideas/export', async ({ body }) => { const b = object(body); return app.integrations.exportIdeas(b.all === true ? { all: true } : { ids: Array.isArray(b.ids) ? b.ids : [] }); });
   r('POST', '/api/ideas/groups/dismiss', async ({ body }) => app.ideas.dismiss(object(body)));
   r('PATCH', '/api/ideas/groups/:id', async ({ params, body }) => app.ideas.renameGroup(params.id, object(body).title));
   r('POST', '/api/ideas/:id/split', async ({ params }) => app.ideas.split(params.id));
@@ -353,6 +378,22 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const to = (Array.isArray(b.to) ? b.to : []).map(String);
     return app.actions.propose(b.send ? 'gmail.send' : 'gmail.draft', { sourceId: b.sourceId, to, subject: b.subject || `Recap: ${n.title || 'our meeting'}`, body: text, typedRecipients: to });
   });
+  // post the meeting's summary to Slack: a proposal in the Inbox with the exact message (docs/adr/0011-writes-outside-the-app.md)
+  r('GET', '/api/notes/:id/slack', async ({ params }) => {
+    const n = app.notes.get(params.id);
+    if (!n) throw new HttpError(404, 'meeting not found');
+    const src = app.items.sources().filter((s) => s.kind === 'slack' && (s.actions || []).includes('slack.postMeeting'));
+    if (!src.length) return { sources: [] };
+    const s = src[0];
+    const bound = app.projects.rows().flatMap((p) => (app.projects.noteIds(p.id)?.has(n.id) ? app.projects.bindings(p.id).filter((b) => b.kind === 'slack' && b.sourceId === s.id) : []))[0];
+    return { sources: src.map((x) => ({ id: x.id, name: x.name })), channel: bound?.selector || '' };
+  });
+  r('POST', '/api/notes/:id/propose-slack', async ({ params, body }) => {
+    const b = object(body);
+    return app.actions.propose('slack.postMeeting', { noteId: params.id, sourceId: String(b.sourceId || ''), channel: b.channel ? String(b.channel) : undefined });
+  });
+  r('GET', '/api/projects/:id/slack-auto', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return { on: app.indexMemo.get(`slack-auto:${params.id}`) === '1' }; });
+  r('PUT', '/api/projects/:id/slack-auto', async ({ params, body }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); app.indexMemo.set(`slack-auto:${params.id}`, object(body).on === true ? '1' : '0'); return { on: object(body).on === true }; });
   r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)) }));
   r('GET', '/api/ai-runs', async ({ query }) => ({ summary: app.aiRuns.summary(Number(query.days) || 30), runs: app.aiRuns.list(Math.max(1, Math.min(500, Number(query.limit) || 50))) }));
 };

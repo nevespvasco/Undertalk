@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { meetingToMarkdown, slugFileName, meetingDate } = require('./format');
+const { END: IDEA_END, noteName } = require('./ideas-export');
 
 const HEAD_BYTES = 8192; // frontmatter / first heading live near the top
 const SKIP_DIRS = new Set(['.obsidian', '.trash', '.git', 'node_modules']);
@@ -148,6 +149,49 @@ class ObsidianVault {
     fs.renameSync(tmp, file);
     const uri = `obsidian://open?vault=${encodeURIComponent(path.basename(root))}&file=${encodeURIComponent(relPath.replace(/\.md$/i, ''))}`;
     return { path: file, relPath, uri };
+  }
+
+  // The notes already written for ideas in a folder: Map(idea id -> absolute path), by undertalk_idea_id in the frontmatter. One walk for
+  // a whole batch (the file of an idea is found by its id, not its name, so a renamed or retitled note is still the same note).
+  ideaIndex(dir) {
+    const out = new Map();
+    if (!fs.existsSync(dir)) return out;
+    for (const { abs } of this.walk(dir)) {
+      let h;
+      try { h = this.head(abs); } catch { continue; }
+      if (!h.includes('undertalk_idea_id')) continue;
+      const id = parseFrontmatter(h).data.undertalk_idea_id;
+      if (id != null && !out.has(String(id))) out.set(String(id), abs);
+    }
+    return out;
+  }
+
+  // Write (or update in place) the note of one idea inside `folder` (chosen by the person; confined to the vault). `markdown` ends with the
+  // undertalk:end marker: what the person wrote below that line in an earlier version of the note is kept. A file that is not ours (no
+  // idea id) is never touched: a new one gets (2), (3)... `index` is ideaIndex(dir), kept up to date, for a batch.
+  writeIdea(idea, markdown, { folder, index = null } = {}) {
+    if (!String(folder || '').trim()) throw new Error('Choose a folder for ideas in your vault first.');
+    const root = this.root();
+    const dir = this.resolve(folder, root);
+    fs.mkdirSync(dir, { recursive: true });
+    this.resolve(toRel(root, dir), root); // re-check now that it exists (symlinked folder)
+    const known = index || this.ideaIndex(dir);
+    let file = known.get(String(idea.id));
+    let keep = '';
+    if (file) {
+      try { const old = fs.readFileSync(file, 'utf8'); const at = old.indexOf(IDEA_END); if (at >= 0) keep = old.slice(at + IDEA_END.length).replace(/^\r?\n/, ''); } catch { file = null; }
+    }
+    if (!file) {
+      const base = noteName(idea);
+      file = path.join(dir, `${base}.md`);
+      for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${base} (${n}).md`);
+    }
+    const relPath = toRel(root, this.resolve(toRel(root, file), root));
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, keep ? `${markdown.replace(/\n$/, '')}\n${keep}` : markdown);
+    fs.renameSync(tmp, file);
+    known.set(String(idea.id), file);
+    return { path: file, relPath, uri: `obsidian://open?vault=${encodeURIComponent(path.basename(root))}&file=${encodeURIComponent(relPath.replace(/\.md$/i, ''))}` };
   }
 
   titleOf(text, relPath) {

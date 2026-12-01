@@ -85,6 +85,39 @@ class Projects {
     return { docIds: [...docs.keys()], meetingIds: [...meetingIds] };
   }
 
+  // ---- the project note (docs/adr/0011-writes-outside-the-app.md): where Undertalk may keep ONE marked block up to date, if you approve each
+  // update. No row = off. Choosing a place changes nothing anywhere; the source's grant and each approval decide what is ever written. ----
+  note(projectId) {
+    const r = this.db.prepare('SELECT * FROM project_notes WHERE project_id = ?').get(projectId);
+    return r ? { projectId: r.project_id, target: r.target, sourceId: r.source_id, path: r.path, blockId: r.block_id, lastSig: r.last_sig, lastLines: parse(r.last_lines || 'null') || null, updatedAt: r.updated_at } : null;
+  }
+
+  setNote(projectId, { target, sourceId, path: where } = {}) {
+    if (!this.get(projectId)) throw err('not found', 404);
+    const src = this.db.prepare('SELECT id, kind FROM sources WHERE id = ?').get(sourceId);
+    if (!src) throw err('That source is not connected.', 404);
+    let p = String(where ?? '').trim();
+    if (target === 'obsidian') {
+      if (!['obsidian', 'folder'].includes(src.kind)) throw err('Choose an Obsidian vault or a folder of notes.');
+      p = p.replace(/\\/g, '/');
+      if (p.startsWith('/')) throw err('The note has to be inside the vault.');
+      if (!p || /^[a-zA-Z]:/.test(p) || p.includes('\0') || p.split('/').some((x) => x === '..' || x === '.' || x === '')) throw err('The note has to be inside the vault.');
+      if (!/\.md$/i.test(p)) throw err('The note has to be a Markdown (.md) file.');
+    } else if (target === 'notion') {
+      if (src.kind !== 'notion') throw err('Choose your Notion connection.');
+      const id = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})/i.exec(p)?.[1];
+      p = id ? id.replace(/-/g, '') : (/^[\w-]{4,80}$/.test(p) ? p : '');
+      if (!p) throw err('Give the Notion page (its link or id).');
+    } else throw err('target must be obsidian or notion');
+    const t = this.now();
+    this.db.prepare(`INSERT INTO project_notes (project_id, target, source_id, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (project_id) DO UPDATE SET target = excluded.target, source_id = excluded.source_id, path = excluded.path, block_id = NULL, last_sig = NULL, last_lines = NULL, updated_at = excluded.updated_at`).run(projectId, target, sourceId, p.slice(0, 400), t, t);
+    return this.note(projectId);
+  }
+
+  setNoteState(projectId, { blockId = null, lastSig = null, lastLines = null } = {}) { this.db.prepare('UPDATE project_notes SET block_id = ?, last_sig = ?, last_lines = ?, updated_at = ? WHERE project_id = ?').run(blockId, lastSig, lastLines ? JSON.stringify(lastLines) : null, this.now(), projectId); }
+  clearNote(projectId) { return this.db.prepare('DELETE FROM project_notes WHERE project_id = ?').run(projectId).changes > 0; }
+
   remove(id) { return this.db.prepare('DELETE FROM projects WHERE id = ?').run(id).changes > 0; }
   get(id) { return row(this.db.prepare('SELECT * FROM projects WHERE id = ?').get(id)); }
   rows(archived = false) { return this.db.prepare('SELECT * FROM projects WHERE archived = ? ORDER BY name COLLATE NOCASE').all(archived ? 1 : 0).map(row); }

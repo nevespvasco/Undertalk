@@ -263,6 +263,7 @@ const SECTION = {
   async models() {
     const s = S.settings, adv = S.state?.speechAdvice, f = adv?.features || {};
     const text = (await api('GET', '/api/advice').catch(() => null))?.llm;   // the text models: asked of the server, so it may take a moment
+    const builtin = await api('GET', '/api/textai').catch(() => null);   // the built-in text AI (ADR 0010)
     const installed = S.models.filter((m) => m.installed && m.role !== 'draft');
     const name = (id) => installed.find((m) => m.id === id)?.name || id || t('None installed');
     const options = (current) => `<option value="auto" ${!current || current === 'auto' ? 'selected' : ''}>${t('Automatic')}</option>${installed.map((m) => `<option value="${m.id}" ${current === m.id ? 'selected' : ''}>${esc(m.name)} · ${m.sizeMB} MB</option>`).join('')}`;
@@ -279,6 +280,16 @@ const SECTION = {
     }[r.code] || '');
     const pick = (id) => `<b>${esc(name(id))}</b>`;
     const suggestion = (x, key) => (adv?.mode === 'suggest' && x?.differs ? `<button class="btn sm" data-act="mc-apply" data-key="${key}" data-model="${esc(x.auto)}">${t('Apply')}: ${esc(name(x.auto))}</button>` : '');
+    const tkeep = s.textAi?.keepReady || 'recent';
+    const gb = (mb) => (mb / 1024).toFixed(mb >= 10240 ? 0 : 1);
+    const builtinPanel = builtin?.supported ? `<section class="panel"><div class="panel-head"><h3>${t('Built-in text AI')} ${tip(t('A small language model that runs on this computer, so summaries and notes work without Ollama or an API key. Nothing leaves this computer. It is downloaded once, started when it is first needed and stopped when it has been idle for a while.'))}</h3></div>
+      <div class="stack">${builtin.models.map((m) => `<div class="card row"><div class="grow"><div class="row wrap" style="gap:6px"><b>${esc(m.name)}</b><span class="badge">${gb(m.sizeMB)} GB</span><span class="badge">${t('{gb} GB of memory', { gb: gb(m.ramMB) })}</span><span class="badge">${esc(m.license)}</span>${m.recommended ? `<span class="badge ok">${t('recommended')}</span>` : ''}${m.installed ? `<span class="badge ok">${t('installed')}</span>` : ''}${m.measured ? `<span class="badge">${t('{n} tokens/s', { n: m.measured.genTps })}</span>` : ''}</div>
+        <div class="small muted">${esc(t(m.note))}</div>${!m.installed && m.runtimeMB ? `<div class="small muted">${t('Also downloads the program that runs it ({mb} MB).', { mb: m.runtimeMB })}</div>` : ''}
+        ${m.downloading != null ? `<div class="progress mt-s"><i data-model-progress="${m.id}" style="width:${Math.round(m.downloading * 100)}%"></i></div>` : ''}</div>
+        ${m.installed ? `<button class="btn sm" data-text-remove="${m.id}">${t('Remove')}</button>` : m.downloading != null ? `<button class="btn sm" data-text-cancel="${m.id}">${t('Cancel')}</button>` : `<button class="btn sm primary" data-text-install="${m.id}">${t('Download')}</button>`}</div>`).join('')}</div>
+      ${rowTip(t('Keep the built-in AI ready'), `<p>${t('Always: started with the app and never stopped. Fastest, uses the memory all the time.')}</p><p>${t('When used recently: started at the first request, stopped after 10 minutes without one.')}</p><p>${t('Only when needed: stopped about 30 seconds after each request.')}</p><p>${t('It is never started when the computer does not have the memory for it and the speech engine.')}</p>`, `<select id="mc-text-keep"><option value="always" ${tkeep === 'always' ? 'selected' : ''}>${t('Always')}</option><option value="recent" ${tkeep === 'recent' ? 'selected' : ''}>${t('When used recently')}</option><option value="never" ${tkeep === 'never' ? 'selected' : ''}>${t('Only when needed')}</option></select>`)}
+      <div class="small muted mt-s">${builtin.runtime.running ? t('Running now.') : t('Not running.')} ${builtin.runtime.error ? esc(builtin.runtime.error) : ''}</div>
+      <div class="row mt-s"><button class="btn" data-act="mc-measure-text" ${builtin.models.some((m) => m.installed) ? '' : 'disabled'}>${icon('refresh', 'sm')} ${t('Measure the built-in AI')}</button><span class="small muted" id="mc-text-status"></span></div></section>` : '';
     const keep = s.dictation.keepReady || 'recent';
     // the small quick text tasks (titles, term cards, rules, ordering excerpts): the adviser's sentence, from a code and numbers
     const q = text?.quick;
@@ -293,7 +304,7 @@ const SECTION = {
       'no-main-model': t('Choose a main model in the AI settings first: the quick one is picked relative to it.'),
       'main-unknown': t('The server does not list {main}, so there is nothing to compare yet.', { main: r.main }),
     }[r.code] || '');
-    const quickOptions = () => `<option value="auto" ${s.llm.quickModel === 'auto' ? 'selected' : ''}>${t('Automatic')}</option><option value="" ${s.llm.quickModel === '' ? 'selected' : ''}>${t('The main model for everything')}</option>${(text?.models || []).filter((m) => m.name !== s.llm.model).map((m) => `<option value="${esc(m.name)}" ${s.llm.quickModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.sizeMB ? ` · ${m.sizeMB} MB` : ''}</option>`).join('')}`;
+    const quickOptions = () => `<option value="auto" ${s.llm.quickModel === 'auto' ? 'selected' : ''}>${t('Automatic')}</option><option value="" ${s.llm.quickModel === '' ? 'selected' : ''}>${t('The main model for everything')}</option>${s.llm.provider !== 'builtin' ? (builtin?.models || []).filter((m) => m.installed).map((m) => `<option value="builtin:${esc(m.id)}" ${s.llm.quickModel === `builtin:${m.id}` ? 'selected' : ''}>${esc(m.name)} · ${t('built-in, on this computer')}</option>`).join('') : ''}${(text?.models || []).filter((m) => m.name !== s.llm.model).map((m) => `<option value="${esc(m.name)}" ${s.llm.quickModel === m.name ? 'selected' : ''}>${esc(m.name)}${m.sizeMB ? ` · ${m.sizeMB} MB` : ''}</option>`).join('')}`;
     const textPanel = q ? `<section class="panel"><div class="panel-head"><h3>${t('Text AI')} ${tip(t('Most of what the AI does here uses the model you chose in the AI settings. Four small jobs do not need it: the meeting title, term cards, turning a sentence into a rule and ordering excerpts. They can run on a smaller model that answers sooner and holds less memory. It is only chosen when it is safe, and never while the live assistant is working.'))}</h3></div>
       ${rowTip(t('Quick tasks'), `<p>${textWhy(q.reason)}</p>${(text.candidates || []).filter((c) => c.verdict === 'no').slice(0, 4).map((c) => `<p><b>${esc(c.name)}</b>: ${{ 'embedding-model': t('makes search vectors, not text.'), 'thinking-cutoff': t('has been cut off while thinking.'), 'not-much-smaller': t('{mb} MB: not much smaller than the main model.', { mb: c.sizeMB }), 'size-unknown': t('its size is not known.') }[c.why.code] || ''}</p>`).join('')}`, `<select id="mc-quick">${quickOptions()}</select>`)}
       <div class="row between mt-s mc-now"><span class="small muted">${t('Using')}: <b>${esc(q.pick || s.llm.model || t('The main model for everything'))}</b></span>${text.mode === 'suggest' && q.differs ? `<button class="btn sm" data-act="mc-apply-quick" data-model="${esc(q.auto)}">${t('Apply')}: ${esc(q.auto)}</button>` : ''}</div></section>` : '';
@@ -308,6 +319,7 @@ const SECTION = {
       ${rowTip(t('Keep the dictation engine ready'), `<p>${t('Always: loaded when the app starts and never unloaded. Fastest, uses about 780 MB all the time.')}</p><p>${t('When used recently: loaded at the first dictation, unloaded after 10 minutes without one. The first dictation after a pause shows its words about 1.8 s later; nothing you say is lost.')}</p><p>${t('Only while dictating: unloaded half a minute after each dictation. Uses the least memory.')}</p>`, `<select id="mc-keep"><option value="recent" ${keep === 'recent' ? 'selected' : ''}>${t('When used recently')}</option><option value="always" ${keep === 'always' ? 'selected' : ''}>${t('Always')}</option><option value="never" ${keep === 'never' ? 'selected' : ''}>${t('Only while dictating')}</option></select>`)}
       <p class="small muted mt-s"><a href="#/settings/audio">${t('Download or remove speech models')}</a></p></section>
       ${textPanel}
+      ${builtinPanel}
       <section class="panel"><div class="panel-head"><h3>${t('Measure on this computer')} ${tip(t('Loads each installed speech model once, one after the other, and times it on a short clip: how long it takes to load, how much faster than speech it reads, and how much memory it holds. It only runs when you press the button, never while you record or dictate, and it stops if you start. The advice above then quotes these numbers.'))}</h3></div>
         <div class="list">${installed.map((m) => `<div class="li"><div class="grow"><div class="main-t">${esc(m.name)}</div><div class="small muted">${m.measured ? `${t('Loads in {s} s', { s: (m.measured.loadMs / 1000).toFixed(1) })} · ${t('{x}× faster than speech', { x: Math.max(1, Math.round(1 / (m.measured.rtf || 1))) })} · ${m.measured.rssMB} MB` : t('Not measured yet')}</div></div>${m.measured ? `<span class="badge">${new Date(m.measured.at).toLocaleDateString()}</span>` : ''}</div>`).join('') || `<p class="small muted">${t('None installed')}</p>`}</div>
         <div class="row mt-s"><button class="btn" data-act="mc-measure" ${installed.length ? '' : 'disabled'}>${icon('refresh', 'sm')} ${t('Measure on this computer')}</button><span class="small muted" id="mc-measure-status"></span></div></section>`;
@@ -316,9 +328,9 @@ const SECTION = {
     const l = S.settings.llm;
     llmProviders = (await api('GET', '/api/llm/providers').catch(() => ({ providers: [] }))).providers;
     const cur = llmProviders.find((p) => p.id === l.provider) || llmProviders[0] || { id: 'ollama', group: 'local', kind: 'http' };
-    const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
+    const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.id === 'builtin' ? t('Built-in (on this computer)') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
     return `<section class="panel"><div class="panel-head"><h3>${t('AI model')} ${tip(t('Run it on this computer (Ollama), use a company\'s API with your key, or use your own Claude, ChatGPT or Gemini subscription through its command-line program. Only text is sent, never audio, and with a cloud AI nothing is sent by itself after a meeting unless you allow it below.'))}</h3></div>
-      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider">${optgroup(t('On this computer'), 'local')}${optgroup(t('With an API key'), 'key')}${optgroup(t('With my subscription'), 'subscription')}</select>`)}
+      <div class="stack">${field('llm-provider', t('Provider'), `<select id="llm-provider">${optgroup(t('Built-in'), 'builtin')}${optgroup(t('On this computer'), 'local')}${optgroup(t('With an API key'), 'key')}${optgroup(t('With my subscription'), 'subscription')}</select>`)}
       <div id="llm-row-url">${field('llm-url', t('Server URL'), `<input type="url" id="llm-url" value="${esc(l.baseUrl)}">`)}</div>
       <div id="llm-row-key">${field('llm-key', t('API key'), `<input type="password" id="llm-key" value="${esc(l.apiKey)}" autocomplete="off">`)}<div class="xsmall muted" id="llm-key-link"></div></div>
       ${field('llm-model', t('Model'), `<div class="row"><input id="llm-model" list="llm-models" value="${esc(l.model)}"><datalist id="llm-models"></datalist><button class="btn" data-act="llm-list">${icon('refresh', 'sm')}</button></div>`)}
@@ -329,6 +341,7 @@ const SECTION = {
         ${togTip('set-projectStatus', S.settings.projectStatus, t('Write a status on project pages with the AI'), t('A project page can show a short status paragraph that restates only the facts on the page, citing them. What may not leave this computer is never given to a server elsewhere.'))}
         ${togTip('set-dayNarration', S.settings.dayNarration, t('Phrase “Your day” with the AI'), t('Today shows the facts of your day, each opening its source. On: the AI also writes a few lines from those facts, citing them. What may not leave this computer is never given to a server elsewhere.'))}
         ${togTip('set-assertions', S.settings.autoAssertions, t('Look for decisions and commitments'), t('After each meeting the AI reads the whole transcript and suggests the decisions and promises in it, each with its quote. Nothing is accepted by itself.'))}
+        ${togTip('set-asks', S.settings.autoAsks, t('Suggest tasks from what people ask me'), t('After Slack direct messages and mentions, and GitHub comments on what waits for you, are read, the AI suggests the tasks in them, each with the exact words it rests on, in the Inbox. Nothing becomes a task until you accept it. Direct messages are only read by an AI server on this computer unless you allowed more for that source.'))}
         ${togTip('set-autoremote', S.settings.autoRemote, t('Also send to an AI server that is not on this computer'), t('Off: what runs by itself after a meeting (enhanced notes, topics and action items, decisions and commitments) only uses an AI server on this computer. On: the whole transcript of every meeting is sent to your server by itself. What you start yourself is always sent.'))}</section>
       <section class="panel"><div class="panel-head"><h3>${t('Morning digest')} ${tip(t('At the time you set, a notification says how many meetings and things are waiting (numbers only). Copying it to your daily note or to Slack writes outside Undertalk, so each is off until you turn it on, and each time you are shown exactly what would be written or sent and must approve it in the Inbox.'))}</h3></div>
         ${togTip('dg-enabled', S.settings.digest.enabled, t('Tell me about my day at a set time'), t('A notification with counts only. Click it to open Your day. If the computer was asleep at that time, it comes once when it wakes.'))}
@@ -443,8 +456,8 @@ function bind(main, sec, body) {
     'set-lang': (v) => ({ language: v }), 'set-detect': (v) => ({ detectMeetings: v }), 'set-updates': (v) => ({ checkUpdates: v }), 'set-autorec': (v) => ({ autoRecord: v }), 'set-ptx': (v) => ({ platformTranscript: v }), 'set-autostop': (v) => ({ autoStop: v }), 'set-perapp': (v) => ({ perAppCapture: v }), 'set-capture': (v) => ({ captureCalendar: v }), 'set-consent': (v) => ({ consentPreset: v }),
     'set-notify': (v) => ({ notifyUpcoming: v }), 'set-autosum': (v) => ({ autoSummarize: v }), 'set-insights': (v) => ({ autoInsights: v }), 'def-tpl': (v) => ({ defaultTemplate: v }),
     'set-mic': (v) => ({ micEnabled: v }), 'set-sys': (v) => ({ systemAudioEnabled: v }), 'set-echo': (v) => ({ echoDedupe: v }), 'set-speakers': (v) => ({ speakerDetection: v }), 'set-refine': (v) => ({ speakerRefine: v }), 'set-counthint': (v) => ({ speakerCountHint: v }), 'set-diarize': (v) => ({ speakerDiarize: v }), 'set-splitlive': (v) => ({ speakerSplitLive: v }), 'set-pipeline': (v) => ({ speakerPipeline: v ? 'owned' : 'sherpa' }), 'set-float': (v) => ({ floatingRecorder: v }), 'set-names-text': (v) => ({ speakerNamesFromTranscript: v }), 'set-device': (v) => ({ micDevice: v }), 'set-asr': (v) => ({ asrModel: v }), 'set-aec': (v) => ({ echoCancel: v }), 'set-ns': (v) => ({ micNoiseSuppression: v }), 'set-agc': (v) => ({ micAutoGain: v }), 'set-hotwords': (v) => ({ asrHotwords: v }), 'set-livedraft': (v) => ({ liveDraft: v }),
-    'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }), 'mc-quick': (v) => ({ llm: { quickModel: v } }),
-    'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
+    'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }), 'mc-text-keep': (v) => ({ textAi: { keepReady: v } }), 'mc-quick': (v) => ({ llm: { quickModel: v } }),
+    'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-asks': (v) => ({ autoAsks: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
     'dg-enabled': (v) => ({ digest: { enabled: v } }), 'dg-time': (v) => ({ digest: { time: v } }), 'dg-wrap': (v) => ({ digest: { wrap: v } }), 'dg-wraptime': (v) => ({ digest: { wrapTime: v } }), 'dg-weekdays': (v) => ({ digest: { weekdaysOnly: v } }), 'dg-obsidian': (v) => ({ digest: { obsidian: v } }), 'dg-note': (v) => ({ digest: { dailyNote: String(v).trim() || 'YYYY-MM-DD' } }), 'dg-slack': (v) => ({ digest: { slack: v } }), 'dg-slackuser': (v) => ({ digest: { slackUser: String(v).trim() } }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
@@ -504,6 +517,14 @@ function bind(main, sec, body) {
         await save({ asrModel: 'auto', ...(adv.draft ? { liveDraft: true } : {}) });
         for (const m of missingPicks(adv)) await api('POST', `/api/models/${m.id}/install`);
         done(t('Downloading…')); await rerender();
+      }
+      else if (b.dataset.textInstall) { await api('POST', `/api/textai/${b.dataset.textInstall}/install`); done(t('Downloading…')); await rerender(); }
+      else if (b.dataset.textCancel) { await api('POST', `/api/textai/${b.dataset.textCancel}/cancel`); await rerender(); }
+      else if (b.dataset.textRemove) { if (await confirmDialog(t('Remove this model? You can download it again later.'), { ok: t('Remove') })) { await api('DELETE', `/api/textai/${b.dataset.textRemove}`); await rerender(); } }
+      else if (b.dataset.act === 'mc-measure-text') {
+        b.disabled = true;
+        const el = $('#mc-text-status', body); if (el) el.textContent = t('Measuring… the model is loaded first, this can take a minute.');
+        try { await api('POST', '/api/textai/measure'); await rerender(); } catch (err) { b.disabled = false; if (el) el.textContent = ''; throw err; }
       }
       else if (b.dataset.modelInstall) { await api('POST', `/api/models/${b.dataset.modelInstall}/install`); await rerender(); }
       else if (b.dataset.modelCancel) { await api('POST', `/api/models/${b.dataset.modelCancel}/cancel`); await rerender(); }
@@ -570,7 +591,7 @@ const llmProvider = () => llmProviders.find((p) => p.id === $('#llm-provider')?.
 const llmForm = () => {
   const p = llmProvider();
   const url = !p || p.group === 'local' ? $('#llm-url').value.trim() : p.baseUrl;
-  return { provider: $('#llm-provider').value, baseUrl: url, apiKey: p?.kind === 'cli' ? '' : $('#llm-key').value, model: $('#llm-model').value.trim() };
+  return { provider: $('#llm-provider').value, baseUrl: url, apiKey: p?.kind === 'cli' || p?.builtin ? '' : $('#llm-key').value, model: $('#llm-model').value.trim() };
 };
 // What the chosen provider needs: which fields show, the link to get a key, the models it offers, and what the person should know
 function syncLlmForm() {
@@ -578,10 +599,11 @@ function syncLlmForm() {
   if (!p) return;
   const local = p.group === 'local', cli = p.kind === 'cli';
   $('#llm-row-url').hidden = !local;
-  $('#llm-row-key').hidden = cli;
+  $('#llm-row-key').hidden = cli || !!p.builtin;
   $('#llm-key-link').innerHTML = p.keyUrl ? `<a href="${esc(p.keyUrl)}" target="_blank" rel="noreferrer">${t('Get a key')}</a>` : '';
   $('#llm-models').innerHTML = (p.models || []).map((m) => `<option value="${esc(m)}">`).join('');
-  const note = !local ? (cli
+  const note = p.builtin ? (!p.supported ? t('The built-in AI has no program for this system yet. Use Ollama or an API key.') : p.installed ? t('Runs on this computer: nothing is sent anywhere. It starts when it is needed and stops when idle; change that in Models & performance.') : t('Not downloaded yet. Download a model in Models & performance (Settings), then come back.'))
+    : !local ? (cli
     ? (p.installed ? t('Uses {name} installed on this computer, signed in as you. Each request counts against your plan, and the text goes to the company.', { name: p.name })
       : t('{name} is not installed. Install it with: {cmd} then sign in once with: {login}', { name: p.name, cmd: p.installHint, login: p.loginHint }))
     : t('What the AI reads is sent to {name}. Nothing is sent by itself after a meeting unless you allow it below.', { name: p.name })) : '';
