@@ -15,6 +15,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
 | Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
+| Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
 ## Speech and speakers

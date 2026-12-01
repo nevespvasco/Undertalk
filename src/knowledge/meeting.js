@@ -14,7 +14,7 @@ function toMeeting({ notes, knowledge, speakers, settings, translator }, id, { t
   const label = (s) => knowledge.label(s);
   const people = [...new Set(notes.segments(id).map(label))];
   return {
-    id: n.id, title: n.title || 'Untitled meeting', createdAt: n.createdAt, startedAt: n.startedAt, endedAt: n.endedAt,
+    id: n.id, title: (said && translator.titleTranslation(id, lang)?.text) || n.title || 'Untitled meeting', createdAt: n.createdAt, startedAt: n.startedAt, endedAt: n.endedAt,
     durationMs: n.endedAt && n.startedAt ? n.endedAt - n.startedAt : (segs.length ? segs[segs.length - 1].endMs : 0),
     attendees: n.attendees || [], tags: knowledge.noteTags(id).map((t) => t.name), topics: knowledge.noteTopics(id).map((t) => t.name), people,
     source: n.source, platform: n.platform, summary: (said && mode === 'translation' && translator.summaryTranslation(id, lang)?.text) || n.summary || '', body: n.body || '', insights: n.insights || null,
