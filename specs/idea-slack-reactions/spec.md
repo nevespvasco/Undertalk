@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner: Vasco
-- Related: issue #106 (part of #73), `docs/adr/0007-ideas-from-slack.md`, `docs/adr/0005-ideas.md`, `docs/services.md`, `src/connectors/slack-ideas.js`, `test/slack-ideas.test.js`
+- Related: issue #106 (part of #73), `docs/adr/0014-ideas-from-slack.md`, `docs/adr/0005-ideas.md`, `docs/services.md`, `src/connectors/slack-ideas.js`, `test/slack-ideas.test.js`
 
 ## Goal
 
@@ -36,7 +36,7 @@ React to any Slack message (yours or someone else's) with the idea emoji (defaul
 ## Plan
 
 1. Failing tests against the simulated Slack server.
-2. Migration v40, `Ideas.addFromSource`, `src/connectors/slack-ideas.js`, hook at the end of the Slack sync.
+2. Migration v42, `Ideas.addFromSource`, `src/connectors/slack-ideas.js`, hook at the end of the Slack sync.
 3. Settings, Sources toggle, Ideas card (link, context, author, "Reaction removed").
 
 ## Test plan

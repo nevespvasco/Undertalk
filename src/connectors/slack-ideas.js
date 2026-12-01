@@ -1,6 +1,6 @@
 'use strict';
 // Ideas from Slack: a message you react to with the idea emoji (default :bulb:, setting slack.ideaEmoji) is saved to Ideas with a link
-// back to the message and the channel name. docs/adr/0007-ideas-from-slack.md, specs/idea-slack-reactions/spec.md.
+// back to the message and the channel name. docs/adr/0014-ideas-from-slack.md, specs/idea-slack-reactions/spec.md.
 //
 // Read-only: only reactions.list, reactions.get, conversations.replies and the lists the channel sync already reads. Nothing is ever
 // written to Slack (no reaction, no message). It asks Slack, with YOUR user token (reactions.list shows the reactions of the token's own

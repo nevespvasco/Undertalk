@@ -1,5 +1,5 @@
 'use strict';
-// Ideas from Slack (specs/idea-slack-reactions/spec.md, docs/adr/0007-ideas-from-slack.md): a message you react to with the idea emoji
+// Ideas from Slack (specs/idea-slack-reactions/spec.md, docs/adr/0014-ideas-from-slack.md): a message you react to with the idea emoji
 // becomes an idea. Against a SIMULATED Slack server that follows the documented reactions.list / reactions.get / conversations
 // methods; nothing is run against the real Slack. Read-only: the test fails on any request that is not a read.
 const test = require('node:test');
