@@ -1,4 +1,4 @@
-# ADR 0003 — Slack: what is addressed to me (DMs, mentions, asks with no reply)
+# ADR 0006 — Slack: what is addressed to me (DMs, mentions, asks with no reply)
 
 - Status: accepted (2026-12-01)
 - Scope: issue #88. A new source kind `slack-me` (`src/connectors/slack-me.js`). No migration.

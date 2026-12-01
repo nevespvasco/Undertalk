@@ -1,7 +1,7 @@
 'use strict';
 // Slack, what is addressed to ME: direct messages (and group DMs) the person ticked, and the @mentions of them in the channels that are
 // already read. Always through a USER token (xoxp-) the person added on purpose; the app's own bot token is never used here. See
-// docs/adr/0003-slack-dms.md for the privacy model.
+// docs/adr/0006-slack-dms.md for the privacy model.
 //
 //   - Off unless a source of this kind exists. It starts at 'metadata' (who wrote, when, how many: no text) and stays on this computer.
 //   - A DM or group DM is read only when its id is in config.conversations. Nothing else of the person's DMs is ever asked for.
