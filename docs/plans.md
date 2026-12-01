@@ -178,8 +178,7 @@ and the after-Stop pass already cuts utterances where the speaker changes, word 
 - Exports (Markdown, SRT, VTT, Notion, Obsidian) may include a translation: one language, or original + translation.
 
 **Engine.** The configured OpenAI-compatible LLM (local Ollama by default; works with any of the supported servers).
-sherpa-onnx has no translation model, and Parakeet only transcribes. Later option: a local MT model (Opus-MT/Marian,
-CC BY 4.0, via onnxruntime) for offline translation without an LLM. Avoid NLLB (CC BY-NC).
+sherpa-onnx has no translation model, and Parakeet only transcribes. A local MT model (Opus-MT/Marian, via the onnxruntime-node the app already ships) was measured in `spikes/opus-mt/` and **not adopted for now**: the multilingual small model garbles English→Portuguese, the dedicated big one is 516 MB and Brazilian-leaning, none keeps glossary terms or names, and a local LLM does all of that at similar speed. See `docs/adr/0007-offline-translation-opus-mt.md` for the numbers and when to look again. Avoid NLLB (CC BY-NC).
 
 **Settings** (`src/core/settings.js`, validated like the others):
 ```js
