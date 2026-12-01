@@ -199,6 +199,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/projects', async ({ body }) => app.projects.create(object(body)));
   r('GET', '/api/projects/:id', async ({ params }) => app.projects.page(params.id));
   r('PATCH', '/api/projects/:id', async ({ params, body }) => app.projects.update(params.id, object(body)));
+  r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
+  r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
+  r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
