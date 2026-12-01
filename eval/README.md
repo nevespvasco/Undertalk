@@ -27,6 +27,8 @@ Hesitations (uh, um, mm-hmm…) and punctuation are dropped on both sides. The J
 | `ami-IS1009a` | AMI meeting IS1009a, headset mix (CC BY 4.0) | system | 4 | 14 min, real overlap, reference words from the manual annotations |
 | `libri-call` | Built from LibriSpeech dev-clean (CC BY 4.0) | mic + system | 1 + 3 | 5.6 min, 37 same-channel turn changes with less than 0.6 s of pause, some overlap |
 
+A European Portuguese set (`pt-pt-*`, not committed, not yet recorded) has its own page, `eval/ptpt/README.md`: `node eval/prepare.js --local-set <folder>`, `node eval/run.js --set pt-pt`, `node eval/ptpt.js`. Every run also prints the share of overlapped words and how many of them were lost or given to the wrong speaker.
+
 More AMI meetings: `node eval/prepare.js --ami IS1009a,ES2004a,TS3003a`. The AMI mirror is sometimes unavailable (HTTP 503).
 
 ## Configurations (`run.js`)

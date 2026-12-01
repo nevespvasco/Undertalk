@@ -141,6 +141,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
 
   // ---- people: merge proposals, merge, undo ----
+  // "These accounts are me": the user's own Slack and GitHub accounts, found from the tokens; the user confirms which are theirs
+  r('GET', '/api/me/accounts', async () => ({ ...(await app.myAccounts.detect()), saved: app.settings.get('myAccounts').accounts }));
+  r('POST', '/api/me/accounts', async ({ body }) => app.myAccounts.confirm(Array.isArray(object(body).accounts) ? object(body).accounts.map(String) : []));
   r('GET', '/api/people/proposals', async () => app.entities.proposals());
   r('POST', '/api/people/proposals/:id/:decision', async ({ params }) => app.entities.decide(Number(params.id), params.decision));
   r('POST', '/api/entities/:id/merge', async ({ params, body }) => app.entities.merge(params.id, String(object(body).into || '')));
@@ -239,6 +242,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
   r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  // the evening (src/brain/day.js WRAP); "move to tomorrow" only makes or moves a reminder
+  r('GET', '/api/day/wrap', async () => app.days.wrapUp());
+  r('POST', '/api/day/wrap/move', async ({ body }) => {
+    const b = object(body);
+    if (!b.assertionId && !b.reminderId) throw new HttpError(400, 'assertionId or reminderId is required');
+    if (b.assertionId && !app.assertions.get(String(b.assertionId))) throw new HttpError(404, 'not found');
+    return app.days.moveToTomorrow({ assertionId: b.assertionId ? String(b.assertionId) : null, reminderId: b.reminderId ? String(b.reminderId) : null, text: String(b.text || '') });
+  });
   r('POST', '/api/day/narrate', async ({ res }) => {
     if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
     const day = await app.days.build({ events: await todaysEvents() });

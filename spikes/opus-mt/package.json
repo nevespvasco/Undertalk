@@ -1,0 +1,12 @@
+{
+  "name": "opus-mt-spike",
+  "private": true,
+  "description": "Spike for ADR 0007: offline translation with Opus-MT (Marian) through onnxruntime, no LLM. Not part of the app.",
+  "dependencies": {
+    "@huggingface/transformers": "3.7.6"
+  },
+  "overrides": {
+    "onnxruntime-node": "1.31.1"
+  },
+  "type": "module"
+}

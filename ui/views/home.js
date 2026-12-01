@@ -174,7 +174,7 @@ function daySection(s) {
 }
 const dayFree = (free, l, next) => { const g = next && (free || []).find((f) => f.from === l.end && f.to === next.at); return g ? `<li class="muted small">${icon('clock', 'sm')} ${t('{n} min free', { n: g.minutes })}</li>` : ''; };
 function yourDay(day) {
-  return `<section class="panel your-day mb" aria-label="${t('Your day')}"><div class="panel-head"><h2>${icon('sun')} ${t('Your day')}</h2></div><div id="day-narr"></div><div class="day-grid">${day.sections.filter((s) => DAY_TITLES[s.id]).map(daySection).join('')}</div></section>`;
+  return `<section class="panel your-day mb" aria-label="${t('Your day')}"><div class="panel-head"><h2>${icon('sun')} ${t('Your day')}</h2><a class="link" href="#/wrapup">${t('Wrap up the day')} ${icon('chevright', 'sm')}</a></div><div id="day-narr"></div><div class="day-grid">${day.sections.filter((s) => DAY_TITLES[s.id]).map(daySection).join('')}</div></section>`;
 }
 // optional: a few lines from the AI, each statement citing the numbered facts it rests on (off unless switched on in Settings › AI)
 async function narrateDay(main, alive) {

@@ -403,7 +403,7 @@ test('more actions, same gate: a webhook with the exact payload, and a note writ
   assert.throws(() => app.actions.propose('obsidian.note', { assertion: a }), /not connected/);
   app.settings.update({ webhooks: [{ id: 'w1', name: 'My n8n', url: `http://127.0.0.1:${srv.address().port}/hook`, secret: 's3cret' }], obsidian: { ...app.settings.get('obsidian'), vaultPath: vault } });
   const kinds = app.actions.kinds().filter((k) => k.ready).map((k) => k.kind).sort();
-  assert.deepEqual(kinds, ['obsidian.note', 'webhook.post']);
+  assert.deepEqual(kinds, ['obsidian.daily', 'obsidian.note', 'webhook.post']);
   // webhook: shown with its host, the secret is never in the arguments, nothing is sent until approved
   const w = app.actions.propose('webhook.post', { assertion: a, note: null }, { assertionId: a.id });
   assert.match(w.title, /My n8n.? \(127\.0\.0\.1:\d+\)/);
