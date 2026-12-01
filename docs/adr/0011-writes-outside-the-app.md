@@ -1,4 +1,4 @@
-# ADR 0008 — Writes outside the app: off by default, one approval per write, shown before it happens
+# ADR 0011 — Writes outside the app: off by default, one approval per write, shown before it happens
 
 - Status: accepted (2026-12-01)
 - Issues: #97 (tick a task at its source), #103 (keep a project note up to date), #110 (post a meeting's summary to Slack); parts of #71, #72, #74

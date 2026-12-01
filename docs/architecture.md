@@ -19,7 +19,7 @@ src/llm/                OpenAI-compatible streaming client, prompts, map-reduce 
 src/knowledge/          tags, action items, snippets, topics + correlation graph, glossary, people, analytics, unified search,
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader
-src/brain/               what the app does with what it knows; `actions*.js` are the proposals that reach outside (approved one by one), `writes.js` / `vault-write.js` the shared write helpers (docs/adr/0008-writes-outside-the-app.md)
+src/brain/               what the app does with what it knows; `actions*.js` are the proposals that reach outside (approved one by one), `writes.js` / `vault-write.js` the shared write helpers (docs/adr/0011-writes-outside-the-app.md)
 src/integrations/       Notion, Linear, Obsidian, webhooks, and the service that sends meetings out / brings them in
 src/meetings/           iCalendar parser (RRULE/TZ/overrides), Google Calendar (OAuth loopback + PKCE), meeting detector
 src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations)

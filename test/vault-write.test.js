@@ -1,5 +1,5 @@
 'use strict';
-// Ticking a task at its source (specs/task-write-back/spec.md, docs/adr/0008-writes-outside-the-app.md): the checkbox of one line of a vault
+// Ticking a task at its source (specs/task-write-back/spec.md, docs/adr/0011-writes-outside-the-app.md): the checkbox of one line of a vault
 // file, proposed, shown as a diff, applied only on approval and only if the line is still what was read.
 const test = require('node:test');
 const assert = require('node:assert/strict');
