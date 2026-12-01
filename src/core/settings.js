@@ -115,6 +115,7 @@ const DEFAULTS = {
   rerank: false,                 // let the AI server order the excerpts for a question by how well each answers it (one extra request per question)
   dayNarration: false,           // "Your day" on Today: an AI phrases the day's numbered facts in a few lines (off by default; only what may reach the server is given, src/brain/day.js)
   autoAssertions: true,          // after a meeting, look for decisions and commitments (each one a suggestion with its quote; nothing is accepted by itself)
+  autoAsks: true,                // what is asked of me in Slack DMs and mentions and in GitHub comments becomes a suggested task, each with its quote; only with what the access grant lets this AI server read (src/brain/asks.js)
   autoRemote: false,             // what runs by itself after a meeting (enhanced notes when autoSummarize, topics/terms/action items, decisions and commitments) also goes to an AI server that is NOT on this computer; off = only to a server on this computer (what the person starts by hand is not affected; names have their own speakerNamesFromTranscript)
   embeddingModel: '',            // an embedding model on the AI server (e.g. embeddinggemma): search by meaning as well as by words; '' = words only (src/search)
   startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list)

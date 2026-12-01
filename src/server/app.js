@@ -70,6 +70,7 @@ const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
 const { Inbox } = require('../brain/inbox');
+const { Asks, LOOKBACK_DAYS } = require('../brain/asks');
 const { Reviews } = require('../brain/review');
 const { Days } = require('../brain/day');
 const { Digest } = require('../brain/digest');
@@ -318,6 +319,27 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
   const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });
+  // Asks made to me in Slack and GitHub, offered as suggested tasks with the words they rest on (src/brain/asks.js,
+  // docs/adr/0012-ask-suggestions.md). Only on items the grant lets this AI server read; accepting a suggestion is what makes a task.
+  const myGithubLogin = () => (settings.get('myAccounts').accounts || []).map((a) => /^github:(.+)$/i.exec(String(a))?.[1]).find(Boolean) || '';
+  const asks = new Asks({ db: conn, items, tasks, llm: scheduler.client('background'), can, llmConfig: () => settings.get('llm'), bus, myLogin: myGithubLogin,
+    isMine: (m, kind) => (kind === 'github' ? knowledge.entities.isMyAccount(`github:${m.who}`) : !!settings.get('userName') && m.who.trim().toLowerCase() === String(settings.get('userName')).trim().toLowerCase()) });
+  runner.register('source.asks', async ({ sourceId }, { signal }) => {
+    if (!settings.get('autoAsks') || !ai.configured() || !autoSendAllowed()) return { skipped: 'off' };
+    const src = items.source(sourceId);
+    if (!src || !src.enabled || !['slack-me', 'github'].includes(src.kind)) return { skipped: 'not a source of asks' };
+    let added = 0;
+    const since = Date.now() - LOOKBACK_DAYS * 86_400_000;
+    for (const r of conn.prepare('SELECT id FROM items WHERE source_id = ? AND deleted_at IS NULL AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 60').all(sourceId, since)) added += (await asks.scanItem(r.id, { signal })).added || 0;
+    return { added };
+  });
+  // after a source was read, look at what is new in the ones that hold asks; a narrowed grant forgets what rested on the words it dropped
+  bus.subscribe((e) => {
+    if (e.type !== 'sources.changed') return;
+    try { asks.prune(); } catch { /* closing */ }
+    const src = e.data?.id && items.source(e.data.id);
+    if (src?.enabled && ['slack-me', 'github'].includes(src.kind) && settings.get('autoAsks')) { try { runner.enqueue('source.asks', { sourceId: src.id }, { key: src.id, maxAttempts: 2 }); } catch { /* closing */ } }
+  });
   // Ask AI reaches the whole workspace, not only meetings (src/llm/workspace.js)
   ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar, dictations: dictationHistory };
   const supersession = new Supersession({ db: conn, assertions });
@@ -344,7 +366,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail rules look at what a sync just brought (cheap: only threads changed since the last look)
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
-  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
+  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter, asks });
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
   const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
@@ -475,7 +497,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk

@@ -42,6 +42,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Assertion | A decision, commitment, task, fact or idea derived from content. |
 | Promise / commitment | Something someone said they would do; may need user acceptance. |
 | Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
+| Ask (suggestion) | Something someone asked of me in a Slack DM or mention or a GitHub comment, offered in the Inbox as a possible task with the exact words it rests on and who asked. Becomes a task only when accepted (`docs/adr/0012-ask-suggestions.md`). |
 | Provenance | Where a derived row came from (item, span, quote, actor, model). |
 | Edge | Typed link between entities and items (attended, mentions, …). |
 | Glossary (in-app) | Terms extracted or saved for a person/project — not this file. |
