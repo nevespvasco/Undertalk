@@ -21,6 +21,7 @@ export const DOORS = [
     sections: [{ links: [
       L('#/', 'Home', 'home', ['home']),
       L('#/inbox', 'Inbox', 'inbox', ['inbox'], { count: 'inbox' }),
+      L('#/tasks', 'Tasks', 'list', ['tasks'], { title: 'Everything left to do, from every source' }),
       L('#/promises', 'Promises', 'check', ['promises']),
       L('#/review', 'Weekly review', 'clock', ['review']),
       L('#/calendar', 'Calendar', 'calendar', ['calendar']),
