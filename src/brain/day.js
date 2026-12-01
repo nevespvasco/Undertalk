@@ -60,7 +60,7 @@ function waiting(ctx) {
   const covered = new Set(mine.map((a) => a.id));
   for (const a of mine) {
     const tag = a.dueAt < ctx.dayStart ? 'overdue' : 'today';
-    out.push({ text: a.text, tag, at: a.dueAt, to: a.to?.name || '', ...assertionSource(a), fact: `You owe${a.to?.name ? ` ${a.to.name}` : ''}, ${tag === 'overdue' ? 'overdue' : 'due today'}: ${a.text}.` });
+    out.push({ text: a.text, tag, at: a.dueAt, to: a.to?.name || '', promiseId: a.id, ...assertionSource(a), fact: `You owe${a.to?.name ? ` ${a.to.name}` : ''}, ${tag === 'overdue' ? 'overdue' : 'due today'}: ${a.text}.` });
   }
   for (const r of ctx.reminders.pending()) {
     if (r.assertionId && covered.has(r.assertionId)) continue;
@@ -107,6 +107,21 @@ const SECTIONS = [
   { id: 'review', build: review },
 ];
 
+// ---- the evening: "Wrap up the day". Same ctx as the morning, facts only; each section is a function of the day's records ----
+// done        promises you closed today
+// promised    commitments that became yours today (accepted today), with to whom and when
+// open        what was on today's list and is not done: it may be moved to tomorrow (a reminder, nothing else; see Days.moveToTomorrow)
+// decisions   accepted today
+// noSummary   meetings of today that ended and have no summary yet
+const today = (ms, ctx) => ms != null && ms >= ctx.dayStart && ms < ctx.dayEnd;
+const WRAP = [
+  { id: 'done', build: (ctx) => ctx.assertions.list({ state: 'done', kind: 'commitment', limit: 500 }).filter((a) => today(a.decidedAt, ctx)).map((a) => ({ text: a.text, at: a.decidedAt, to: a.to?.name || '', ...assertionSource(a) })) },
+  { id: 'promised', build: (ctx) => ctx.assertions.open().mine.filter((a) => today(a.decidedAt, ctx) || today(a.occurredAt, ctx)).map((a) => ({ text: a.text, to: a.to?.name || '', at: a.dueAt, ...assertionSource(a) })) },
+  { id: 'open', build: (ctx) => waiting(ctx).filter((l) => l.tag === 'today' || l.tag === 'overdue' || l.tag === 'reminder').map((l) => ({ ...l, move: l.promiseId ? { assertionId: l.promiseId } : { reminderId: l.ref.id, text: l.text } })) },
+  { id: 'decisions', build: (ctx) => ctx.assertions.list({ state: 'accepted', kind: 'decision', limit: 200 }).filter((a) => today(a.decidedAt || a.occurredAt, ctx)).map((a) => ({ text: a.text, at: a.decidedAt || a.occurredAt, ...assertionSource(a) })) },
+  { id: 'noSummary', build: (ctx) => ctx.notes.list({ limit: 200 }).filter((n) => today(n.startedAt || n.createdAt, ctx) && n.status === 'done' && !String(n.summary || '').trim()).map((n) => ({ text: n.title || '', at: n.startedAt || n.createdAt, source: { kind: 'meeting', id: n.id, uri: `#/note/${n.id}` }, ref: { kind: 'note', id: n.id } })) },
+];
+
 class Days {
   constructor({ notes, assertions, inbox, reminders, projects, items = null, settings = null, mayShare = () => true, now = () => Date.now() }) {
     Object.assign(this, { notes, assertions, inbox, reminders, projects, items, settings, mayShare, now });
@@ -126,6 +141,24 @@ class Days {
       sections.push(sec);
     }
     return { date: dayStart, generatedAt: now, sections, empty: !sections.length };
+  }
+
+  async wrapUp() {
+    const now = this.now(), dayStart = dayStartOf(now);
+    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events: [], notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items };
+    const sections = [];
+    for (const s of WRAP) {
+      let lines = [];
+      try { lines = (await s.build(ctx)) || []; } catch { lines = []; }
+      if (lines.length) sections.push({ id: s.id, lines });
+    }
+    return { date: dayStart, generatedAt: now, sections, empty: !sections.length };
+  }
+
+  // "Move to tomorrow": a reminder for tomorrow morning, and nothing else. It never touches the promise, the vault, GitHub or Linear.
+  moveToTomorrow({ assertionId = null, reminderId = null, text = '' } = {}) {
+    const at = dayStartOf(this.now()) + DAY + 9 * 3600_000;
+    return this.reminders.defer({ assertionId, reminderId, text, dueAt: at });
   }
 
   // A model phrases the facts; see narrate(). Only a server on this computer sees what has no grant of its own.
@@ -159,4 +192,4 @@ async function narrate(llm, day, { mayShare = () => true, local = false, sourceO
   return { text, facts: facts.map(({ n, text: t, ref }) => ({ n, text: t, ref })) };
 }
 
-module.exports = { Days, SECTIONS, factsOf, narrate };
+module.exports = { Days, SECTIONS, WRAP, factsOf, narrate };

@@ -316,6 +316,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
   const ideas = new Ideas({ db: conn, projects, knowledge });
+  dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0006-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
   const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });

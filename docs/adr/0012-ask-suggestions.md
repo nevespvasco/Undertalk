@@ -13,7 +13,7 @@ about something private, and a DM is kept on this computer by default.
 ## Decision
 
 - **Same contract, own table.** `src/brain/asks.js` reuses `locate` / `fold` from `extract.js`. Suggestions live in `task_suggestions`
-  (migration **v39**), not in `assertions`: an ask rests on a message of an *item* (no note, no segment), and `assertions` is read by the
+  (migration **v40**), not in `assertions`: an ask rests on a message of an *item* (no note, no segment), and `assertions` is read by the
   Promises page, reminders and MCP. Accepting calls `Tasks.add` (owner me), so the task list stays the one place tasks live.
 - **What may be read is decided before any text leaves.** The source must be enabled and pass `can(source, 'read.body')` and
   `can(source, 'ai.remote', { item, llmConfig })`; the item's own reach counts; the never-read list is applied again. A DM source is
@@ -29,7 +29,7 @@ about something private, and a DM is kept on this computer by default.
 
 ## Consequences
 
-- A new, small table pair; the next migration must use a number above v39 (open PRs also claim v39 to v41: whoever merges second
+- A new, small table pair; the next migration must use a number above v40 (open PRs #136, #137 and #139 also claim v39 to v41: whoever merges second
   renumbers, see the PR).
 - Tasks made from an ask carry `meta.asker`, `meta.quote` and a link to the item (read from the table; `Tasks.list` does one extra query).
 - Suggestions are not served over MCP (manual tasks are not `shareable`), and are not part of the day's narration (only a count in

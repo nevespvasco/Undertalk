@@ -95,6 +95,8 @@ const DEFAULTS = {
     model: 'auto',              // the speech model for dictation: 'auto' (the adviser's pick, see src/asr/choice.js) or the id of an installed one
     keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
+    ideaHotkey: '',             // a second shortcut: what is said is saved to Ideas instead of typed. Empty = off (specs/idea-voice-capture)
+    ideaSaveApp: false,         // keep the title of the window an idea was said over with the idea (off: it is not even asked)
   },
   userName: '',
   userEmail: '',
@@ -139,7 +141,7 @@ const DEFAULTS = {
   slack: { token: '', userToken: '' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
-  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '' },
+  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
   myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
@@ -224,11 +226,15 @@ function validate(key, value) {
       if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
       if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
       delete merged.live;   // the earlier on/off form of `typing`
+      if (typeof merged.ideaHotkey !== 'string' || merged.ideaHotkey.length > 80) merged.ideaHotkey = '';   // corrected, not refused (as above)
+      merged.ideaHotkey = merged.ideaHotkey.trim();
+      merged.ideaSaveApp = merged.ideaSaveApp === true;
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
     }
     if (key === 'digest') {
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.wrapTime)) throw new Error('digest.wrapTime must be a time like 17:30');
       if (merged.slackUser && !/^[UW][A-Z0-9]{6,}$/.test(merged.slackUser)) throw new Error('digest.slackUser must be your own Slack member id (like U012ABCDE)');
       if (/\.\.|^[/\\]|^[a-zA-Z]:|\0/.test(merged.dailyNote)) throw new Error('digest.dailyNote must be a path inside the vault');
     }

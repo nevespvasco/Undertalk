@@ -899,7 +899,12 @@ const MIGRATIONS = [
   CREATE INDEX ideas_project ON ideas(project_id);
   CREATE INDEX ideas_topic ON ideas(topic_id);
   `,
-  // v39: asks made to me, offered as suggested tasks (src/brain/asks.js, docs/adr/0012-ask-suggestions.md). A suggestion rests on one
+  // v39: an idea taken by voice may remember the window it was said over (docs/adr/0006-idea-voice-capture.md). Empty unless the person
+  // allowed it (dictation.ideaSaveApp); additive, existing rows get ''.
+  `
+  ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
+  `,
+  // v40: asks made to me, offered as suggested tasks (src/brain/asks.js, docs/adr/0012-ask-suggestions.md). A suggestion rests on one
   // message of an item (a Slack day, a GitHub issue): msg_key says which, quote is the exact words (checked in code against that
   // message), asker is who wrote them. It is only a suggestion until accepted; accepting makes a task in the task list (task_key) and
   // keeps this row for "who asked". A dismissed one keeps only its key (no words), so it is never offered again for that message.
