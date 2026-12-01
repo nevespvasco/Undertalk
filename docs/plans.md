@@ -14,7 +14,7 @@ Differences and what is left:
   Glossary terms and names: the meeting's hotword list (`src/asr/vocabulary.js`, at most 40 sent) goes into each translation batch, live or not, as words to keep as written. Live translation covers every language chosen: one queue, one request at a time, the backlog cut per language, and Stop catches each language up. The widget and the top-bar chip still show the first language only.
   Notes language per meeting: the note page has a "Write the notes in" choice next to Enhance / Regenerate (*Meeting's language*, the chosen languages, any other), kept per meeting in the browser's local storage (not in the database: no migration); the API takes `language` per run (`'meeting'` = the meeting's own language).
   Titles: translated on demand into `note_translations` (`field = 'title'`, stale by `src_hash` when the title changes) and shown under the title while a translation is on screen; exports that carry a translation use it. One request to the AI at a time covers lines, jobs, titles and summaries.
-  The widget shows each line with its translation under it (the translation alone when the setting says so); not run in the app by an agent.
+  The widget shows each line with its translation under it (the translation alone when the setting says so); the markup is `lineWords` in `ui/widget-lines.js` (tested), long words wrap so a phone-width window does not scroll sideways. With several live languages the widget follows the first one; the others are written to the note. Checked in a browser at 375 px by loading the served `widget.html` with the real stylesheet and the real `lineWords` markup; not run inside the Electron window by an agent.
 
 Where the speaker ideas come from: [wquguru/cicada](https://github.com/wquguru/cicada) at `8450cb9`. Its
 `Sources/Cicada/SpeakerID.swift` uses the same voice model as we do (WeSpeaker ResNet34-LM), but it groups voices live
@@ -178,8 +178,7 @@ and the after-Stop pass already cuts utterances where the speaker changes, word 
 - Exports (Markdown, SRT, VTT, Notion, Obsidian) may include a translation: one language, or original + translation.
 
 **Engine.** The configured OpenAI-compatible LLM (local Ollama by default; works with any of the supported servers).
-sherpa-onnx has no translation model, and Parakeet only transcribes. Later option: a local MT model (Opus-MT/Marian,
-CC BY 4.0, via onnxruntime) for offline translation without an LLM. Avoid NLLB (CC BY-NC).
+sherpa-onnx has no translation model, and Parakeet only transcribes. A local MT model (Opus-MT/Marian, via the onnxruntime-node the app already ships) was measured in `spikes/opus-mt/` and **not adopted for now**: the multilingual small model garbles English→Portuguese, the dedicated big one is 516 MB and Brazilian-leaning, none keeps glossary terms or names, and a local LLM does all of that at similar speed. See `docs/adr/0007-offline-translation-opus-mt.md` for the numbers and when to look again. Avoid NLLB (CC BY-NC).
 
 **Settings** (`src/core/settings.js`, validated like the others):
 ```js
