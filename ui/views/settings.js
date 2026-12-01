@@ -116,6 +116,23 @@ export async function render(main, { parts, alive = () => true }) {
       } catch (err) { msg(err.message, true); }
     };
   }
+  if (sec === 'account') {
+    const box = $('#me-accts', main);
+    const drawMine = async () => {
+      const r = await api('GET', '/api/me/accounts');
+      const mine = new Set(r.saved);
+      box.className = '';
+      box.innerHTML = `${r.accounts.length ? `<div class="stack">${r.accounts.map((a) => `<label class="row"><input type="checkbox" data-me="${esc(a.account)}" ${mine.has(a.account) || !r.confirmed ? 'checked' : ''}> <span>${esc(a.service === 'slack' ? 'Slack' : 'GitHub')} · ${esc(a.label)}</span> <span class="small muted">${esc(a.account)}</span></label>`).join('')}
+        <div class="row"><button class="btn primary" data-me-save>${t('These accounts are me')}</button><span class="small muted">${r.confirmed ? t('Confirmed.') : t('Not confirmed yet.')}</span></div></div>`
+        : `<div class="small muted">${t('No account found. Add a GitHub token or a Slack user token in Sources first.')}</div>`}
+        ${r.notes.map((n) => `<div class="small muted">${esc(n)}</div>`).join('')}`;
+    };
+    drawMine().catch((e) => { box.textContent = e.message; });
+    box.onclick = async (e) => {
+      if (!e.target.closest('[data-me-save]')) return;
+      try { await api('POST', '/api/me/accounts', { accounts: [...box.querySelectorAll('[data-me]:checked')].map((c) => c.dataset.me) }); done(t('Saved')); await drawMine(); } catch (err) { fail(err); }
+    };
+  }
   if (sec === 'account') api('GET', '/api/backup').then((b) => {
     const badge = $('#bk-state', main), detail = $('#bk-detail', main); if (!badge || !detail) return;
     badge.textContent = b.dir ? t('On') : t('Off');
@@ -153,6 +170,8 @@ const SECTION = {
         ${rowTip(t('Your email'), t('Used to tell internal from external meetings.'), `<input id="set-email" type="email" value="${esc(s.userEmail)}" placeholder="you@company.com">`)}
         ${rowTip(t('Company domains'), t('Attendees from other domains make a meeting “External”.'), `<input id="set-domains" value="${esc(s.myDomains)}" placeholder="company.com, company.pt">`)}
       </section>
+      <section class="panel"><div class="panel-head"><h3>${t('Your accounts')} ${tip(t('Your own Slack and GitHub accounts, found from the tokens you added. Confirm which are yours so “a mention of me” and “a review asked of me” can be told apart from other people’s. Slack needs a user token (xoxp-) for this: the app’s own token belongs to the app.'))}</h3></div>
+        <div id="me-accts" class="small muted">${t('Looking…')}</div></section>
       <section class="panel"><div class="panel-head"><h3>${t('Your data')}</h3></div>
         <div class="small muted">${t('There is no cloud account: everything stays on this computer.')}</div>
         <div class="stats-row mt-s"><div class="card stat"><b>${acc.stats.notes}</b><span>${t('Meetings')}</span></div><div class="card stat"><b>${acc.stats.segments}</b><span>${t('Transcript lines')}</span></div><div class="card stat"><b>${acc.stats.topics}</b><span>${t('Topics')}</span></div><div class="card stat"><b>${acc.stats.voices}</b><span>${t('Saved voices')}</span></div></div>
