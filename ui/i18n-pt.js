@@ -1825,7 +1825,6 @@ export const PT = {
   'Changes only one Undertalk block on the page you choose on the project page. Meetings kept on this computer are left out. Each update waits for your approval.': 'Altera só um bloco do Undertalk na página que escolher na página do projeto. As reuniões guardadas neste computador ficam de fora. Cada atualização espera pela sua aprovação.',
   'Keep a note up to date': 'Manter uma nota atualizada',
   "Undertalk can keep one block of a note up to date: meetings, decisions, open promises and people. Only the block between its markers is ever changed, nothing is written until you approve the exact change in the Inbox, and the source's access must allow it.": 'O Undertalk pode manter um bloco de uma nota atualizado: reuniões, decisões, promessas em aberto e pessoas. Só o bloco entre as suas marcas é alterado, nada é escrito até aprovar a alteração exata na Caixa de entrada, e o acesso da origem tem de o permitir.',
-  'Notion page': 'Página do Notion',
   'Propose an update': 'Propor uma atualização',
   'Connect an Obsidian vault or Notion first. Off by default.': 'Ligue primeiro um cofre do Obsidian ou o Notion. Desligado por omissão.',
   'Note or page': 'Nota ou página',
