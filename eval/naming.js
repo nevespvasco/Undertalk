@@ -12,10 +12,19 @@
 //   hard        all three together (late by 900 ms)
 //
 //   node eval/naming.js [--only ami-IS1009a] [--seeds 20] [--json]
+//
+// `--source transcript` measures the other naming source instead, names from what people say (src/speakers/transcript-names.js), on the
+// written dialogues of eval/naming-transcripts.json. Precision first: right - 2 x wrong is Cicada's score. By default the model's
+// answers are the scripted `reply` of each fixture (deterministic, no network); `--llm <url> --model <name> [--key <key>]` asks a
+// real OpenAI-compatible server instead (Ollama, llama.cpp...).
+//   node eval/naming.js --source transcript [--only intro-en,absent-en] [--json] [--llm http://127.0.0.1:11434/v1 --model qwen3]
 const fs = require('node:fs');
 const path = require('node:path');
 const { nameFromEvents } = require('../src/meet/names');
 const { namingAccuracy } = require('./metrics');
+const { nameKey } = require('../src/meet/protocol');
+const { buildTranscript, parseNames } = require('../src/speakers/transcript-names');
+const { speakerNamesMessages } = require('../src/llm/prompts');
 
 const DATA = path.join(__dirname, '..', '.eval', 'data');
 const PRIOR_LAG = 500;
@@ -91,8 +100,70 @@ function run({ only = [], seeds = 20 } = {}) {
   return out;
 }
 
+// ---- names from the transcript: written dialogues ----
+const FIXTURES = path.join(__dirname, 'naming-transcripts.json');
+const voiceOf = (who) => (who === 'ME' ? 'm1' : who === '?' ? null : who.toLowerCase());   // S1 -> s1
+
+// -> { id, case, language, right, wrong, missed, named: [{ tag, name, truth, verdict }], refuted }
+// `ask(messages, fixture)` -> the model's reply text; the default is the fixture's scripted reply.
+async function scoreFixture(fx, ask = async (_m, f) => JSON.stringify(f.reply)) {
+  const segs = fx.lines.map((l, i) => ({ id: i + 1, startMs: i * 4000, endMs: i * 4000 + 3000, speaker: l.who === 'ME' ? 'me' : 'them', speakerId: voiceOf(l.who), speakerName: '', text: l.text }));
+  const tags = [...new Set(fx.lines.map((l) => l.who).filter((w) => /^S\d+$/.test(w)))];
+  const built = buildTranscript(segs, tags.map((t) => ({ speakerId: voiceOf(t), name: '' })), { userName: fx.userName || '' });
+  let reply = '';
+  try { reply = await ask(speakerNamesMessages(built), fx); } catch (e) { reply = ''; }
+  const { found, refuted } = parseNames(reply, built);
+  const byTag = new Map(found.map((f) => [f.speakerId.toUpperCase(), f.name]));
+  let right = 0, wrong = 0, missed = 0;
+  const named = [];
+  for (const tag of tags) {
+    const truth = fx.truth[tag] ?? null, name = byTag.get(tag) || null;
+    let verdict;
+    if (name && truth && nameKey(name) === nameKey(truth)) { right++; verdict = 'right'; }
+    else if (name) { wrong++; verdict = 'wrong'; }
+    else if (truth) { missed++; verdict = 'missed'; }
+    else verdict = 'none';
+    named.push({ tag, name, truth, verdict });
+  }
+  return { id: fx.id, case: fx.case, language: fx.language, right, wrong, missed, named, refuted: refuted.map((r) => `${r.speakerId}:${r.name}:${r.reason}`) };
+}
+
+// precision = right / (right + wrong); recall = right / (right + missed); score = right - 2 x wrong (Cicada)
+function summarize(rows) {
+  const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
+  const right = sum('right'), wrong = sum('wrong'), missed = sum('missed');
+  return { fixtures: rows.length, right, wrong, missed, precision: right + wrong ? right / (right + wrong) : null, recall: right + missed ? right / (right + missed) : null, score: right - 2 * wrong };
+}
+
+function fixtures({ only = [], file = FIXTURES } = {}) {
+  return JSON.parse(fs.readFileSync(file, 'utf8')).fixtures.filter((f) => !only.length || only.includes(f.id));
+}
+
+async function runTranscript({ only = [], ask, file } = {}) {
+  const rows = [];
+  for (const fx of fixtures({ only, file })) rows.push(await scoreFixture(fx, ask));
+  return { rows, total: summarize(rows) };
+}
+
+async function mainTranscript(arg) {
+  let ask;
+  if (arg('llm', '')) {
+    const { LlmClient } = require('../src/llm/client');
+    const llm = new LlmClient(() => ({ baseUrl: arg('llm'), model: arg('model', ''), apiKey: arg('key', '') }));
+    ask = (messages) => llm.complete(messages, { task: 'speaker-names', temperature: 0.1, maxTokens: 400, reasoning: 'off' });
+  }
+  const { rows, total } = await runTranscript({ only: arg('only', '') ? arg('only').split(',') : [], ask });
+  if (process.argv.includes('--json')) { console.log(JSON.stringify({ rows, total }, null, 1)); return; }
+  console.log(`names from the transcript (${ask ? `model ${arg('model', '') || arg('llm')}` : 'scripted replies'})`);
+  console.log('fixture'.padEnd(22), 'right wrong missed  named');
+  for (const r of rows) console.log(r.id.padEnd(22), String(r.right).padStart(5), String(r.wrong).padStart(5), String(r.missed).padStart(6), ' ', r.named.map((n) => `${n.tag}=${n.name || '-'}(${n.verdict})`).join(' '));
+  const pct = (x) => (x == null ? 'n/a' : `${(x * 100).toFixed(0)}%`);
+  console.log(`precision ${pct(total.precision)}, recall ${pct(total.recall)}, right - 2 x wrong = ${total.score} (${total.right} right, ${total.wrong} wrong, ${total.missed} missed)`);
+}
+
 if (require.main === module) {
   const arg = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
+  if (arg('source', 'audio') === 'transcript') { mainTranscript(arg).catch((e) => { console.error(e.message); process.exit(1); }); return; }
   const rows = run({ only: arg('only', '') ? arg('only').split(',') : [], seeds: Number(arg('seeds', 20)) });
   if (!rows.length) { console.error('no recordings: run `node eval/prepare.js` first'); process.exit(1); }
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1));
@@ -104,4 +175,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { turnsOf, simulate, run };
+module.exports = { turnsOf, simulate, run, scoreFixture, summarize, runTranscript, fixtures };
