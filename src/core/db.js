@@ -879,6 +879,26 @@ const MIGRATIONS = [
   );
   CREATE INDEX project_bindings_source ON project_bindings(source_id);
   `,
+  // v38: ideas (src/brain/ideas.js, docs/adr/0005-ideas.md). The person's own short notes: origin says where it came from, project_id and
+  // topic_id are optional links (the idea stays if either is deleted), status is open / promoted / dropped, and a promoted idea records
+  // what it became (promoted_kind task or project, promoted_to the project's id; a task has no id until the task list is wired).
+  `
+  CREATE TABLE ideas (
+    id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'typed' CHECK (origin IN ('typed', 'voice', 'slack', 'meeting')),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'promoted', 'dropped')),
+    project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    topic_id TEXT REFERENCES topics(id) ON DELETE SET NULL,
+    promoted_kind TEXT CHECK (promoted_kind IN ('task', 'project')),
+    promoted_to TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ideas_status ON ideas(status, created_at DESC);
+  CREATE INDEX ideas_project ON ideas(project_id);
+  CREATE INDEX ideas_topic ON ideas(topic_id);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after
