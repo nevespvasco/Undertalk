@@ -111,7 +111,7 @@ class Tasks {
   }
 
   // The edit that would put this task's state into its own source (an action to propose, never run here): { kind, input } or null when the
-  // source cannot be written or its grant does not allow it (src/brain/actions-vault.js; docs/adr/0006-writes-outside-the-app.md).
+  // source cannot be written or its grant does not allow it (src/brain/actions-vault.js; docs/adr/0008-writes-outside-the-app.md).
   writeBack(key, done) {
     const task = this.find(key);
     const a = task && this.adapters.get(task.source);
@@ -169,7 +169,7 @@ function promiseAdapter({ assertions, notes = null, shared = null }) {
 // Checkbox tasks read from a vault or folder (`items.meta.tasks`, src/connectors/tasks.js). The words stay in the item; this reads them
 // live, so a source that is switched off or narrowed (no body kept) contributes nothing. The ref is the file and the words, not the line.
 // Done here only, unless the source's grant lists `vault.checkTask`: then ticking also PROPOSES the edit of the line (`writeInput`, #97,
-// docs/adr/0006-writes-outside-the-app.md); nothing is written until it is approved. Shareable only by both of that source's grants.
+// docs/adr/0008-writes-outside-the-app.md); nothing is written until it is approved. Shareable only by both of that source's grants.
 function obsidianAdapter({ items, can }) {
   // every task line of every readable vault item: { it, src, x, ref }
   const each = (fn) => {

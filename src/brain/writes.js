@@ -1,5 +1,5 @@
 'use strict';
-// What every write OUTSIDE the app shares (docs/adr/0006-writes-outside-the-app.md): the list of kinds that can never run by themselves,
+// What every write OUTSIDE the app shares (docs/adr/0008-writes-outside-the-app.md): the list of kinds that can never run by themselves,
 // the atomic file write, and a small diff to show before approval. Pure helpers; nothing here decides who may write (that is
 // `can(source, 'action.<kind>')` in src/access/grants.js, checked when a proposal is made and again when it runs).
 const fs = require('node:fs');

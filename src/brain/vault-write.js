@@ -1,5 +1,5 @@
 'use strict';
-// The one edit Undertalk makes to a vault file: the checkbox of one task line (docs/adr/0006-writes-outside-the-app.md). Everything
+// The one edit Undertalk makes to a vault file: the checkbox of one task line (docs/adr/0008-writes-outside-the-app.md). Everything
 // else in the file stays byte for byte: line endings (CRLF or LF, per line), a byte-order mark, tabs, the last line without a newline.
 // The file is handled as text only to find the line; the text is UTF-8 or the file is refused.
 const fs = require('node:fs');

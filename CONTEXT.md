@@ -41,7 +41,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Assertion | A decision, commitment, task, fact or idea derived from content. |
 | Promise / commitment | Something someone said they would do; may need user acceptance. |
 | Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
-| Write-back (outside write) | An action that changes something outside Undertalk (a line of a vault file, a Notion block, a Slack message). Off per source until switched on, one approval each, shown first, logged; never automatic (`docs/adr/0006-writes-outside-the-app.md`). |
+| Write-back (outside write) | An action that changes something outside Undertalk (a line of a vault file, a Notion block, a Slack message). Off per source until switched on, one approval each, shown first, logged; never automatic (`docs/adr/0008-writes-outside-the-app.md`). |
 | Provenance | Where a derived row came from (item, span, quote, actor, model). |
 | Edge | Typed link between entities and items (attended, mentions, …). |
 | Glossary (in-app) | Terms extracted or saved for a person/project — not this file. |
