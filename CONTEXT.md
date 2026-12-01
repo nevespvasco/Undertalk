@@ -19,6 +19,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Project page | The living page of a project: what changed since your last visit, what is open, people, timeline by source, optional AI status from its facts (`src/brain/project-page.js`). |
 | Project suggestion | A project the Inbox proposes from structure that already exists (vault folders, project notes, Notion project rows, active repositories); accept, edit or dismiss (`src/brain/project-suggestions.js`). |
+| Morning digest | Your day brought to the person at a set time (`src/brain/digest.js`): a counts-only notification, plus optional *proposed* copies to the Obsidian daily note and a Slack message to themselves, each approved in the Inbox (ADR 0007). |
+| Wrap up the day | The evening view (`Days.wrapUp`, `src/brain/day.js`): done, promised today, still open (can move to tomorrow as a reminder only), decisions, meetings with no summary. Optional counts-only notification. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
 ## Speech and speakers
@@ -58,7 +60,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
 | Private | User intent that content must not leave; enforced through grants / `can(...)`. |
 | `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
-| MCP (Undertalk server) | Read-only tools so other apps can query the brain; never private sources, never unaccepted promises. |
+| MCP (Undertalk server) | Read-only tools (search, people, promises, tasks, projects, the day) so other apps can query the brain; never private sources, never unaccepted promises. |
 
 ## Integrations (product sense)
 

@@ -82,3 +82,30 @@ test('scoreTime runs end to end on words', () => {
   const s = scoreTime(ref, ref.map((w) => ({ ...w, speaker: w.speaker.toLowerCase() })));
   near(s.der, 0); near(s.werOutOverlap, 0);
 });
+
+test('overlapLoss: share of overlapped speech, words lost and words given to the wrong speaker inside it', () => {
+  const { overlapLoss } = require('../eval/metrics');
+  // A talks 0-10 (10 words), B talks 5-10 over A (5 words): 5 s of 15 s of speech overlap, A's last 5 and B's 5 words sit inside
+  const ref = [...mk('A', 'a1 a2 a3 a4 a5 a6 a7 a8 a9 a10', 0), ...mk('B', 'b1 b2 b3 b4 b5', 5)];
+  assert.equal(overlapLoss(ref, ref).lostWords, 0);
+  assert.equal(overlapLoss(ref, ref).misattributedWords, 0);
+  const o = overlapLoss(ref, ref);
+  assert.equal(o.overlapWords, 10);
+  near(o.overlapShareWords, 10 / 15);
+  near(o.overlapShareTime, 5 / 10); // 5 s overlap of the 10 s the conversation lasts
+  // B's words all vanish (lost) and two of A's words in the overlap go to a third speaker (misattributed)
+  const hyp = ref.filter((w) => w.speaker === 'A').map((w) => (w.word === 'a8' || w.word === 'a9' ? { ...w, speaker: 'Z' } : w));
+  const r = overlapLoss(ref, hyp);
+  assert.equal(r.lostWords, 5);
+  assert.equal(r.misattributedWords, 2);
+  near(r.lostShare, 0.5); near(r.misattributedShare, 0.2);
+});
+
+test('overlapLoss without any overlap reports zero share and null rates', () => {
+  const { overlapLoss } = require('../eval/metrics');
+  const ref = [...mk('A', 'x y z', 0), ...mk('B', 'p q', 10)];
+  const r = overlapLoss(ref, ref);
+  assert.equal(r.overlapWords, 0);
+  assert.equal(r.lostShare, null);
+  assert.equal(r.overlapShareTime, 0);
+});

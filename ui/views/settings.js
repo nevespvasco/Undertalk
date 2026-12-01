@@ -116,6 +116,23 @@ export async function render(main, { parts, alive = () => true }) {
       } catch (err) { msg(err.message, true); }
     };
   }
+  if (sec === 'account') {
+    const box = $('#me-accts', main);
+    const drawMine = async () => {
+      const r = await api('GET', '/api/me/accounts');
+      const mine = new Set(r.saved);
+      box.className = '';
+      box.innerHTML = `${r.accounts.length ? `<div class="stack">${r.accounts.map((a) => `<label class="row"><input type="checkbox" data-me="${esc(a.account)}" ${mine.has(a.account) || !r.confirmed ? 'checked' : ''}> <span>${esc(a.service === 'slack' ? 'Slack' : 'GitHub')} · ${esc(a.label)}</span> <span class="small muted">${esc(a.account)}</span></label>`).join('')}
+        <div class="row"><button class="btn primary" data-me-save>${t('These accounts are me')}</button><span class="small muted">${r.confirmed ? t('Confirmed.') : t('Not confirmed yet.')}</span></div></div>`
+        : `<div class="small muted">${t('No account found. Add a GitHub token or a Slack user token in Sources first.')}</div>`}
+        ${r.notes.map((n) => `<div class="small muted">${esc(n)}</div>`).join('')}`;
+    };
+    drawMine().catch((e) => { box.textContent = e.message; });
+    box.onclick = async (e) => {
+      if (!e.target.closest('[data-me-save]')) return;
+      try { await api('POST', '/api/me/accounts', { accounts: [...box.querySelectorAll('[data-me]:checked')].map((c) => c.dataset.me) }); done(t('Saved')); await drawMine(); } catch (err) { fail(err); }
+    };
+  }
   if (sec === 'account') api('GET', '/api/backup').then((b) => {
     const badge = $('#bk-state', main), detail = $('#bk-detail', main); if (!badge || !detail) return;
     badge.textContent = b.dir ? t('On') : t('Off');
@@ -153,6 +170,8 @@ const SECTION = {
         ${rowTip(t('Your email'), t('Used to tell internal from external meetings.'), `<input id="set-email" type="email" value="${esc(s.userEmail)}" placeholder="you@company.com">`)}
         ${rowTip(t('Company domains'), t('Attendees from other domains make a meeting “External”.'), `<input id="set-domains" value="${esc(s.myDomains)}" placeholder="company.com, company.pt">`)}
       </section>
+      <section class="panel"><div class="panel-head"><h3>${t('Your accounts')} ${tip(t('Your own Slack and GitHub accounts, found from the tokens you added. Confirm which are yours so “a mention of me” and “a review asked of me” can be told apart from other people’s. Slack needs a user token (xoxp-) for this: the app’s own token belongs to the app.'))}</h3></div>
+        <div id="me-accts" class="small muted">${t('Looking…')}</div></section>
       <section class="panel"><div class="panel-head"><h3>${t('Your data')}</h3></div>
         <div class="small muted">${t('There is no cloud account: everything stays on this computer.')}</div>
         <div class="stats-row mt-s"><div class="card stat"><b>${acc.stats.notes}</b><span>${t('Meetings')}</span></div><div class="card stat"><b>${acc.stats.segments}</b><span>${t('Transcript lines')}</span></div><div class="card stat"><b>${acc.stats.topics}</b><span>${t('Topics')}</span></div><div class="card stat"><b>${acc.stats.voices}</b><span>${t('Saved voices')}</span></div></div>
@@ -311,6 +330,16 @@ const SECTION = {
         ${togTip('set-dayNarration', S.settings.dayNarration, t('Phrase “Your day” with the AI'), t('Today shows the facts of your day, each opening its source. On: the AI also writes a few lines from those facts, citing them. What may not leave this computer is never given to a server elsewhere.'))}
         ${togTip('set-assertions', S.settings.autoAssertions, t('Look for decisions and commitments'), t('After each meeting the AI reads the whole transcript and suggests the decisions and promises in it, each with its quote. Nothing is accepted by itself.'))}
         ${togTip('set-autoremote', S.settings.autoRemote, t('Also send to an AI server that is not on this computer'), t('Off: what runs by itself after a meeting (enhanced notes, topics and action items, decisions and commitments) only uses an AI server on this computer. On: the whole transcript of every meeting is sent to your server by itself. What you start yourself is always sent.'))}</section>
+      <section class="panel"><div class="panel-head"><h3>${t('Morning digest')} ${tip(t('At the time you set, a notification says how many meetings and things are waiting (numbers only). Copying it to your daily note or to Slack writes outside Undertalk, so each is off until you turn it on, and each time you are shown exactly what would be written or sent and must approve it in the Inbox.'))}</h3></div>
+        ${togTip('dg-enabled', S.settings.digest.enabled, t('Tell me about my day at a set time'), t('A notification with counts only. Click it to open Your day. If the computer was asleep at that time, it comes once when it wakes.'))}
+        ${field('dg-time', t('Time'), `<input type="time" id="dg-time" value="${esc(S.settings.digest.time)}">`)}
+        ${togTip('dg-weekdays', S.settings.digest.weekdaysOnly, t('Weekdays only'), '')}
+        ${togTip('dg-wrap', S.settings.digest.wrap, t('Tell me when it is time to wrap up the day'), t('An evening notification with counts only. Click it to see what got done, what you promised and what is still open.'))}
+        ${field('dg-wraptime', t('Wrap-up time'), `<input type="time" id="dg-wraptime" value="${esc(S.settings.digest.wrapTime)}">`)}
+        ${togTip('dg-obsidian', S.settings.digest.obsidian, t('Offer to copy it into my Obsidian daily note'), t('Proposes the digest for your approval. Only a block between <!-- undertalk:day --> markers is written; the rest of the note is never changed. Needs the Obsidian vault in Integrations.'))}
+        ${field('dg-note', t('Daily note path in the vault'), `<input id="dg-note" value="${esc(S.settings.digest.dailyNote)}" placeholder="Daily/YYYY-MM-DD" autocomplete="off" spellcheck="false">`)}
+        ${togTip('dg-slack', S.settings.digest.slack, t('Offer to send it to me on Slack'), t('Proposes a message to you for your approval, through your own Slack app. Only counts and lines from sources you allow to be shared are included.'))}
+        ${field('dg-slackuser', t('My Slack member id'), `<input id="dg-slackuser" value="${esc(S.settings.digest.slackUser)}" placeholder="U012ABCDE" autocomplete="off" spellcheck="false">`)}</section>
       <section class="panel"><div class="panel-head"><h3>${t('Search by meaning')} ${tip(t('Name an embedding model and search finds notes by what they mean, not only by the words in them. For Ollama: pull one (for example embeddinggemma or qwen3-embedding) and type its name. Leave it empty to search by words only. Your notes are sent to this server to be turned into numbers, so private folders are only used when the server is on this computer.'))}</h3><span class="badge" id="ix-state"></span></div>
         ${field('llm-embed', t('Embedding model'), `<input id="llm-embed" value="${esc(S.settings.embeddingModel || '')}" placeholder="embeddinggemma" autocomplete="off" spellcheck="false">`)}
         ${togTip('set-rerank', S.settings.rerank, t('Let the AI order the excerpts'), t('For each question, the AI server rates which excerpts answer it best before they are used. One extra request per question; it only changes the order.'))}
@@ -414,6 +443,7 @@ function bind(main, sec, body) {
     'set-mic': (v) => ({ micEnabled: v }), 'set-sys': (v) => ({ systemAudioEnabled: v }), 'set-echo': (v) => ({ echoDedupe: v }), 'set-speakers': (v) => ({ speakerDetection: v }), 'set-refine': (v) => ({ speakerRefine: v }), 'set-counthint': (v) => ({ speakerCountHint: v }), 'set-diarize': (v) => ({ speakerDiarize: v }), 'set-splitlive': (v) => ({ speakerSplitLive: v }), 'set-pipeline': (v) => ({ speakerPipeline: v ? 'owned' : 'sherpa' }), 'set-float': (v) => ({ floatingRecorder: v }), 'set-names-text': (v) => ({ speakerNamesFromTranscript: v }), 'set-device': (v) => ({ micDevice: v }), 'set-asr': (v) => ({ asrModel: v }), 'set-aec': (v) => ({ echoCancel: v }), 'set-ns': (v) => ({ micNoiseSuppression: v }), 'set-agc': (v) => ({ micAutoGain: v }), 'set-hotwords': (v) => ({ asrHotwords: v }), 'set-livedraft': (v) => ({ liveDraft: v }),
     'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }), 'mc-quick': (v) => ({ llm: { quickModel: v } }),
     'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
+    'dg-enabled': (v) => ({ digest: { enabled: v } }), 'dg-time': (v) => ({ digest: { time: v } }), 'dg-wrap': (v) => ({ digest: { wrap: v } }), 'dg-wraptime': (v) => ({ digest: { wrapTime: v } }), 'dg-weekdays': (v) => ({ digest: { weekdaysOnly: v } }), 'dg-obsidian': (v) => ({ digest: { obsidian: v } }), 'dg-note': (v) => ({ digest: { dailyNote: String(v).trim() || 'YYYY-MM-DD' } }), 'dg-slack': (v) => ({ digest: { slack: v } }), 'dg-slackuser': (v) => ({ digest: { slackUser: String(v).trim() } }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
     'as-enabled': (v) => ({ assistant: { enabled: v } }), 'as-mode': (v) => ({ assistant: { mode: v } }), 'as-trigger': (v) => ({ assistant: { trigger: v } }), 'as-reveal': (v) => ({ assistant: { revealMs: Number(v) } }),

@@ -42,6 +42,17 @@ Use full paths in the JSON (no `~`; `which node` gives the full path to use as `
 | `list_people` / `get_person` | Who you have met, how they are known, recent meetings, promises open with them |
 | `open_commitments` | What you owe, what others owe you |
 | `recent_decisions` | Decisions you accepted, newest first |
+| `list_tasks` | Your open tasks across sources (promises you accepted, checkbox tasks from a vault), each with where it comes from. Filters: `status` (open, done, all), `dueBefore` (a date, inclusive), `project` (id or name), `source` (`promise`, `obsidian`), `limit` (up to 100) |
+| `list_projects` / `get_project` | Your projects, and one with where its work lives (bindings), its meetings and notes, its decisions and open promises |
+| `get_my_day` | The facts of your day (what is due or overdue, what others owe you, what is new in your projects), each with its source. No summary: the model on the other end phrases it |
+
+Questions to try in Claude Desktop:
+
+- `list_tasks`: *"What is on my plate this week?"*, *"What have I promised that is overdue?"*
+- `list_projects` / `get_project`: *"What is the status of Atlas?"*, *"Which decisions did we take on Atlas?"*
+- `get_my_day`: *"What does my day look like?"*
+
+The work tools need a database that Undertalk has updated to schema 37 (the task list and project sources): open the app once if they say so. Tasks you typed by hand, reminders, calendar events and the count of suggestions waiting in the Inbox are not served (they have no source grant to check), and neither are suggestions you did not accept ([ADR 0006](adr/0006-mcp-work-tools.md)).
 
 The transport is stdio (one JSON message per line). There is no tool that writes.
 

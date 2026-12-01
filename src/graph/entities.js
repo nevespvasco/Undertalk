@@ -16,8 +16,14 @@ const personKey = (name) => kp.fold(String(name || '').trim()).replace(/\s+/g, '
 const PLACEHOLDER = /^(speaker|orador|room speaker|them|me|unknown)( \d+)?$/;
 const isPlaceholder = (key) => !key || PLACEHOLDER.test(key);
 const normEmail = (e) => String(e || '').trim().toLowerCase();
-// a platform account: 'discord:123456' (platform id, a colon, the account's id on it); anything else is no account
-const normAccount = (a) => { const m = /^([a-z0-9-]{1,24}):([\w.@-]{1,120})$/i.exec(String(a || '').trim()); return m ? `${m[1].toLowerCase()}:${m[2]}` : ''; };
+// a platform account: 'discord:123456', 'slack:<team id>:<user id>', 'github:<login>' (platform id, a colon, the account's id on it); anything
+// else is no account. A GitHub login is not case sensitive, so it is kept in lower case; an app such as dependabot[bot] is no account.
+const normAccount = (a) => {
+  const m = /^([a-z0-9-]{1,24}):([\w.@:-]{1,120})$/i.exec(String(a || '').trim());
+  if (!m) return '';
+  const platform = m[1].toLowerCase();
+  return `${platform}:${platform === 'github' ? m[2].toLowerCase() : m[2]}`;
+};
 const newId = () => `ent_${crypto.randomBytes(6).toString('hex')}`;
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -65,6 +71,16 @@ class Entities {
   }
 
   me() { return personKey(this.settings?.get('userName') || ''); }
+
+  // Is this platform account one of the user's own? The accounts they confirmed (Settings → myAccounts, see src/connectors/identities.js),
+  // or one that belongs to the person they are.
+  isMyAccount(account) {
+    const acct = normAccount(account);
+    if (!acct) return false;
+    if ((this.settings?.get('myAccounts')?.accounts || []).map(normAccount).includes(acct)) return true;
+    const me = this.byIdentity('name', this.me()), owner = this.byIdentity('account', acct);
+    return !!me && owner === me;
+  }
 
   // Recompute one meeting's mentions from its speakers and attendees. Idempotent.
   syncNote(noteId) {
