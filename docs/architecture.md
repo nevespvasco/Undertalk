@@ -8,20 +8,24 @@ src/core/               SQLite (node:sqlite, FTS5), notes, spaces, settings, tem
 src/jobs/               durable background work: a jobs table (queue.js) and its runner with lanes; the steps after a recording
                         run here and resume after a quit (docs/adr/0001-brain-data-model.md)
 src/items/              sources and items (one row per thing from any source, updated in place, tombstoned when gone); sensitivity rule
-src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals) and the manager that scans and watches
-src/graph/              people as entities: identities (e-mail, voice, name), merge proposals, reversible merges, mentions
+src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals; tasks and daily-note days in `meta`, `tasks.js`) and the manager that scans and watches
+src/brain/asks.js       asks made to me in Slack DMs / mentions and GitHub comments, suggested as tasks with their quote (docs/adr/0012-ask-suggestions.md)
+src/brain/task-links.js the same task from two sources shown once: issue references, similarity, verdicts (docs/adr/0013-task-dedup.md)
+src/graph/              people as entities: identities (e-mail, voice, name), merge proposals, reversible merges, mentions (also Slack and GitHub accounts, and which accounts are the user's own: `src/connectors/identities.js`)
 src/audit/              the AI-run ledger: every AI call, and whether it left this computer (never the text)
 src/asr/                model catalog/installer, ASR worker process (VAD + recognizer + voice embeddings + optional streaming drafts)
 src/recording/          recording manager (channels, timeline, echo removal, speaker labels), audio import
 src/speakers/           online voice clustering, cluster merging, voice profiles, after-recording refinement (pitch + timbre, refine.js)
 src/audio/features.js   acoustic voice features: pitch, MFCC timbre, brightness
 src/llm/                OpenAI-compatible streaming client, prompts, map-reduce summary, retrieval for chat, structured insights
+src/llm/builtin/        the built-in text AI (ADR 0010): catalog, resumable installer, llama.cpp server process (start on use, stop when idle)
 src/knowledge/          tags, action items, snippets, topics + correlation graph, glossary, people, analytics, unified search,
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader
+src/brain/               what the app does with what it knows; `actions*.js` are the proposals that reach outside (approved one by one), `writes.js` / `vault-write.js` the shared write helpers (docs/adr/0011-writes-outside-the-app.md)
 src/integrations/       Notion, Linear, Obsidian, webhooks, and the service that sends meetings out / brings them in
 src/meetings/           iCalendar parser (RRULE/TZ/overrides), Google Calendar (OAuth loopback + PKCE), meeting detector
-src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations)
+src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations); a second key saves what is said to Ideas instead of typing it (`Dictation.as('idea')`, docs/adr/0018-idea-voice-capture.md)
 src/platform/           per-OS adapters (table below)
 ui/                     the interface (vanilla ES modules, no build step): app shell, views/, ⌘K palette, i18n (en, pt);
                         navigation = four doors (Today, Ask, Library, Setup) in ui/nav.js, each page behind exactly one

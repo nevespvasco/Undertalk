@@ -291,4 +291,42 @@ function scoreTime(refWords, hypWords, { hypTurns = null, mergeGap = 0.5 } = {})
   return { der: strict.der, derCollar: lenient.der, miss: strict.miss, falseAlarm: strict.falseAlarm, confusion: strict.confusion, jer: strict.jer, overlap: strict.overlap, werInOverlap: split.in.wer, werOutOverlap: split.out.wer, overlapWords: split.in.words };
 }
 
-module.exports = { normalize, align, wder, cpwer, tcpwer, wer, orcwer, score, toSegLst, namingAccuracy, turnsFromWords, diarization, overlapRegions, werByOverlap, scoreTime };
+// How overlapped speech fares, for a set where it is reported on its own (the PT-PT set, eval/ptpt.js). Words inside a
+// reference overlap region (midpoint, as in werByOverlap): `lostWords` were deleted or recognised as another word,
+// `misattributedWords` were recognised but given to the wrong speaker under the best one-to-one speaker mapping (the one
+// WDER uses). overlapShareTime = overlapped seconds / seconds in which anybody speaks; overlapShareWords = overlapped
+// words / all words. Inputs are raw word lists (normalized here).
+function overlapLoss(refWords, hypWords, { mergeGap = 0.5 } = {}) {
+  const ref = normalize(refWords), hyp = normalize(hypWords);
+  const turns = turnsFromWords(refWords, { mergeGap });
+  const regions = overlapRegions(turns);
+  const inside = (w) => { const m = (w.start + w.end) / 2; return regions.some(([a, b]) => m >= a && m < b); };
+  const step = 0.01, end = Math.max(0, ...turns.map((t) => t.end)), frames = Math.ceil(end / step) + 1;
+  const { act } = rasterize(turns, step, frames);
+  let speech = 0, over = 0;
+  for (let f = 0; f < frames; f++) { let n = 0; for (const a of act) n += a[f]; if (n >= 1) speech++; if (n >= 2) over++; }
+  const { pairs } = align(ref, hyp);
+  const rs = [...new Set(ref.map((w) => w.speaker))], hs = [...new Set(hyp.map((w) => w.speaker))];
+  const co = hs.map(() => new Float64Array(rs.length));
+  for (const [i, j] of pairs) co[hs.indexOf(hyp[j].speaker)][rs.indexOf(ref[i].speaker)]++;
+  const pick = co.length ? hungarian(co.map((row) => Array.from(row, (x) => -x))) : [];
+  const map = new Map(hs.map((h, k) => [h, pick[k] >= 0 ? rs[pick[k]] : null]));
+  const matched = new Map(pairs.map(([i, j]) => [i, j]));
+  let overlapWords = 0, lostWords = 0, misattributedWords = 0;
+  ref.forEach((w, i) => {
+    if (!inside(w)) return;
+    overlapWords++;
+    const j = matched.get(i);
+    if (j === undefined || hyp[j].word !== w.word) lostWords++;
+    else if (map.get(hyp[j].speaker) !== w.speaker) misattributedWords++;
+  });
+  return {
+    overlapShareTime: speech ? over / speech : 0,
+    overlapShareWords: ref.length ? overlapWords / ref.length : 0,
+    overlapWords, lostWords, misattributedWords,
+    lostShare: overlapWords ? lostWords / overlapWords : null,
+    misattributedShare: overlapWords ? misattributedWords / overlapWords : null,
+  };
+}
+
+module.exports = { overlapLoss, normalize, align, wder, cpwer, tcpwer, wer, orcwer, score, toSegLst, namingAccuracy, turnsFromWords, diarization, overlapRegions, werByOverlap, scoreTime };

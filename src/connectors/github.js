@@ -9,6 +9,8 @@
 //   all:      every repository the token sees (/user/repos, up to 200; archived ones skipped unless config.includeArchived), same rules
 // The "never read" list is applied before anything is stored: authors (senders), labels, and words in the title, body or a comment.
 const { request, nextLink } = require('./http');
+const { learnGithub } = require('./identities');
+const { syncOnMe } = require('./github-on-me');
 const { levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, neverMatcher, listOf } = require('./chat');
 
 const BASE = 'https://api.github.com';
@@ -22,6 +24,11 @@ const headers = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Ve
 
 // grant: the grant the source is being added with, when the caller has it (level 'all' reads every repository the token sees: no list needed)
 function validate(config, grant = {}) {
+  const v = validateRepos(config, grant);
+  const days = Math.round(Number(config.mentionDays));
+  return days > 0 ? { ...v, mentionDays: Math.min(days, 30) } : v;         // mentionDays: also look at mentions of me in the last N days (what is waiting on me is always read)
+}
+function validateRepos(config, grant = {}) {
   const repos = (Array.isArray(config.repos) ? config.repos : String(config.repos || '').split(/[\s,]+/)).map((r) => String(r).trim()).filter(Boolean);
   if (!repos.length && (grant.readLevel === 'all' || config.all === true)) return { repos: [], all: true, ...(config.includeArchived ? { includeArchived: true } : {}) };
   if (!repos.length) throw Object.assign(new Error('Name at least one repository, like owner/name.'), { status: 400 });
@@ -72,11 +79,11 @@ function issueItem(repo, it, comments = [], { metadataOnly = false } = {}) {
   return {
     externalId: `${repo}#${it.number}`, kind: 'issue', title: `${isPr ? 'PR' : 'Issue'} #${it.number} ${it.title}`, text, uri: it.html_url || '',
     occurredAt: ghTime(it.updated_at) || ghTime(it.created_at), metaInHash: true,
-    meta: { repo, number: it.number, state: it.state, pr: isPr, author: it.user?.login || '', labels: (it.labels || []).map((l) => l.name || l).slice(0, 10), assignees: (it.assignees || []).map((a) => a.login), updatedAt: it.updated_at, ...(metadataOnly ? { metadataOnly: true } : {}) },
+    meta: { repo, number: it.number, state: it.state, pr: isPr, ...(isPr && it.pull_request?.merged_at ? { merged: true } : {}), author: it.user?.login || '', labels: (it.labels || []).map((l) => l.name || l).slice(0, 10), assignees: (it.assignees || []).map((a) => a.login), updatedAt: it.updated_at, ...(metadataOnly ? { metadataOnly: true } : {}) },
   };
 }
 
-async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now = () => Date.now() }) {
+async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, entities = null, now = () => Date.now() }) {
   const token = settings.get('github').token;
   if (!token) throw Object.assign(new Error('Add a GitHub token first.'), { permanent: true });
   const blocked = blockedReason(source, now());
@@ -90,6 +97,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   let repos = source.config.repos || [];
   if (level === 'all') repos = [...new Set([...repos, ...await listRepos({ base, h, fetchImpl, sleep, includeArchived: !!source.config.includeArchived })])];
   let seenIssues = 0;
+  const logins = new Set();                                              // authors and assignees of what was stored: their accounts attach to the people they are
   try {
     for (const repo of repos) {
       let url = `${base}/repos/${repo}/issues?state=all&sort=updated&direction=asc&per_page=100${cursors[repo] ? `&since=${encodeURIComponent(cursors[repo])}` : ''}`;
@@ -100,6 +108,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
           if (seenIssues++ >= MAX_ISSUES_PER_RUN) break;
           if (it.updated_at > newest) newest = it.updated_at;
           if (!issueAllowed(it, { never, filter })) { if (items.tombstone(source.id, `${repo}#${it.number}`)) out.removed++; continue; }
+          for (const l of [it.user?.login, ...(it.assignees || []).map((a) => a.login)]) if (l) logins.add(l);
           let comments = [];
           if (!metadataOnly && it.comments > 0) {
             let cu = `${it.comments_url}?per_page=100`;
@@ -116,6 +125,10 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   } finally {
     items.updateSource(source.id, { config: cursorPatch(cursors, level) });      // what was read stays read, even when a rate limit stopped the run
   }
+  if (entities && logins.size) await learnGithub({ entities, logins, base, headers: h, fetchImpl, sleep }).catch(() => {});   // never a reason to fail the run
+  // what is waiting on the user: its own pass, after the read, so a rate limit or a missing permission never loses what was read
+  const onMe = await syncOnMe({ source, items, base, h, fetchImpl, sleep, issueItem, issueAllowed, level, never, now }).catch((e) => { if (e.code === 'unauthorized') throw e; if (e.code !== 'not-found') out.errors++; return null; });
+  if (onMe) { out.onMe = onMe.found; out.created += onMe.created; }
   return out;
 }
 

@@ -10,12 +10,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseFrontmatter } = require('../integrations/obsidian');
+const { parseTasks, readDailyConfig, dailyDateOf, dailyPathFor } = require('./tasks');
 
 const TEXT_EXT = new Set(['.md', '.markdown', '.txt']);
 const SKIP_DIRS = new Set(['.obsidian', '.trash', '.git', 'node_modules', '.stfolder', '.DS_Store']);
 const MAX_TEXT_FILE = 5 * 1024 * 1024;
 const MAX_PDF_FILE = 30 * 1024 * 1024;
 const BATCH = 25;
+const READER = 2;                                          // what a file's item holds: 2 = tasks and daily-note day (older items are read again once)
 const YIELD_MS = 15;                                        // never hold the event loop longer than this between yields
 
 const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32);
@@ -50,7 +52,19 @@ class FolderConnector {
     const root = this.root();
     let n = 0;
     this.walk(root, () => { n++; });
-    return { ok: true, path: root, isVault: fs.existsSync(path.join(root, '.obsidian')), files: n };
+    return { ok: true, path: root, isVault: fs.existsSync(path.join(root, '.obsidian')), files: n, dailyNotes: this.dailyConfig(root) };
+  }
+
+  // The vault's daily-notes settings ({ folder, format }), or null. Read from .obsidian/daily-notes.json, never written.
+  dailyConfig(root = this.root()) {
+    return readDailyConfig((rel) => fs.readFileSync(path.join(root, rel), 'utf8'));
+  }
+
+  // Where today's daily note is in the vault (vault-relative path, or null when there is no such setting) and whether it exists.
+  todaysNote(day) {
+    const root = this.root();
+    const rel = dailyPathFor(this.dailyConfig(root) || { folder: '', format: 'YYYY-MM-DD' }, day);
+    return rel ? { path: rel, exists: !!this.items.byExternal(this.source.id, rel) && !this.items.byExternal(this.source.id, rel).deletedAt } : null;
   }
 
   // Calls fn(abs, relPath, stat) for every file that would be indexed. Does not follow symlinks (a link could lead out of the folder).
@@ -104,17 +118,21 @@ class FolderConnector {
     const tags = [...new Set([...(Array.isArray(data.tags) ? data.tags : data.tags ? String(data.tags).split(/[,\s]+/) : []), ...[...body.matchAll(/(?:^|\s)#([\p{L}][\p{L}\p{N}_/-]{1,40})/gu)].map((m) => m[1])].map((x) => String(x).replace(/^#/, '')).filter(Boolean))].slice(0, 30);
     const dated = Date.parse(data.date || data.created || '');
     const vault = path.basename(root);
+    const tasks = parseTasks(raw);
+    if (this.dailyCfg === undefined) this.dailyCfg = this.dailyConfig(root);
+    const daily = dailyDateOf(this.dailyCfg, rel);
     return {
       ...common, kind: 'note', title: String(data.title || heading || base).slice(0, 300), text: body, hash: sha(buf),
       occurredAt: Number.isFinite(dated) ? dated : common.occurredAt,
       uri: this.source.kind === 'obsidian' ? `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(rel.replace(/\.(md|markdown)$/i, ''))}` : '',
-      meta: { ...common.meta, tags, links },
+      meta: { ...common.meta, reader: READER, tags, links, ...(data.type ? { fmType: String(data.type).slice(0, 40) } : {}), ...(tasks.length ? { tasks } : {}), ...(daily ? { daily } : {}) },
     };
   }
 
   // Index every file, tombstone what disappeared. onProgress({ done, total }) is called now and then.
   async scan({ onProgress = null, signal = null } = {}) {
     const root = this.root();
+    this.dailyCfg = undefined;                                // the vault's daily-notes settings are read again with each scan
     const files = [];
     this.walk(root, (abs, rel, st) => files.push({ abs, rel, st }));
     const known = this.items.fingerprints(this.source.id);
@@ -138,7 +156,7 @@ class FolderConnector {
       if (signal?.aborted) throw Object.assign(new Error('cancelled'), { code: 'aborted' });
       const { abs, rel, st } = files[i];
       const fp = known.get(rel);
-      if (fp && fp.mtime === Math.round(st.mtimeMs) && fp.size === st.size) { seen.add(rel); out.unchanged++; } else {
+      if (fp && fp.mtime === Math.round(st.mtimeMs) && fp.size === st.size && (fp.reader === READER || !TEXT_EXT.has(path.extname(rel).toLowerCase()))) { seen.add(rel); out.unchanged++; } else {
         try {
           const doc = await this.read(abs, rel, st, root);
           if (doc) { pending.push(doc); seen.add(rel); } else out.skipped++;
@@ -155,6 +173,7 @@ class FolderConnector {
   // One path changed (from the watcher): index it, or tombstone it when it is gone.
   async syncPath(rel) {
     const root = this.root();
+    this.dailyCfg = undefined;
     const abs = path.resolve(root, rel);
     if (!inside(root, abs)) return 'ignored';
     let st = null;

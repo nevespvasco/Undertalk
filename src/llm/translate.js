@@ -5,7 +5,7 @@
 // the translation of what it used to say. Nothing here sits in the way of recording: the work is queued, one request at a time,
 // and a slow or missing AI only makes the translation late.
 const crypto = require('node:crypto');
-const { translateMessages, translateSummaryMessages } = require('./prompts');
+const { translateMessages, translateSummaryMessages, translateTitleMessages } = require('./prompts');
 const { isLanguage } = require('./languages');
 const { extractJson } = require('./insights');
 
@@ -87,9 +87,14 @@ class Translator {
     return turn;
   }
 
-  async ask(rows, lang, before, signal) {
+  // The meeting's own words (glossary terms, names) to keep as written. this.terms(noteId) is set by the app; a broken list never stops a translation.
+  glossary(noteId) {
+    try { return this.terms ? this.terms(noteId) || [] : []; } catch { return []; }
+  }
+
+  async ask(rows, lang, before, signal, noteId) {
     const items = rows.map((r, i) => ({ n: i + 1, text: r.text }));
-    const reply = await this.oneAtATime(() => this.llm.complete(translateMessages({ language: lang, items, before }), { task: 'translation', temperature: 0.1, signal, reasoning: 'off' }));
+    const reply = await this.oneAtATime(() => this.llm.complete(translateMessages({ language: lang, items, before, glossary: noteId ? this.glossary(noteId) : [] }), { task: 'translation', temperature: 0.1, signal, reasoning: 'off' }));
     const got = parseTranslations(reply, items.map((i) => i.n));
     return new Map(items.filter((i) => got.has(i.n)).map((i) => [rows[i.n - 1].id, got.get(i.n)]));
   }
@@ -113,7 +118,7 @@ class Translator {
     const run = async (rows) => {
       if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
       const before = all.slice(Math.max(0, rows[0].index - CONTEXT_LINES), rows[0].index).map((r) => r.text);
-      const got = await this.ask(rows, lang, before, signal);
+      const got = await this.ask(rows, lang, before, signal, noteId);
       for (const r of rows) {
         if (!got.has(r.id)) continue;
         this.save(r.id, lang, got.get(r.id), r.text);
@@ -154,6 +159,26 @@ class Translator {
     return { lang, text };
   }
 
+  // The title of a note in another language, stored like the summary's (field 'title') and stale once the title changes. -> { lang, text } or null
+  titleTranslation(noteId, lang) {
+    const note = this.notes.get(noteId);
+    const row = this.db.prepare("SELECT text, src_hash AS hash FROM note_translations WHERE note_id = ? AND lang = ? AND field = 'title'").get(noteId, lang);
+    return note?.title?.trim() && row && row.hash === hashText(note.title) ? { lang, text: row.text } : null;
+  }
+
+  async translateTitle(noteId, lang, { signal } = {}) {
+    const note = this.notes.get(noteId);
+    if (!note?.title?.trim() || !this.shareable(noteId)) return null;
+    const fresh = this.titleTranslation(noteId, lang);
+    if (fresh) return fresh;
+    const reply = await this.oneAtATime(() => this.llm.complete(translateTitleMessages({ language: lang, text: note.title }), { task: 'translation', temperature: 0.1, maxTokens: 80, signal }));
+    const text = reply.split('\n').map((l) => l.trim()).find(Boolean)?.replace(/^["'“”]+|["'“”]+$/g, '').slice(0, 200) || '';
+    if (!text) throw new Error('The model returned an empty translation.');
+    this.db.prepare(`INSERT INTO note_translations(note_id, lang, field, text, src_hash, created_at) VALUES(?, ?, 'title', ?, ?, ?)
+      ON CONFLICT(note_id, lang, field) DO UPDATE SET text = excluded.text, src_hash = excluded.src_hash, created_at = excluded.created_at`).run(noteId, lang, text, hashText(note.title), Date.now());
+    return { lang, text };
+  }
+
   // Can this language be translated now? Throws an error with the HTTP status that says why.
   check(lang) {
     const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -191,7 +216,7 @@ class Translator {
   cancel(noteId, lang) { this.jobs.get(`${noteId}|${lang}`)?.ctl.abort(); }
 
   // ---- while recording ----
-  // Listen to the recording: each line heard is translated into the first language chosen, if live translation is on; when the
+  // Listen to the recording: each line heard is translated into every language chosen, if live translation is on; when the
   // recording stops, whatever the live pass dropped or missed is translated as a normal job. -> unsubscribe
   attach() {
     return this.bus.subscribe((e) => {
@@ -200,16 +225,21 @@ class Translator {
     });
   }
 
-  liveLanguage() {
+  // every language chosen, in the order chosen; [] when live translation is off
+  liveLanguages() {
     const o = this.options();
-    return o.enabled && o.live && o.targets.length && this.settings.get('llm').baseUrl ? o.targets[0] : null;
+    return o.enabled && o.live && o.targets.length && this.settings.get('llm').baseUrl ? o.targets : [];
   }
 
   hear(noteId, segment) {
-    const lang = this.liveLanguage();
-    if (!lang || !segment || !needsTranslation(segment.text) || !this.shareable(noteId)) return;
-    this.queue.push({ noteId, id: segment.id, text: segment.text, lang });
-    while (this.queue.length > LIVE_BACKLOG) this.queue.shift();   // the AI is behind the talk: the oldest wait for Stop
+    const langs = this.liveLanguages();
+    if (!langs.length || !segment || !needsTranslation(segment.text) || !this.shareable(noteId)) return;
+    for (const lang of langs) this.queue.push({ noteId, id: segment.id, text: segment.text, lang });
+    // the AI is behind the talk: the oldest wait for Stop (the backlog is per language, so one language never crowds out another)
+    for (const lang of langs) {
+      let over = this.queue.filter((q) => q.lang === lang).length - LIVE_BACKLOG;
+      if (over > 0) this.queue = this.queue.filter((q) => q.lang !== lang || over-- <= 0);
+    }
     this.pumping ||= this.pump().finally(() => { this.pumping = null; });
   }
 
@@ -218,15 +248,17 @@ class Translator {
     while (this.queue.length) {
       const first = this.queue.shift();
       const rows = [first];
-      while (rows.length < LIVE_BATCH && this.queue[0]?.noteId === first.noteId && this.queue[0].lang === first.lang) rows.push(this.queue.shift());
+      for (let i = 0; rows.length < LIVE_BATCH && i < this.queue.length;) {   // lines of the same note and language, even when another language's lines sit between
+        if (this.queue[i].noteId === first.noteId && this.queue[i].lang === first.lang) rows.push(...this.queue.splice(i, 1)); else i++;
+      }
       try {
-        const got = await this.ask(rows, first.lang, this.recent.get(first.noteId) || [], undefined);
+        const got = await this.ask(rows, first.lang, this.recent.get(`${first.noteId}|${first.lang}`) || [], undefined, first.noteId);
         for (const r of rows) {
           if (!got.has(r.id)) continue;
           try { this.save(r.id, first.lang, got.get(r.id), r.text); } catch { continue; }   // the line is gone (the speaker pass cut it)
           this.bus?.publish('translation.segment', { noteId: first.noteId, segmentId: r.id, lang: first.lang, text: got.get(r.id) });
         }
-        this.recent.set(first.noteId, rows.map((r) => r.text).slice(-CONTEXT_LINES));
+        this.recent.set(`${first.noteId}|${first.lang}`, rows.map((r) => r.text).slice(-CONTEXT_LINES));
       } catch (e) {
         if (!this.warned.has(first.noteId)) { this.warned.add(first.noteId); this.bus?.publish('recording.warning', { message: `Live translation: ${e.message}` }); }
       }
@@ -236,14 +268,16 @@ class Translator {
   idle() { return this.pumping || Promise.resolve(); }
 
   async catchUp(noteId) {
-    this.recent.delete(noteId);
+    for (const key of [...this.recent.keys()]) if (key.startsWith(`${noteId}|`)) this.recent.delete(key);
     this.warned.delete(noteId);
-    const lang = this.liveLanguage();
-    if (!lang) return;
+    const langs = this.liveLanguages();
+    if (!langs.length) return;
     this.queue = this.queue.filter((q) => q.noteId !== noteId);   // what is still waiting is done below, in order
     await this.idle();
-    try { await this.start(noteId, lang).promise; } catch { /* turned off or no AI meanwhile: nothing to catch up */ }
+    for (const lang of langs) {
+      try { await this.start(noteId, lang).promise; } catch { /* turned off or no AI meanwhile: nothing to catch up */ }
+    }
   }
 }
 
-module.exports = { Translator, translateMessages, translateSummaryMessages, parseTranslations, needsTranslation, hashText };
+module.exports = { Translator, translateMessages, translateSummaryMessages, translateTitleMessages, parseTranslations, needsTranslation, hashText };

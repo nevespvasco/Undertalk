@@ -21,8 +21,10 @@ export const DOORS = [
     sections: [{ links: [
       L('#/', 'Home', 'home', ['home']),
       L('#/inbox', 'Inbox', 'inbox', ['inbox'], { count: 'inbox' }),
+      L('#/tasks', 'Tasks', 'list', ['tasks'], { title: 'Everything left to do, from every source' }),
       L('#/promises', 'Promises', 'check', ['promises']),
       L('#/review', 'Weekly review', 'clock', ['review']),
+      L('#/wrapup', 'Wrap up the day', 'sun', ['wrapup']),
       L('#/calendar', 'Calendar', 'calendar', ['calendar']),
       L('#/actions', 'Action items', 'list', ['actions'], { count: 'openActions' }),
     ] }],
@@ -47,6 +49,7 @@ export const DOORS = [
       { label: 'Knowledge', links: [
         L('#/people', 'People', 'users', ['people', 'person']),
         L('#/projects', 'Projects', 'layers', ['projects', 'project']),
+        L('#/ideas', 'Ideas', 'sparkles', ['ideas'], { title: 'Your own short notes, kept on this computer only' }),
         L('#/topics', 'Topics', 'network', ['topics', 'topic'], { count: 'topics' }),
         L('#/glossary', 'Glossary', 'book', ['glossary', 'term'], { count: 'glossary' }),
         L('#/briefings', 'Briefings', 'doc', ['briefings']),

@@ -11,6 +11,9 @@ const { Notes } = require('../core/notes');
 const { Settings } = require('../core/settings');
 const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
+const { TextModels } = require('../llm/builtin/install');
+const { TextRuntime } = require('../llm/builtin/runtime');
+const { shouldAdoptBuiltin, ollamaAnswers } = require('../llm/builtin/adopt');
 const { speechAdvice, modelFor } = require('../asr/choice');
 const { llmAdvice, quickFor } = require('../llm/advice');
 const { Benchmark } = require('../asr/benchmark');
@@ -18,8 +21,8 @@ const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
 const { RecordingManager } = require('../recording/manager');
 const { LlmClient } = require('../llm/client');
-const { createLlm } = require('../llm');
-const { providerOf } = require('../llm/providers');
+const { createLlm, QUICK_PREFIX } = require('../llm');
+const { providerOf, isBuiltin } = require('../llm/providers');
 const { AiService } = require('../llm/service');
 const { Calendar } = require('../meetings/calendar');
 const { MeetingDetector } = require('../meetings/detector');
@@ -60,22 +63,32 @@ const { AiRuns } = require('../audit/ai-runs');
 const { ChunkIndex } = require('../search/index');
 const { LlmEmbedder } = require('../search/embedder');
 const { can } = require('../access/grants');
+const { neverRead } = require('../connectors/chat');
 const { AccessLog } = require('../access/log');
 const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
+const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
 const { Inbox } = require('../brain/inbox');
+const { Asks, LOOKBACK_DAYS } = require('../brain/asks');
 const { Reviews } = require('../brain/review');
+const { Days } = require('../brain/day');
+const { Digest } = require('../brain/digest');
 const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
+const { ProjectSuggestions } = require('../brain/project-suggestions');
+const { ProjectPages } = require('../brain/project-page');
+const { Ideas } = require('../brain/ideas');
 const { Rules } = require('../brain/rules');
 const { AppLock } = require('../core/lock');
 const ocrTools = require('../importers/ocr');
 const { Actions, HANDLERS: ACTION_HANDLERS } = require('../brain/actions');
+const { HANDLERS: LOCAL_HANDLERS } = require('../brain/actions-local');
+const { McpProposals } = require('../brain/mcp-proposals');
 const { backupTo, list: listBackups } = require('../core/backup');
 const gh = require('../connectors/github'), slackSvc = require('../connectors/slack'), discordSvc = require('../connectors/discord'), gmailSvc = require('../connectors/gmail'), pollSvc = require('../connectors/poll');
 const { ItemStore } = require('../items/store');
@@ -83,7 +96,7 @@ const { SourceManager } = require('../connectors/manager');
 const { pdfToText } = require('../importers/pdf');
 
 const { DB_FILE, renameLegacyDb } = require('../core/data-files');
-function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipboard, version = '0.0.0', detect = false, openExternal = null, renderPdf = null, discordLibs = null, captureWindow = null, secretBox = null, policy = loadPolicy(), permissions = () => ({}) } = {}) {
+function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipboard, version = '0.0.0', detect = false, openExternal = null, renderPdf = null, discordLibs = null, captureWindow = null, secretBox = null, builtinCatalog = null, builtinRuntime = null, policy = loadPolicy(), permissions = () => ({}) } = {}) {
   if (!dataDir) throw new Error('dataDir is required');
   fs.mkdirSync(dataDir, { recursive: true });
   const bus = new Bus();
@@ -98,6 +111,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const semantic = new SemanticIndex({ db: conn, notes, embedder: new HashEmbedder() });
   semantic.enabled = () => settings.get('semanticSearch');
   const models = new Models(modelsDir || path.join(dataDir, 'models'), { bus });
+  // the built-in text AI (ADR 0010): downloaded like the speech models, started on first use, stopped when idle
+  const textModels = new TextModels(modelsDir || path.join(dataDir, 'models'), { bus, ...(builtinCatalog || {}) });
+  const textRuntime = new TextRuntime({ textModels, settings, bus, isRecording: () => !!recording.status().active || dictation.state !== 'idle', ...(builtinRuntime || {}) });
   // the store tags and judges voice prints by the model that makes them: follow what is installed (and what a download changes)
   const syncVoiceModel = () => { const vm = byVoiceModelFile(models.speakerPath()); if (vm) speakers.useModel(vm); };
   syncVoiceModel();
@@ -107,7 +123,15 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null),
   });
   const plat = platform || createPlatform({ clipboard });
-  const llm = createLlm(() => settings.get('llm'));
+  // a fresh install with no AI: the built-in model becomes it once downloaded (never over an AI the person has set up)
+  bus.subscribe(async (e) => {
+    if (e.type !== 'model.installed' || !textModels.entry(e.data?.id)) return;
+    try {
+      const cfg = settings.get('llm');
+      if (shouldAdoptBuiltin(cfg, { ollamaReachable: await (builtinRuntime?.ollamaAnswers || ollamaAnswers)() })) { settings.update({ llm: { provider: 'builtin' } }); }
+    } catch { /* a convenience: the person can still choose it in Settings → AI */ }
+  });
+  const llm = createLlm(() => settings.get('llm'), { builtin: { runtime: textRuntime } });
   // One queue in front of the AI server for every feature: the live assistant first, then chat, summaries, translation, background work
   const aiRuns = new AiRuns(conn);
   const accessLog = new AccessLog(conn);
@@ -117,7 +141,11 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const quickModelFor = (task) => {
     const q = settings.get('llm').quickModel;
     if (q === '') return null;
-    if (q && q !== 'auto') return quickFor(task, { quick: { pick: q } });
+    if (q && q !== 'auto') {
+      // a built-in quick model only counts while it is installed (and is not the person's main AI: it would swap models on every call)
+      if (q.startsWith(QUICK_PREFIX) && (isBuiltin(settings.get('llm')) || !textModels.isInstalled(q.slice(QUICK_PREFIX.length)))) return null;
+      return quickFor(task, { quick: { pick: q } });
+    }
     return quickFor(task, llmMemo?.value);
   };
   const scheduler = new LlmScheduler(llm, { onRun: (r) => aiRuns.record(r), modelFor: quickModelFor });   // every AI call is noted (never its text): the egress log
@@ -250,11 +278,11 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Items and sources (src/items, src/connectors): every meeting is also an item, and folders/vaults are sources. Their work runs
   // in its own lane, so a big vault being read never holds up the summary of a meeting.
   const items = new ItemStore(conn, { bus });
-  const connectorCtx = { settings, get google() { return google; }, googleFor: (source) => googleAccounts.forSource(source), pdfToText: (buf) => pdfToText(buf), get integrations() { return integrations; }, get app() { return self; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, sleep: connectorOptions.sleep };
+  const connectorCtx = { settings, get google() { return google; }, googleFor: (source) => googleAccounts.forSource(source), pdfToText: (buf) => pdfToText(buf), get integrations() { return integrations; }, get app() { return self; }, get entities() { return knowledge.entities; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, sleep: connectorOptions.sleep };
   // OCR for scanned PDFs, only where pdftoppm and tesseract are installed (checked once, the first time a PDF has no text)
   let ocrReady = null;
   const ocr = async (buf) => { ocrReady ??= (connectorOptions.ocrExec ? { available: true } : await ocrTools.available()); if (!ocrReady.available) throw new Error(ocrReady.reason); return ocrTools.ocrPdf(buf, { lang: settings.get('ocrLanguages'), exec: connectorOptions.ocrExec }); };
-  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, linear: pollSvc.linear }, ctx: connectorCtx });
+  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
   const tick = () => new Promise((r) => setImmediate(r));
 
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
@@ -274,6 +302,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail older than a year is searched by words only: embedding a whole mailbox would take hours and most of it is never asked about
   const oldMail = (kind, id) => { if (kind !== 'item') return false; const it = items.item(id); return !!it && it.kind === 'email' && it.occurredAt < Date.now() - 365 * 86_400_000; };
   ai.index = chunkIndex; ai.mayShare = mayShare; translator.mayShare = mayShare;
+  translator.terms = (id) => termsForNote({ notes, speakers, knowledge, settings, briefings, fixes: dictationFixes }, id);   // names and glossary terms are kept as written
   // Live search (src/search/live.js): one adapter per service; those that need a token are only asked when they are connected.
   const liveSearch = new LiveSearch({ db: conn, items, accessLog, ctx: Object.defineProperties({ items }, Object.getOwnPropertyDescriptors(connectorCtx)) });   // (keeps connectorCtx's lazy getters lazy)
   liveSearch.register(require('../search/adapters/gmail'));
@@ -309,13 +338,49 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
+  const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes });
+  // Grouping and bringing ideas back: an idea taken from a source follows that source's grant (a source that is gone, may no longer be read, or
+  // has the idea's channel / person / words on its never-read list shows nothing), and its text is only ever embedded by a server on THIS
+  // computer (docs/adr/0015-idea-groups.md): any other server, or none, and words are compared instead.
+  const ideaVisible = (idea) => {
+    if (!idea.sourceRef) return true;
+    const s = idea.sourceId && items.source(idea.sourceId);
+    return !!s && can(s, 'read.body') && !neverRead(s.filter?.never, { channel: idea.sourceLabel, text: idea.text });
+  };
+  const ideaEmbed = async (texts) => (embedder.configured() && isThisComputer(embedder.target().baseUrl) ? embedder.embed(texts) : null);
+  const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay'), tasks: () => tasks });
+  dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0018-idea-voice-capture.md)
+  // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
+  // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
+  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can }), githubAdapter({ items, can })] });
+  // Asks made to me in Slack and GitHub, offered as suggested tasks with the words they rest on (src/brain/asks.js,
+  // docs/adr/0012-ask-suggestions.md). Only on items the grant lets this AI server read; accepting a suggestion is what makes a task.
+  const myGithubLogin = () => (settings.get('myAccounts').accounts || []).map((a) => /^github:(.+)$/i.exec(String(a))?.[1]).find(Boolean) || '';
+  const asks = new Asks({ db: conn, items, tasks, llm: scheduler.client('background'), can, llmConfig: () => settings.get('llm'), bus, myLogin: myGithubLogin,
+    isMine: (m, kind) => (kind === 'github' ? knowledge.entities.isMyAccount(`github:${m.who}`) : !!settings.get('userName') && m.who.trim().toLowerCase() === String(settings.get('userName')).trim().toLowerCase()) });
+  runner.register('source.asks', async ({ sourceId }, { signal }) => {
+    if (!settings.get('autoAsks') || !ai.configured() || !autoSendAllowed()) return { skipped: 'off' };
+    const src = items.source(sourceId);
+    if (!src || !src.enabled || !['slack-me', 'github'].includes(src.kind)) return { skipped: 'not a source of asks' };
+    let added = 0;
+    const since = Date.now() - LOOKBACK_DAYS * 86_400_000;
+    for (const r of conn.prepare('SELECT id FROM items WHERE source_id = ? AND deleted_at IS NULL AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 60').all(sourceId, since)) added += (await asks.scanItem(r.id, { signal })).added || 0;
+    return { added };
+  });
+  // after a source was read, look at what is new in the ones that hold asks; a narrowed grant forgets what rested on the words it dropped
+  bus.subscribe((e) => {
+    if (e.type !== 'sources.changed') return;
+    try { asks.prune(); } catch { /* closing */ }
+    const src = e.data?.id && items.source(e.data.id);
+    if (src?.enabled && ['slack-me', 'github'].includes(src.kind) && settings.get('autoAsks')) { try { runner.enqueue('source.asks', { sourceId: src.id }, { key: src.id, maxAttempts: 2 }); } catch { /* closing */ } }
+  });
   // Ask AI reaches the whole workspace, not only meetings (src/llm/workspace.js)
   ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar, dictations: dictationHistory };
   const supersession = new Supersession({ db: conn, assertions });
   // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
   let SERVICE_HANDLERS = {};
   try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
-  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS };
+  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...LOCAL_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS, ...require('../brain/actions-slack').HANDLERS };
   // may this source's grant do this? An action made for one source (args.sourceId) needs that source to allow it; one for a service with no
   // source row (a token set up in Integrations, approved each time; webhooks) keeps working as before. The service is the handler's
   // provider, or the first part of its kind (slack.post -> slack), so every kind is checked, not only Gmail's.
@@ -326,8 +391,10 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     const own = items.sources().filter((s) => s.kind === provider);
     return !own.length || own.some((s) => can(s, `action.${kind}`));
   };
-  const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}` }),
-    deps: { settings, items, get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
+  // small facts the app remembers about what it already did (a hash, never text): index_meta
+  const indexMemo = { get: (k) => conn.prepare('SELECT value FROM index_meta WHERE key = ?').get(k)?.value ?? null, set: (k, v) => { conn.prepare('INSERT INTO index_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(k, String(v)); } };
+  const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
+    deps: { settings, items, tasks, reminders, notes, assertions, projects, memo: indexMemo, shareable: (noteId) => { const s = items.sourceOfNote(noteId); return s ? can(s, 'export') : true; }, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
   const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });
@@ -335,7 +402,15 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail rules look at what a sync just brought (cheap: only threads changed since the last look)
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
-  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
+  const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter, asks, tasks });
+  const projectPages = new ProjectPages({ db: conn, projects, tasks, items, notes, assertions, settings, mayShare, ideas });
+  briefs.projectPages = projectPages;
+  // Proposals an MCP client left for the app (src/mcp/queue.js): checked again here and shown in the Inbox, never run by themselves
+  const mcpProposals = new McpProposals({ dir: McpProposals.dirIn(dataDir), settings, actions, projects, assertions, notes, items, accessLog });
+  mcpProposals.start();
+  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas });
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
+  const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
@@ -391,12 +466,32 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     try { return await ai.insights(id, { local }); } catch (err) { bus.publish('note.insights-failed', { id, message: err.message }); return null; }
   }
 
+  const { MyAccounts } = require('../connectors/identities');
+  const myAccounts = new MyAccounts({ settings, entities: knowledge.entities, ctx: connectorCtx });
   const self = {};
   const importer = new Importer(self);
   const integrations = new Integrations({ app: self });
 
   // Enhanced notes → push to the tools set to receive them automatically.
   bus.subscribe((e) => { if (e.type === 'note.insights' && e.data.mode === 'llm') integrations.autoExport(e.data.id).catch(() => {}); });
+  bus.subscribe((e) => { if (e.type === 'ideas.changed') integrations.autoExportIdea(e.data.id).catch(() => {}); });   // your own ideas, when you switched that on (docs/adr/0016-ideas-to-obsidian.md)
+  // A project that switched on "propose posting its meetings to Slack": after a meeting is enhanced, PROPOSE the post to the channel the project
+  // is bound to (once per meeting and channel). It still waits for approval in the Inbox, and the source's grant and the meeting's privacy still apply.
+  {
+    bus.subscribe((e) => {
+      if (e.type !== 'note.insights' || e.data.mode !== 'llm') return;
+      try {
+        for (const p of projects.rows()) {
+          if (indexMemo.get(`slack-auto:${p.id}`) !== '1' || !projects.noteIds(p.id)?.has(e.data.id)) continue;
+          for (const b of projects.bindings(p.id).filter((x) => x.kind === 'slack')) {
+            const key = `slack-proposed:${e.data.id}:${b.selector}`;
+            if (indexMemo.get(key)) continue;
+            try { actions.propose('slack.postMeeting', { noteId: e.data.id, sourceId: b.sourceId, channel: b.selector }); indexMemo.set(key, '1'); } catch { /* not allowed, private, or nothing to say yet: no proposal */ }
+          }
+        }
+      } catch { /* a proposal never breaks enhancing */ }
+    });
+  }
 
   // Calendar meetings marked "capture" (or all of them) start recording by themselves when they begin.
   bus.subscribe(async (e) => {
@@ -433,6 +528,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     sources.start();
     wantIndex();
     reminders.start();
+    if (detect) digest.start();
     runner.enqueue('maintenance', {}, { key: 'daily', runAfter: 60_000, maxAttempts: 1 });
   }).catch(() => {});
   // Search by meaning is opt-in: the index is only built, and the extension only loaded, when it is on
@@ -460,17 +556,19 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, mcpProposals, briefs, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
     meeting: (id, opts) => toMeeting({ notes, knowledge, speakers, settings, translator }, id, opts),
     // What this computer still needs before recording works as it should (src/platform/setup.js); `permissions` comes from the host app
     async setup() {
+      const builtinSetupInfo = () => { const m = textModels.catalog.find((x) => x.recommended) || textModels.catalog[0]; return { supported: textModels.supported(), installed: textModels.installedIds().length > 0, id: m?.id, sizeMB: m ? m.sizeMB + (textModels.runtimeInstalled() ? 0 : textModels.runtimeEntry?.sizeMB || 0) : 0 }; };
       const probeLlm = async () => {
         const cfg = settings.get('llm');
-        const out = { baseUrl: cfg.baseUrl, model: cfg.model, reachable: false, models: [] };
+        const out = { baseUrl: cfg.baseUrl, model: cfg.model, provider: cfg.provider, reachable: false, models: [] };
         if (!cfg.baseUrl) return out;
+        if (isBuiltin(cfg)) { out.models = textModels.installedIds(); out.reachable = out.models.length > 0; return out; }   // checking must not start the program
         let timer;
         try {
           out.models = await Promise.race([llm.listModels(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), 2500); })]);
@@ -482,7 +580,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       return buildSetup({
         platform: plat.id, caps, perms, has: (cmd) => which(cmd, process.platform), osRelease: os.release(),
         models: { speech: !!models.resolve(settings.get('asrModel')), vad: models.vadInstalled(), speaker: models.speakerInstalled() && models.segmentationInstalled() },
-        llm: await probeLlm(),
+        llm: { ...(await probeLlm()), builtin: builtinSetupInfo() },
       });
     },
     async state() {
@@ -511,6 +609,8 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       lock.close();   // the MCP server sees the app as locked while it is closed
       sources.stop();
       reminders.stop();
+      mcpProposals.stop();
+      digest.stop();
       clearInterval(backupTimer);
       clearInterval(maintenanceTimer);
       runner.stop().catch(() => {});   // takes no new job; one cut short by the closing database runs again at the next start
@@ -521,6 +621,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       discord.logout().catch(() => {});
       discordRpc.stop(); discordRpcSource.stop();
       engine.stop();
+      textRuntime.stop();
       const closeDb = () => { try { conn.close(); } catch { /* already closed */ } };
       self.settled = settings.box ? settings.flush().then(closeDb) : (closeDb(), Promise.resolve());   // a sealed write may still be queued
     },

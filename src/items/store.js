@@ -9,7 +9,7 @@ const { grantColumns, grantOf } = require('../access/grants');
 
 const NATIVE = 'native';                                   // the recorder and the app's own meetings
 const MAX_TEXT = 400_000;                                  // derived text kept per item (pointer mode keeps the text for search, not the file)
-const KINDS = ['native', 'folder', 'obsidian', 'notion', 'linear', 'github', 'slack', 'discord', 'gmail', 'mbox', 'outlook', 'imap'];
+const KINDS = ['native', 'folder', 'obsidian', 'notion', 'notion-db', 'linear', 'github', 'slack', 'slack-me', 'discord', 'gmail', 'mbox', 'outlook', 'imap'];
 
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 32);
@@ -69,11 +69,12 @@ class ItemStore {
 
   // Keep who/when/subject, forget the text: the item stays (people, last contact) but nothing of its body is searchable any more.
   dropBodies(sourceId) {
-    const rows = this.db.prepare("SELECT rowid, id, title FROM items WHERE source_id = ? AND kind <> 'meeting' AND text <> ''").all(sourceId);
+    const rows = this.db.prepare("SELECT rowid, id, title, meta FROM items WHERE source_id = ? AND kind <> 'meeting' AND (text <> '' OR meta LIKE '%\"tasks\"%')").all(sourceId);
     this.db.exec('BEGIN');
     try {
       for (const r of rows) {
-        this.db.prepare("UPDATE items SET text = '', hash = '', updated_at = ? WHERE id = ?").run(this.now(), r.id);
+        const { tasks, ...meta } = parse(r.meta, {});                                  // the tasks are text of the file too
+        this.db.prepare("UPDATE items SET text = '', hash = '', meta = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(meta), this.now(), r.id);
         this.index(r.rowid, r.title, '');
       }
       this.db.exec('COMMIT');
@@ -229,6 +230,11 @@ class ItemStore {
     return { action: revived ? 'revived' : 'updated', item: this.item(cur.id) };
   }
 
+  // the live items of a source that are on the user (meta.onMe is not empty): what is waiting on them in GitHub
+  onMeItems(sourceId) {
+    return this.db.prepare("SELECT * FROM items WHERE source_id = ? AND deleted_at IS NULL AND meta LIKE '%\"onMe\":[\"%'").all(sourceId).map(itemRow);
+  }
+
   // the file's modified time and size, remembered so the next scan can skip it when they have not changed
   setMeta(id, meta) { this.db.prepare('UPDATE items SET meta = ? WHERE id = ?').run(JSON.stringify(meta), id); }
 
@@ -260,7 +266,7 @@ class ItemStore {
     const out = new Map();
     for (const r of this.db.prepare('SELECT external_id, meta FROM items WHERE source_id = ? AND deleted_at IS NULL').all(sourceId)) {
       const m = parse(r.meta, {});
-      out.set(r.external_id, { mtime: m.mtime, size: m.size });
+      out.set(r.external_id, { mtime: m.mtime, size: m.size, reader: m.reader });
     }
     return out;
   }

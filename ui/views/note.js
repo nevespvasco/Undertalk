@@ -80,7 +80,7 @@ const langName = (c) => S.languages?.find((l) => l.code === c)?.name || c;
 // tr and id are held locally: a meeting opened meanwhile replaces N, and these answers must not land on it
 async function trInit() {
   const cfg = S.settings?.translation, id = N.id;
-  const tr = N.tr = { lang: '', view: cfg?.view || 'original', text: new Map(), info: { languages: [], running: [] }, job: null, sumLang: '', summary: '' };
+  const tr = N.tr = { lang: '', view: cfg?.view || 'original', text: new Map(), info: { languages: [], running: [] }, job: null, sumLang: '', summary: '', title: '', titleFor: '' };
   if (!trOn()) return;
   try {
     S.languages ||= await api('GET', '/api/languages');
@@ -91,13 +91,25 @@ async function trInit() {
     // ask to see first, if the meeting already has it
     const have = tr.info.languages.map((l) => l.lang);
     const first = recHere() && cfg.live ? cfg.targets[0] : cfg.view !== 'original' ? cfg.targets.find((c) => have.includes(c)) || have[0] : '';
-    if (first) { tr.lang = first; if (tr.view === 'original') tr.view = 'both'; await trLoad(first, tr, id); }
+    if (first) { tr.lang = first; if (tr.view === 'original') tr.view = 'both'; await trLoad(first, tr, id); await trTitle(first, tr, id); }
   } catch { tr.lang = ''; }
 }
 async function trLoad(lang, tr = N.tr, id = N.id) {
   const text = tr.text = new Map();
   if (!lang) return;
   for (const s of await api('GET', `/api/notes/${id}/transcript?lang=${encodeURIComponent(lang)}`)) if (s.translation) text.set(s.id, s.translation);
+}
+// The title in the language being read: the one already made, else asked for once (the title is short). The header shows it only
+// while it is still the translation of the title on screen. A failure leaves the original title alone.
+async function trTitle(lang, tr = N.tr, id = N.id) {
+  tr.title = ''; tr.titleFor = '';
+  const title = N.note?.title;
+  if (!lang || !title?.trim()) return;
+  try {
+    let r = await api('GET', `/api/notes/${id}/title-translation?lang=${encodeURIComponent(lang)}`);
+    if (r.text === null && S.state?.llmConfigured) r = await api('POST', `/api/notes/${id}/title-translation`, { lang });
+    if (N?.id === id && tr.lang === lang) { tr.title = r.text || ''; tr.titleFor = title; }
+  } catch { /* the title stays as it is */ }
 }
 async function trStart(lang) {
   const r = await api('POST', `/api/notes/${N.id}/translate`, { lang });
@@ -107,18 +119,20 @@ async function trSelect(lang, { render = true } = {}) {
   N.tr.lang = lang;
   try {
     await trLoad(lang);
+    await trTitle(lang);
     if (lang && N.tr.view === 'original') N.tr.view = 'both';
     if (lang && !N.tr.info.running.some((r) => r.lang === lang) && N.segs.some((s) => /\p{L}/u.test(s.text) && !N.tr.text.has(s.id))) await trStart(lang);
   } catch (e) { fail(e); }
   if (render && N.tab === 'transcript') renderTab();
+  if (render) refreshHeader($('#main'));
 }
 const trProgress = () => (N.tr.job ? `<span class="xsmall muted" id="tr-progress">${esc(t('Translating {done} of {total}…', { done: N.tr.job.done, total: N.tr.job.total }))}</span><button class="btn xs ghost" data-tr-cancel>${t('Stop')}</button>` : '');
 // The languages to pick from: the ones chosen in settings and the ones this meeting has, then the rest
-function trOptions(selected) {
+function trOptions(selected, { marks = true } = {}) {
   const have = N.tr.info.languages.map((l) => l.lang);
   const first = [...new Set([...S.settings.translation.targets, ...have])];
   const rest = (S.languages || []).map((l) => l.code).filter((c) => !first.includes(c));
-  const opt = (c) => `<option value="${c}" ${c === selected ? 'selected' : ''}>${esc(langName(c))}${have.includes(c) ? ' ✓' : ''}</option>`;
+  const opt = (c) => `<option value="${c}" ${c === selected ? 'selected' : ''}>${esc(langName(c))}${marks && have.includes(c) ? ' ✓' : ''}</option>`;
   return `${first.length ? `<optgroup label="${esc(t('Translate to'))}">${first.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="${esc(t('Other languages'))}">${rest.map(opt).join('')}</optgroup>` : ''}`;
 }
 function trControls() {
@@ -164,6 +178,16 @@ async function sumSelect(lang) {
   if (N.tab === 'summary') renderTab();
 }
 
+// The language the next Enhance / Regenerate writes in, remembered per meeting on this computer. 'meeting' = the language the
+// meeting was held in; '' = nothing chosen yet, so the setting Settings → Translation → "Write notes in" decides.
+const notesLangKey = () => `wb.notesLang.${N.id}`;
+const notesLang = () => { try { return localStorage.getItem(notesLangKey()) || ''; } catch { return ''; } };
+function notesLangSelect() {
+  const cur = notesLang() || S.settings.translation.notesLanguage || 'meeting';
+  const first = `<option value="meeting" ${cur === 'meeting' ? 'selected' : ''}>${t('Meeting’s language')}</option>`;
+  return `<select id="notes-lang" aria-label="${esc(t('Write the notes in'))}" title="${esc(t('The language the AI writes the notes in, this time and the next'))}" style="width:auto">${first}${trOptions(cur, { marks: false })}</select>`;
+}
+
 // ---------- header ----------
 function header() {
   const n = N.note, c = N.card;
@@ -172,6 +196,7 @@ function header() {
     <button class="btn ghost icon" data-act="back" title="${t('Back')}" aria-label="${t('Back')}">${icon('back')}</button>
     <div class="tt">
       <div class="row wrap" style="gap:10px"><input class="title-input grow" value="${esc(n.title)}" placeholder="${t('Untitled meeting')}" aria-label="${t('Title')}" style="min-width:200px"></div>
+      ${N.tr?.lang && N.tr.view !== 'original' && N.tr.title && N.tr.titleFor === n.title ? `<div class="xsmall muted ellipsis" id="tr-title" title="${esc(langName(N.tr.lang))}">${icon('globe', 'sm')} ${esc(N.tr.title)}</div>` : ''}
       <div class="note-meta">
         <span>${icon('calendar', 'sm')}${fmtDate(n.createdAt)}</span><span>${icon('clock', 'sm')}${range}${c.durationMs ? ` (${fmtDur(c.durationMs)})` : ''}</span>
         ${n.platform ? `<span>${icon('video', 'sm')}${esc(PLATFORMS[n.platform] || n.platform)}</span>` : ''}
@@ -213,6 +238,7 @@ function summaryTab(body) {
   const nothing = !n.body.trim() && !N.segs.length;
   body.innerHTML = `<div class="tb">${tpl}<button class="btn primary sm" data-act="enhance" ${streaming || nothing ? 'disabled' : ''}>${icon('sparkles', 'sm')} ${n.summary ? t('Regenerate') : t('Enhance notes')}</button>
       <button class="btn sm" data-act="insights" ${nothing && !n.summary ? 'disabled' : ''} title="${t('Extract topics, glossary terms and action items')}">${icon('wand', 'sm')} ${ins ? t('Re-analyse') : t('Analyse')}</button>
+      ${trOn() && !streaming ? notesLangSelect() : ''}
       ${trOn() && n.summary && !streaming ? `<select id="sum-lang" aria-label="${esc(t('Read the notes in'))}" title="${esc(t('Read the notes in another language'))}" style="width:auto"><option value="">${t('Original')}</option>${trOptions(N.tr.sumLang)}</select>` : ''}
       <span class="spacer"></span>${n.summary ? `<button class="btn ghost sm" data-act="copy-summary">${icon('copy', 'sm')} ${t('Copy')}</button><button class="btn ghost sm" data-act="edit-summary">${icon('edit', 'sm')} ${t('Edit')}</button>` : ''}</div>
     ${!S.state?.llmConfigured ? `<div class="banner mb small">${icon('sparkles')}<div class="grow">${t('Enhancing uses your AI model. Without one, “Analyse” still finds topics offline.')}</div><a class="btn xs" href="#/settings/ai">${t('Set up AI')}</a></div>` : ''}
@@ -582,17 +608,25 @@ async function loadRelatedMail(box) {
   const slot = box.querySelector('#rel-mail'); if (!slot) return;
   const id = N.id;
   try {
-    const [rel, ov] = await Promise.all([api('GET', `/api/notes/${id}/related`), api('GET', '/api/access').catch(() => ({ sources: [] }))]);
+    const [rel, ov, slk] = await Promise.all([api('GET', `/api/notes/${id}/related`), api('GET', '/api/access').catch(() => ({ sources: [] })), api('GET', `/api/notes/${id}/slack`).catch(() => ({ sources: [] }))]);
     if (N.id !== id) return;
     const mailer = ov.sources.find((s) => s.kind === 'gmail' && (s.actions || []).some((a) => ['gmail.draft', 'gmail.send'].includes(a)));
     const emails = (N.note.attendees || []).map((a) => a.email).filter(Boolean);
-    if (!rel.length && !(mailer && emails.length && (N.note.summary || N.note.body))) return;
+    const canSlack = slk.sources?.length && N.note.summary;
+    if (!rel.length && !canSlack && !(mailer && emails.length && (N.note.summary || N.note.body))) return;
     slot.hidden = false;
-    slot.innerHTML = `<div class="panel-head"><h3>${icon('mail')} ${t('Related mail and messages')}</h3>${mailer && emails.length && (N.note.summary || N.note.body) ? `<button class="btn xs" data-recap>${t('Email the recap…')}</button>` : ''}</div>
+    slot.innerHTML = `<div class="panel-head"><h3>${icon('mail')} ${t('Related mail and messages')}</h3>${canSlack ? `<button class="btn xs" data-slackpost>${t('Post to Slack…')}</button>` : ''}${mailer && emails.length && (N.note.summary || N.note.body) ? `<button class="btn xs" data-recap>${t('Email the recap…')}</button>` : ''}</div>
       ${rel.length ? `<div class="stack tight">${rel.map((r) => `<div class="row small" style="gap:8px;align-items:center"><a class="grow ellipsis" href="#/documents/${r.id}" title="${esc(r.why === 'attendee' ? t('Mail with someone who was in this meeting') : r.why === 'linked' ? t('You linked it') : t('Matches the meeting'))}">${icon('mail', 'sm')} ${esc(r.title)}</a><span class="xsmall muted">${fmtDate(r.at, { day: 'numeric', month: 'short' })}</span><button class="btn xs ghost" data-unlink="${r.id}" title="${t('Not related')}">${icon('x', 'sm')}</button></div>`).join('')}</div><div class="xsmall muted mt-s">${t('Only from sources that allow it.')}</div>` : ''}`;
     slot.onclick = async (e) => {
       const u = e.target.closest('[data-unlink]');
       if (u) { try { await api('PUT', `/api/notes/${id}/related/${u.dataset.unlink}`, { state: 'unlinked' }); await loadRelatedMail(box); } catch (err) { fail(err); } return; }
+      if (e.target.closest('[data-slackpost]')) {
+        const { promptDialog } = await import('../lib.js');
+        const ch = await promptDialog(t('Which Slack channel?'), slk.channel || '', { hint: t('Its name, like general. The message is shown in the Inbox first and posted only when you approve it.') });
+        if (ch == null) return;
+        try { await api('POST', `/api/notes/${id}/propose-slack`, { sourceId: slk.sources[0].id, channel: ch }); done(t('Waiting in the Inbox: approve it to post')); } catch (err) { fail(err); }
+        return;
+      }
       if (e.target.closest('[data-recap]')) {
         const { composeMail } = await import('../compose.js');
         await composeMail({ sourceId: mailer.id, to: emails, subject: `${t('Recap')}: ${N.note.title || t('our meeting')}`, body: N.note.summary || N.note.body, title: t('Email the recap'), canSuggest: false });
@@ -618,6 +652,7 @@ function bind(main) {
       else if (e.target.matches('#sp-count')) { const v = e.target.value ? Number(e.target.value) : null; await api('PATCH', `/api/notes/${N.id}`, { speakerCount: v }); N.note.speakerCount = v; done(v ? t('Speakers will be split into {n} voices when the recording stops', { n: v }) : t('Saved')); }
       else if (e.target.matches('#tr-lang')) await trSelect(e.target.value);
       else if (e.target.matches('#sum-lang')) await sumSelect(e.target.value);
+      else if (e.target.matches('#notes-lang')) { try { localStorage.setItem(notesLangKey(), e.target.value); } catch { /* the choice is kept for this visit only */ } }
       else if (e.target.matches('#importfile')) await importAudio(e.target.files[0]);
       else if (e.target.matches('#attachtranscript')) { await attachTranscript(e.target.files[0]); e.target.value = ''; }
       else if (e.target.matches('.seg-reassign')) { await api('POST', `/api/notes/${N.id}/segments/${e.target.dataset.seg}/speaker`, { speakerId: e.target.value }); await reloadTranscript(); }
@@ -917,7 +952,7 @@ async function enhance() {
   // the final notes are drawn by reloadOverview below, so a pending frame is dropped, not flushed
   const draw = throttleFrame(() => { if (S.streaming?.noteId === id && N?.id === id && N.tab === 'summary' && $('#summary')) $('#summary').innerHTML = streamingHtml(); });
   try {
-    const result = await stream(`/api/notes/${id}/summarize`, { templateId: $('#tpl')?.value }, {
+    const result = await stream(`/api/notes/${id}/summarize`, { templateId: $('#tpl')?.value, language: trOn() ? notesLang() || undefined : undefined }, {
       onDelta: (d) => { S.streaming.text += d; draw(); },
       onStage: (s) => { S.streaming.stage = s.stage === 'reduce' ? `${t('Reading the transcript…')} ${s.index}/${s.total}` : t('Writing…'); if ($('#summary')) $('#summary').innerHTML = streamingHtml(); },
     });

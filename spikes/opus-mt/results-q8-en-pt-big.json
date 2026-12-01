@@ -1,0 +1,456 @@
+{
+ "en-pt-big": {
+  "sum": {
+   "pair": "en-pt-big",
+   "model": "Douglasrambo/opus-mt-tc-big-en-pt-onnx",
+   "dtype": "q8",
+   "lines": 40,
+   "loadMs": 117069,
+   "marianMedianMs": 619,
+   "llmMedianMs": 942,
+   "rssMB": 1559
+  },
+  "rows": [
+   {
+    "src": "He had never been father lover husband friend.",
+    "marian": {
+     "text": "Ele nunca foi amigo do marido amante do pai.",
+     "ms": 347.22011900000507
+    },
+    "llm": {
+     "text": "Ele nunca tinha sido pai, amante, marido, amigo.",
+     "ms": 711.4763280000043
+    }
+   },
+   {
+    "src": "But in less than five minutes the staircase groaned beneath an extraordinary weight.",
+    "marian": {
+     "text": "Mas em menos de cinco minutos a escada gemeu sob um peso extraordinário.",
+     "ms": 571.7583569999988
+    },
+    "llm": {
+     "text": "Mas em menos de cinco minutos a escada gemeu sob um peso extraordinário.",
+     "ms": 649.1613989999896
+    }
+   },
+   {
+    "src": "Hugh's written a delightful part for her and she's quite inexpressible.",
+    "marian": {
+     "text": "Hugh escreveu uma parte deliciosa para ela e ela é bastante inexprimível.",
+     "ms": 618.2678879999876
+    },
+    "llm": {
+     "text": "Hugh escreveu uma parte deliciosa para ela e ela está bastante inexpressível.",
+     "ms": 727.7667259999871
+    }
+   },
+   {
+    "src": "And the cry issued from his pores if we may thus speak a cry frightful in its silence.",
+    "marian": {
+     "text": "E o grito emitido de seus poros, se podemos assim falar um grito assustador em seu silêncio.",
+     "ms": 703.6017819999979
+    },
+    "llm": {
+     "text": "E o grito emanava dos poros, se assim podemos dizer, um grito terrível em sua silenciosidade.",
+     "ms": 1048.237083
+    }
+   },
+   {
+    "src": "The heart of that ex convict was full of virginity.",
+    "marian": {
+     "text": "O coração daquele ex-presidiário estava cheio de virgindade.",
+     "ms": 451.3223640000069
+    },
+    "llm": {
+     "text": "O coração daquele ex-criminoso estava cheio de virgindade.",
+     "ms": 786.4678520000016
+    }
+   },
+   {
+    "src": "I happen to have mac connell's box for tonight or there'd be no chance of our getting places.",
+    "marian": {
+     "text": "Tenho a caixa do Mac Connell para hoje à noite ou não há hipótese de conseguirmos lugares.",
+     "ms": 642.087532000005
+    },
+    "llm": {
+     "text": "Acaso tenho a caixa de Mac Connell para esta noite, ou então não haveria qualquer chance de conseguirmos ir a algum sítio.",
+     "ms": 1266.174669999993
+    }
+   },
+   {
+    "src": "Cosette on her side had also unknown to herself become another being poor little thing.",
+    "marian": {
+     "text": "Cosette, do seu lado, também não sabia que ela se tornaria outra coitada.",
+     "ms": 663.6136990000086
+    },
+    "llm": {
+     "text": "Cosette, por sua vez, tornara-se também, sem saber, outro ser, pobrezinha.",
+     "ms": 931.4769749999978
+    }
+   },
+   {
+    "src": "He was young no spear had touched him no poison lurked in his wine.",
+    "marian": {
+     "text": "Ele era jovem, nenhuma lança o havia tocado, nenhum veneno escondido em seu vinho.",
+     "ms": 591.0234080000082
+    },
+    "llm": {
+     "text": "Ele era jovem, nenhuma lança o havia tocado, nenhuma poção escondia-se no seu vinho.",
+     "ms": 1150.0306899999996
+    }
+   },
+   {
+    "src": "D'avrigny rushed towards the old man and made him inhale a powerful restorative.",
+    "marian": {
+     "text": "D'avrigny correu em direção ao velho e fez dele um poderoso restaurador.",
+     "ms": 690.5679239999881
+    },
+    "llm": {
+     "text": "D'avrigny aproximou-se do velho e fez com que inalasse um poderoso restaurador.",
+     "ms": 974.9478419999941
+    }
+   },
+   {
+    "src": "I tell you it is not poison she cried.",
+    "marian": {
+     "text": "Eu digo-te que não é veneno que ela chorou.",
+     "ms": 436.36758499999996
+    },
+    "llm": {
+     "text": "Digo-te que não é veneno, ela gritou.",
+     "ms": 599.0854689999833
+    }
+   },
+   {
+    "src": "Since his birth he has been guarded so closely that the cleverest poisoners of the east could not reach him.",
+    "marian": {
+     "text": "Desde o seu nascimento, ele tem sido tão bem guardado que os mais inteligentes envenenadores do Oriente não poderiam alcançá-lo.",
+     "ms": 888.2099170000001
+    },
+    "llm": {
+     "text": "Desde o seu nascimento, foi guardado tão estreitamente que os mais espertos venenosos da Ásia não conseguiram chegar a ele.",
+     "ms": 1255.76013900002
+    }
+   },
+   {
+    "src": "She felt that which she had never felt before a sensation of expansion.",
+    "marian": {
+     "text": "Ela sentiu o que nunca havia sentido antes de uma sensação de expansão.",
+     "ms": 546.7861889999767
+    },
+    "llm": {
+     "text": "Ela sentiu algo que nunca sentira antes, uma sensação de expansão.",
+     "ms": 725.4842800000042
+    }
+   },
+   {
+    "src": "For some time nothing was heard in that chamber but sobs exclamations and.",
+    "marian": {
+     "text": "Durante algum tempo, nada foi ouvido naquela câmara, mas sob as condições de",
+     "ms": 551.1919059999927
+    },
+    "llm": {
+     "text": "Durante algum tempo, nada se ouvia naquela câmara, a não ser soluços, exclamações e.",
+     "ms": 1025.087571000011
+    }
+   },
+   {
+    "src": "I always knew she had it in her.",
+    "marian": {
+     "text": "Sempre soube que ela tinha isso dentro dela.",
+     "ms": 370.25358499999857
+    },
+    "llm": {
+     "text": "Eu sempre sabia que ela tinha isso em si.",
+     "ms": 504.64572200001567
+    }
+   },
+   {
+    "src": "A low confused moan waned from his mouth.",
+    "marian": {
+     "text": "Um gemido baixo e confuso saiu de sua boca.",
+     "ms": 426.0109260000172
+    },
+    "llm": {
+     "text": "Um gemido confuso e baixo foi diminuindo da sua boca.",
+     "ms": 617.2028560000181
+    }
+   },
+   {
+    "src": "Oh you rave sir exclaimed villefort in vain endeavoring to escape the net in which he was taken I rave.",
+    "marian": {
+     "text": "Oh, senhor, exclamou o villefort em vão, esforçando-se para escapar da rede em que ele foi levado.",
+     "ms": 948.9031719999912
+    },
+    "llm": {
+     "text": "Oh, senhor, exclamou Villefort, em vão tentando escapar da teia em que estava preso, eu deliro.",
+     "ms": 1144.5951489999716
+    }
+   },
+   {
+    "src": "When they entered the stage box on the left the first act was well under way the scene being the interior of a cabin in the south of ireland.",
+    "marian": {
+     "text": "Quando entraram na caixa de palco à esquerda, o primeiro ato estava bem em andamento, sendo o interior de uma cabine no sul da ireland.",
+     "ms": 1026.7210239999986
+    },
+    "llm": {
+     "text": "Quando entraram na caixa de palco da esquerda, o primeiro ato já estava bem em andamento, a cena sendo o interior de uma cabana no sul da Irlanda.",
+     "ms": 1510.7444539999997
+    }
+   },
+   {
+    "src": "The man shrugged his broad shoulders and turned back into the arabesque chamber.",
+    "marian": {
+     "text": "O homem encolheu os ombros largos e voltou para a câmara arabesco.",
+     "ms": 631.5367770000012
+    },
+    "llm": {
+     "text": "O homem encolheu os ombros largos e voltou para a câmara arabescada.",
+     "ms": 1002.4170560000057
+    }
+   },
+   {
+    "src": "To meet was to find each other.",
+    "marian": {
+     "text": "Encontrar-se era encontrar-se.",
+     "ms": 294.1428280000109
+    },
+    "llm": {
+     "text": "Conhecer-se era encontrar-se.",
+     "ms": 333.64847899999586
+    }
+   },
+   {
+    "src": "This man was clad in a brown camel hair robe and sandals and a green turban was on his.",
+    "marian": {
+     "text": "Este homem estava vestido com um manto de cabelo de camelo marrom e sandálias e um turbante verde estava no dele.",
+     "ms": 842.6363300000085
+    },
+    "llm": {
+     "text": "Este homem estava vestido com uma capa de camelo marrom e sandálias, e um turbante verde estava sobre ele.",
+     "ms": 1070.3335279999883
+    }
+   },
+   {
+    "src": "Jean valjean had chosen his refuge well.",
+    "marian": {
+     "text": "Jean Valjean tinha escolhido bem o seu refúgio.",
+     "ms": 409.2093129999994
+    },
+    "llm": {
+     "text": "Jean Valjean escolheu bem o seu refúgio.",
+     "ms": 575.5628900000011
+    }
+   },
+   {
+    "src": "As they sat down a burst of applause drew alexander's attention to the stage.",
+    "marian": {
+     "text": "Enquanto se sentavam, uma explosão de aplausos chamou a atenção de Alexander para o palco.",
+     "ms": 682.1520949999976
+    },
+    "llm": {
+     "text": "Ao sentarem-se, um estalo de aplausos chamou a atenção de Alexandre para o palco.",
+     "ms": 868.0729040000006
+    }
+   },
+   {
+    "src": "Do you know the assassin asked morrel.",
+    "marian": {
+     "text": "Sabe que o assassino perguntou ao Diodel?",
+     "ms": 352.5076790000021
+    },
+    "llm": {
+     "text": "Sabes que o assassino perguntou a Morrel.",
+     "ms": 519.0961699999752
+    }
+   },
+   {
+    "src": "Of course hilda is irish the burgoynes have been stage people for generations and she has the irish voice.",
+    "marian": {
+     "text": "Claro que hilda é irish os burgreynes têm sido pessoas de palco por gerações e ela tem a voz irish.",
+     "ms": 993.3187369999941
+    },
+    "llm": {
+     "text": "Claro que Hilda é irlandesa, os Burgoyne têm sido pessoas de teatro por gerações e ela tem a voz irlandesa.",
+     "ms": 1211.3807000000088
+    }
+   },
+   {
+    "src": "Not until the heavens were in the proper order could they perform this necromancy.",
+    "marian": {
+     "text": "Não até que os céus estivessem na ordem correta eles poderiam realizar essa necromancia.",
+     "ms": 614.0236220000079
+    },
+    "llm": {
+     "text": "Apenas quando os céus estavam na ordem adequada puderam eles realizar esta necromancia.",
+     "ms": 941.7333079999953
+    }
+   },
+   {
+    "src": "Noirtier looked upon morrel with one of those melancholy smiles which had so often made valentine happy and thus fixed his attention.",
+    "marian": {
+     "text": "Noirtier olhou para o seu pai com um daqueles sorrisos melancólicos que tantas vezes fizeram o valentim feliz e assim fixaram sua atenção.",
+     "ms": 1156.1332519999996
+    },
+    "llm": {
+     "text": "Noirtier olhou para Morrel com um dos seus sorrisos melancólicos que tantas vezes tinham feito Valentine feliz, e assim fixou a sua atenção.",
+     "ms": 1372.4579889999877
+    }
+   },
+   {
+    "src": "He had paid her six months in advance and had commissioned the old woman to furnish the chamber and dressing room as we have seen.",
+    "marian": {
+     "text": "Ele havia pago seis meses de antecedência e tinha encomendado à velha senhora para fornecer a câmara e o vestiário como vimos.",
+     "ms": 802.4455679999955
+    },
+    "llm": {
+     "text": "Ele tinha pago seis meses à frente e tinha encomendado à velha senhora que mobiliasse a câmara e o quarto de vestir, como vimos.",
+     "ms": 1373.5985099999816
+    }
+   },
+   {
+    "src": "Said morrel sadly yes replied noirtier.",
+    "marian": {
+     "text": "Disse Diodel tristemente sim respondeu noirtier.",
+     "ms": 466.07048799999757
+    },
+    "llm": {
+     "text": "Morrél disse tristemente sim, respondeu Noirtier.",
+     "ms": 636.2328410000191
+    }
+   },
+   {
+    "src": "With a long stained fingernail he mapped the constellations on the marble tiled floor.",
+    "marian": {
+     "text": "Com uma longa unha manchada, ele mapeou as constelações no piso de mármore.",
+     "ms": 618.8451369999966
+    },
+    "llm": {
+     "text": "Com um unha de dedo longa e manchada, ele traçou as constelações no chão de azulejos.",
+     "ms": 1086.9942200000223
+    }
+   },
+   {
+    "src": "Week followed week these two beings led a happy life in that hovel.",
+    "marian": {
+     "text": "Semana seguinte semana estes dois seres levaram uma vida feliz naquele avelã.",
+     "ms": 520.2875660000136
+    },
+    "llm": {
+     "text": "Semana seguida semana, esses dois seres levaram uma vida feliz naquela cabana.",
+     "ms": 802.0368350000062
+    }
+   },
+   {
+    "src": "It's delightful to hear it in a london theatre.",
+    "marian": {
+     "text": "É bom ouvi-lo num teatro de Lost.",
+     "ms": 410.3487969999842
+    },
+    "llm": {
+     "text": "É delicioso ouvi-lo num teatro de Londres.",
+     "ms": 542.5924609999929
+    }
+   },
+   {
+    "src": "The slant of the moon presaged evil for the king of vendhya the stars are in turmoil the serpent in the house of the elephant.",
+    "marian": {
+     "text": "A inclinação da lua presa ao mal para o rei de vendhya, as estrelas estão em tumulto a serpente na casa do elefante.",
+     "ms": 937.3762670000142
+    },
+    "llm": {
+     "text": "O declive da lua presagiava o mal ao rei de Vindhya, as estrelas estão em turbulência, a serpente na casa do elefante.",
+     "ms": 1471.1899719999928
+    }
+   },
+   {
+    "src": "When she began to dance by way of showing the gossoons what she had seen in the fairy rings at night the house broke into a prolonged uproar.",
+    "marian": {
+     "text": "Quando ela começou a dançar mostrando aos gossóons o que tinha visto nos anéis de fadas à noite, a casa se quebrou em um tumulto prolongado.",
+     "ms": 1047.3062199999986
+    },
+    "llm": {
+     "text": "Quando ela começou a dançar, para mostrar aos gossoons o que vira nas rodas de fadas à noite, a casa entrou em um barulho prolongado.",
+     "ms": 1566.047967999999
+    }
+   },
+   {
+    "src": "The old man's eyes remained fixed on the door.",
+    "marian": {
+     "text": "Os olhos do velho ficaram fixos na porta.",
+     "ms": 425.15292500000214
+    },
+    "llm": {
+     "text": "Os olhos do velho permaneceram fixos na porta.",
+     "ms": 680.7117349999899
+    }
+   },
+   {
+    "src": "Mac connell let me introduce mister bartley alexander.",
+    "marian": {
+     "text": "Mac Connell deixa-me apresentar o mister bartley alexander.",
+     "ms": 684.0753679999907
+    },
+    "llm": {
+     "text": "Mac connell, permita-me apresentar o senhor Bartley Alexander.",
+     "ms": 661.4575959999929
+    }
+   },
+   {
+    "src": "Point of contact inquired the other.",
+    "marian": {
+     "text": "O ponto de contato perguntou ao outro.",
+     "ms": 373.0938529999985
+    },
+    "llm": {
+     "text": "Ponto de contacto perguntou ao outro.",
+     "ms": 436.3480569999956
+    }
+   },
+   {
+    "src": "The playwright gave mainhall a curious look out of his deep set faded eyes and made a wry face.",
+    "marian": {
+     "text": "O dramaturgo deu ao mainhall um olhar curioso para fora de seus olhos profundos e desbotados e fez um rosto irônico.",
+     "ms": 1209.2488859999867
+    },
+    "llm": {
+     "text": "O dramaturgo deu a Mainhall um olhar curioso com os seus olhos encaixados e desbotados e fez uma cara de máscara.",
+     "ms": 1520.8273920000065
+    }
+   },
+   {
+    "src": "Cosette was no longer in rags she was in mourning.",
+    "marian": {
+     "text": "Cosette não estava mais em trapos, ela estava de luto.",
+     "ms": 618.3686880000168
+    },
+    "llm": {
+     "text": "Cosette já não estava em roupas de mendiga, estava de luto.",
+     "ms": 797.1304070000187
+    }
+   },
+   {
+    "src": "All discarded portions of the human body still remain part of it attached to it by intangible connections.",
+    "marian": {
+     "text": "Todas as partes descartadas do corpo humano ainda permanecem parte dele ligado a ele por conexões intangíveis.",
+     "ms": 811.5823720000044
+    },
+    "llm": {
+     "text": "Todas as partes descartadas do corpo humano ainda permanecem parte dele, ligadas a ele por conexões intangíveis.",
+     "ms": 1148.9256110000133
+    }
+   },
+   {
+    "src": "He nodded curtly and made for the door dodging acquaintances as he went.",
+    "marian": {
+     "text": "Ele assentiu de forma maldosa e fez para a porta esquivando-se de conhecidos enquanto ele ia.",
+     "ms": 980.9072380000143
+    },
+    "llm": {
+     "text": "Ele inclinou a cabeça brevemente e dirigiu-se para a porta, evitando conhecidos ao passar.",
+     "ms": 1104.0573099999747
+    }
+   }
+  ]
+ }
+}

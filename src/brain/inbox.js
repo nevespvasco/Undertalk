@@ -6,7 +6,7 @@ const DAY = 86_400_000;
 const NOREPLY_MIN_DAYS = 3, NOREPLY_MAX_DAYS = 30;
 
 class Inbox {
-  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, access = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, access, now }); }
+  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, projectSuggestions = null, access = null, asks = null, tasks = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, projectSuggestions, access, asks, tasks, now }); }
 
   dismissKey(itemId, lastAt) { return `dismiss:noreply:${itemId}:${lastAt}`; }
 
@@ -44,15 +44,20 @@ class Inbox {
   cards() {
     const out = [];
     for (const a of this.assertions.list({ state: 'suggested', limit: 100 })) out.push({ type: 'suggestion', id: a.id, kind: a.kind, text: a.text, quote: a.quote, speaker: a.speaker, owner: a.owner.name, to: a.to.name, dueText: a.dueText, dueAt: a.dueAt, source: this.source(a) });
+    // asks made to me in Slack and GitHub: each with the exact words, who asked, and the message it is in; nothing is a task until accepted
+    for (const a of this.asks?.list() || []) out.push({ type: 'ask', id: a.id, text: a.text, quote: a.quote, asker: a.asker, dueText: a.dueText, dueAt: a.dueAt, askedAt: a.askedAt, source: a.source });
     const open = this.assertions.open();
     for (const a of open.overdueMine) out.push({ type: 'overdue', id: a.id, text: a.text, owner: a.owner.name, dueAt: a.dueAt, dueText: a.dueText, source: this.source(a) });
     for (const a of open.overdueTheirs) out.push({ type: 'waiting', id: a.id, text: a.text, owner: a.owner.name || a.speaker, dueAt: a.dueAt, dueText: a.dueText, source: this.source(a) });
     for (const r of this.reminders.pending()) if (!r.assertionId || !open.overdueMine.some((a) => a.id === r.assertionId)) out.push({ type: 'reminder', id: r.id, text: r.text, dueAt: r.dueAt, assertionId: r.assertionId });
     for (const a of this.actions?.interrupted?.() || []) out.push({ type: 'action-interrupted', id: a.id, kind: a.kind, title: a.title, args: a.args, decidedAt: a.decidedAt });
-    for (const a of this.actions?.pending() || []) out.push({ type: 'action', id: a.id, kind: a.kind, title: a.title, args: a.args, flags: a.flags || [], needsSecondYes: !!a.needsSecondYes, expiresAt: a.expiresAt });
+    for (const a of this.actions?.pending() || []) out.push({ type: 'action', id: a.id, origin: a.origin, kind: a.kind, title: a.title, args: a.args, flags: a.flags || [], needsSecondYes: !!a.needsSecondYes, expiresAt: a.expiresAt });
     for (const c of this.supersession?.candidates(5) || []) out.push({ type: 'supersede', id: `${c.older.id}:${c.newer.id}`, older: { id: c.older.id, text: c.older.text, at: c.older.occurredAt }, newer: { id: c.newer.id, text: c.newer.text, at: c.newer.occurredAt }, shared: c.shared });
     for (const p of this.projects?.idle((pr, last) => this.db.prepare('SELECT 1 FROM index_meta WHERE key = ?').get(`dismiss:idle:${pr.id}:${last}`)) || []) out.push({ type: 'idle', id: p.id, name: p.name, days: p.days, open: p.open, lastAt: p.lastAt });
+    for (const p of this.projectSuggestions?.list() || []) out.push({ type: 'project-suggestion', id: p.id, name: p.name, keywords: p.keywords, origins: p.origins, bindings: p.bindings.map((b) => ({ kind: b.kind, selector: b.selector })), meetings: p.meetings, notes: p.notes });
     for (const r of this.access?.reviewDue() || []) out.push({ type: 'access-review', id: r.id, name: r.name, level: r.level, days: r.days });
+    // the same task seen in two sources: only ever proposed, never merged silently (the merge is undone from the Tasks page)
+    for (const p of this.tasks?.proposals(5) || []) out.push({ type: 'same-task', id: p.id, a: p.a, b: p.b, score: p.score });
     out.push(...this.noReply());
     for (const p of this.entities.proposals().slice(0, 5)) out.push({ type: 'merge', id: p.id, a: p.a, b: p.b, reason: p.reason });
     return out;
@@ -61,7 +66,7 @@ class Inbox {
   counts() {
     const c = this.cards();
     const by = (t) => c.filter((x) => x.type === t).length;
-    return { total: c.length, suggestions: by('suggestion'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle') };
+    return { total: c.length, suggestions: by('suggestion'), asks: by('ask'), sameTask: by('same-task'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle'), projectSuggestions: by('project-suggestion') };
   }
 }
 

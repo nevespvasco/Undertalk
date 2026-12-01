@@ -95,6 +95,13 @@ const DEFAULTS = {
     model: 'auto',              // the speech model for dictation: 'auto' (the adviser's pick, see src/asr/choice.js) or the id of an installed one
     keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
+    ideaHotkey: '',             // a second shortcut: what is said is saved to Ideas instead of typed. Empty = off (specs/idea-voice-capture)
+    ideaSaveApp: false,         // keep the title of the window an idea was said over with the idea (off: it is not even asked)
+  },
+  ideaResurfacePerDay: 3,       // old ideas brought back at most this many times a day on Your day and project pages (0 = never); src/brain/ideas.js
+  textAi: {                     // the built-in text AI (src/llm/builtin, ADR 0010)
+    keepReady: 'recent',        // when the program is in memory: 'always', 'recent' (started at the first use, stopped after 10 minutes idle), 'never' (stopped about 30 s after use)
+    model: 'auto',              // 'auto' (the recommended one that is installed) or the id of an installed model
   },
   userName: '',
   userEmail: '',
@@ -113,7 +120,11 @@ const DEFAULTS = {
   askLiveSearch: true,          // when the copy kept here has little to say, Ask also searches the services that allow it (Gmail...), with the question's own words (src/search/live.js)
   redactRemote: true,           // to an AI server that is not on this computer, swap e-mail addresses, phone numbers, IBAN/card numbers, keys, codes and secret links for placeholders (src/access/redact.js)
   rerank: false,                 // let the AI server order the excerpts for a question by how well each answers it (one extra request per question)
+  mcpProposers: [],             // names of MCP clients (as they introduce themselves) that may PROPOSE tasks, reminders and actions into the Inbox; none by default (docs/adr/0017-mcp-proposals.md)
+  projectStatus: false,          // a project page may show an AI status paragraph that restates only its numbered facts (off by default; src/brain/project-page.js)
+  dayNarration: false,           // "Your day" on Today: an AI phrases the day's numbered facts in a few lines (off by default; only what may reach the server is given, src/brain/day.js)
   autoAssertions: true,          // after a meeting, look for decisions and commitments (each one a suggestion with its quote; nothing is accepted by itself)
+  autoAsks: true,                // what is asked of me in Slack DMs and mentions and in GitHub comments becomes a suggested task, each with its quote; only with what the access grant lets this AI server read (src/brain/asks.js)
   autoRemote: false,             // what runs by itself after a meeting (enhanced notes when autoSummarize, topics/terms/action items, decisions and commitments) also goes to an AI server that is NOT on this computer; off = only to a server on this computer (what the person starts by hand is not affected; names have their own speakerNamesFromTranscript)
   embeddingModel: '',            // an embedding model on the AI server (e.g. embeddinggemma): search by meaning as well as by words; '' = words only (src/search)
   startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list)
@@ -132,9 +143,13 @@ const DEFAULTS = {
   zoom: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false },
   linear: { apiKey: '', teamId: '', teamName: '' },
-  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false },
+  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
-  slack: { token: '', userToken: '' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
+  // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
+  digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
+  myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
     enabled: true,              // use what the meeting window shows (who is speaking, who is on the call) to name the voices on the call
@@ -156,7 +171,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'meet', 'discord', 'discordRpc', 'translation', 'assistant', 'teleprompter']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'] };
 const MASK = '********';
@@ -209,6 +224,7 @@ function validate(key, value) {
       if (!isProviderId(merged.provider)) merged.provider = 'ollama';
       const p = getProvider(merged.provider);
       if (p.kind === 'cli') { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }
+      else if (p.builtin) { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }   // its address and key are the app's own, not the person's
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
     if (key === 'dictation') {
@@ -218,8 +234,27 @@ function validate(key, value) {
       if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
       if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
       delete merged.live;   // the earlier on/off form of `typing`
+      if (typeof merged.ideaHotkey !== 'string' || merged.ideaHotkey.length > 80) merged.ideaHotkey = '';   // corrected, not refused (as above)
+      merged.ideaHotkey = merged.ideaHotkey.trim();
+      merged.ideaSaveApp = merged.ideaSaveApp === true;
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+    }
+    if (key === 'textAi') {   // corrected, not refused, as for dictation
+      if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
+      if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
+    }
+    if (key === 'slack') {   // corrected, not refused: the emoji is a Slack name ("bulb"); ":bulb:" and the emoji itself are accepted
+      const e = String(merged.ideaEmoji ?? '').trim().replace(/^:|:$/g, '').toLowerCase();
+      merged.ideaEmoji = e === '\u{1F4A1}' ? 'bulb' : /^[a-z0-9_+-]{1,60}$/.test(e) ? e : 'bulb';
+      merged.ideaReactions = merged.ideaReactions === true;
+    }
+    if (key === 'obsidian') merged.ideasFolder = String(merged.ideasFolder ?? '').trim().replace(/^[\\/]+|[\\/]+$/g, '').slice(0, 200);   // corrected, not refused: where the vault may be written is checked when writing
+    if (key === 'digest') {
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');
+      if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.wrapTime)) throw new Error('digest.wrapTime must be a time like 17:30');
+      if (merged.slackUser && !/^[UW][A-Z0-9]{6,}$/.test(merged.slackUser)) throw new Error('digest.slackUser must be your own Slack member id (like U012ABCDE)');
+      if (/\.\.|^[/\\]|^[a-zA-Z]:|\0/.test(merged.dailyNote)) throw new Error('digest.dailyNote must be a path inside the vault');
     }
     if (key === 'meet' && !(Number.isInteger(merged.port) && merged.port >= 1024 && merged.port <= 65000)) throw new Error('meet.port must be a port from 1024 to 65000');
     if (key === 'assistant') {
@@ -291,6 +326,10 @@ function validate(key, value) {
         smtp: { host: text(a?.smtp?.host).toLowerCase(), port: Number(a?.smtp?.port) || 587, security: ['tls', 'starttls', 'none'].includes(a?.smtp?.security) ? a.smtp.security : 'starttls' },
       };
     });
+  }
+  if (key === 'mcpProposers') {
+    if (!Array.isArray(value)) throw new Error('mcpProposers must be a list of client names');
+    return [...new Set(value.map((n) => String(n ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
   }
   if (key === 'webhooks') {
     if (!Array.isArray(value)) throw new Error('webhooks must be a list');

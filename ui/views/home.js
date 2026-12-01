@@ -1,6 +1,6 @@
 // Home: start a meeting (online / in person / upload), recent meetings, today's calendar with auto-capture
 // toggles, and open action items.
-import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
+import { S, $, $$, api, t, esc, safeUrl, icon, fail, go, meetingCard, fmtDate, fmtHour, dayStart, relDay, switchEl, menu, done, empty, PLATFORMS, callLabel, loc, tip } from '../lib.js';
 import { startRecording, takeNotesFor, recordDetected } from '../recording.js';
 import { openImport } from './transfer.js';
 import { openBrief } from '../brief.js';
@@ -22,13 +22,14 @@ export async function render(main, { alive = () => true } = {}) {
   const st = S.state?.stats || {};
   const needModel = !S.models.some((m) => m.installed);
   const needLlm = !S.state?.llmConfigured;
-  const [needs, open] = await Promise.all([api('GET', '/api/inbox').then((r) => r.counts).catch(() => null), api('GET', '/api/commitments').catch(() => null)]);
+  const [needs, open, day] = await Promise.all([api('GET', '/api/inbox').then((r) => r.counts).catch(() => null), api('GET', '/api/commitments').catch(() => null), api('GET', '/api/day').catch(() => null)]);
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   const hasCal = (S.settings.calendar?.sources?.length || 0) > 0 || !!S.settings.google?.refreshToken;
   main.innerHTML = `<div class="page">
     <div class="page-head hello"><div><h1>${greet}${S.settings.userName ? `, ${esc(S.settings.userName.split(' ')[0])}` : ''}</h1><div class="sub">${new Date().toLocaleDateString(loc(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div></div>
     ${S.detector?.active && !S.rec.active ? `<div class="banner ok mb" role="status">${icon('video')}<div class="grow"><b>${t('You are in a meeting')}</b><div class="small muted">${esc(callLabel(S.detector) || S.detector.apps?.join(', ') || '')}${S.detector.event ? ' — ' + esc(S.detector.event.summary) : ''}</div></div><button class="btn sm primary" data-act="detected">${icon('mic', 'sm')} ${t('Take notes')}</button></div>` : ''}
     ${needModel ? `<div class="banner mb">${icon('mic')}<div class="grow"><b>${t('Set up on-device transcription')}</b><div class="small muted">${t('Download a speech model once. Audio never leaves this computer.')}</div></div><a class="btn sm primary" href="#/settings/audio">${t('Choose a model')}</a></div>` : ''}
+    ${day && !day.empty ? yourDay(day) : ''}
     <div class="cols-main">
       <div class="stack loose">
         <section class="panel newmeeting">
@@ -66,6 +67,7 @@ export async function render(main, { alive = () => true } = {}) {
       </aside>
     </div></div>`;
   renderMode();
+  if (day && !day.empty && S.settings.dayNarration) void narrateDay(main, alive);
 
   main.onclick = async (e) => {
     const m = e.target.closest('[data-mode]');
@@ -84,6 +86,8 @@ export async function render(main, { alive = () => true } = {}) {
           { label: t('Off — just remind me'), selected: S.settings.captureCalendar === 'off', run: () => set('off') },
         ], { align: 'end' });
       } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
+      else if (a === 'idea-never') { await api('POST', `/api/ideas/${e.target.closest('[data-idea]').dataset.idea}/resurface`, { on: false }); await render(main); }
+      else if (a === 'day-brief') { const ev = JSON.parse(e.target.closest('[data-brief]').dataset.brief); await openBrief(ev); }
       else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
       else if (a === 'nm-start') await startFromForm();
       else if (a === 'nm-upload') await openImport();
@@ -145,3 +149,42 @@ function eventCard(e, prefs, now) {
 }
 
 const todoCard = (a) => `<div class="card todo ${a.done ? 'done' : ''}" data-id="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(a.text)}</div><div class="xsmall muted ellipsis">${a.owner ? esc(a.owner) + ' · ' : ''}${a.due ? esc(a.due) + ' · ' : ''}<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a></div></div></div>`;
+
+// ---- Your day: facts at the top of Today (src/brain/day.js). Every line opens its source; a section with no lines is not there. ----
+const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', github: 'On GitHub', slack: 'Unanswered in Slack', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };
+const dayHref = (uri) => (/^https?:/i.test(uri || '') ? ` href="${esc(safeUrl(uri))}" target="_blank" rel="noopener noreferrer"` : uri ? ` href="${esc(uri)}"` : '');
+const dayTag = (l) => (l.tag === 'overdue' ? t('Overdue') : l.tag === 'today' ? t('Due today') : l.tag === 'noreply' ? t('No reply for {n} days', { n: l.days }) : l.tag === 'review' ? t('Review asked') : l.tag === 'assigned' ? t('Assigned to you') : l.tag === 'mine-blocked' ? t('Your PR is blocked') : l.tag === 'noanswer' ? t('No answer yet') : l.tag === 'reminder' ? t('Reminder') : l.tag === 'meeting' ? t('Meeting') : l.tag === 'decision' ? t('Decision') : l.tag === 'note' ? t('Note') : '');
+function dayLine(l, id) {
+  const tag = dayTag(l);
+  if (id === 'review') return `<li><a${dayHref(l.source.uri)}>${icon('inbox', 'sm')} ${l.count === 1 ? t('1 suggestion to review') : t('{n} suggestions to review', { n: l.count })}</a></li>`;
+  if (id === 'ideas') {
+    return `<li><span class="muted">${t('You had this idea on {date}', { date: fmtDate(l.at, { day: 'numeric', month: 'long' }) })}:</span> <a href="#/ideas">${esc(l.text)}</a>${l.because ? ` <span class="muted">· ${t('it came up again in')} ${esc(l.because)}</span>` : ''} <button class="btn xs ghost" data-act="idea-never" data-idea="${esc(l.ideaId)}" title="${t('Do not bring this idea back again')}">${t('Not again')}</button></li>`;
+  }
+  const text = id === 'meetings' ? `${fmtHour(l.at)} – ${fmtHour(l.end)} ${esc(l.title || t('Untitled event'))}` : esc(l.text);
+  const who = id === 'owed' && l.owner ? `<span class="muted">${esc(l.owner)}</span> · ` : '';
+  const link = l.source.uri ? `<a${dayHref(l.source.uri)}>${text}</a>` : `<span>${text}</span>`;
+  return `<li>${who}${link}${tag ? ` <span class="badge${l.tag === 'overdue' ? ' warn' : ''}">${esc(tag)}</span>` : ''}${l.brief ? ` <button class="btn xs ghost" data-act="day-brief" data-brief="${esc(JSON.stringify(l.brief))}" title="${t('What you know before this meeting')}">${icon('sparkles', 'sm')} ${t('Prepare')}</button>` : ''}</li>`;
+}
+function daySection(s) {
+  let body;
+  if (s.id === 'projects') {
+    const by = new Map();
+    for (const l of s.lines) by.set(l.project, [...(by.get(l.project) || []), l]);
+    body = [...by].map(([name, ls]) => `<li class="day-project"><b>${esc(name)}</b><ul class="day-list">${ls.map((l) => dayLine(l, s.id)).join('')}</ul></li>`).join('');
+  } else {
+    body = s.lines.map((l, i) => dayLine(l, s.id) + (s.id === 'meetings' ? dayFree(s.free, l, s.lines[i + 1]) : '')).join('');
+  }
+  return `<div class="day-sec" data-day="${s.id}"><h3>${t(DAY_TITLES[s.id] || s.id)}</h3><ul class="day-list">${body}</ul></div>`;
+}
+const dayFree = (free, l, next) => { const g = next && (free || []).find((f) => f.from === l.end && f.to === next.at); return g ? `<li class="muted small">${icon('clock', 'sm')} ${t('{n} min free', { n: g.minutes })}</li>` : ''; };
+function yourDay(day) {
+  return `<section class="panel your-day mb" aria-label="${t('Your day')}"><div class="panel-head"><h2>${icon('sun')} ${t('Your day')}</h2><a class="link" href="#/wrapup">${t('Wrap up the day')} ${icon('chevright', 'sm')}</a></div><div id="day-narr"></div><div class="day-grid">${day.sections.filter((s) => DAY_TITLES[s.id]).map(daySection).join('')}</div></section>`;
+}
+// optional: a few lines from the AI, each statement citing the numbered facts it rests on (off unless switched on in Settings › AI)
+async function narrateDay(main, alive) {
+  try {
+    const r = await api('POST', '/api/day/narrate', {});
+    const box = alive() && $('#day-narr', main);
+    if (box && r.narrative) box.innerHTML = `<div class="ai small" style="margin-bottom:10px"><span class="ai-mark">✦</span> ${esc(r.narrative.text).replace(/\[(\d+)\]/g, (m, k) => `<a class="cite" title="${esc(r.narrative.facts.find((f) => f.n === Number(k))?.text || '')}">${k}</a>`)}</div>`;
+  } catch { /* the facts stand on their own */ }
+}

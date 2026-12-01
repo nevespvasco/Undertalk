@@ -57,7 +57,7 @@ test('MCP: the handshake, the tool list, and a search that finds meetings and no
   assert.equal(init.result.serverInfo.name, 'undertalk');
   assert.ok(init.result.capabilities.tools);
   c.notify('notifications/initialized');
-  assert.deepEqual((await c.rpc('tools/list')).result.tools.map((x) => x.name).sort(), ['get_note', 'get_person', 'list_people', 'open_commitments', 'recent_decisions', 'search']);
+  assert.deepEqual((await c.rpc('tools/list')).result.tools.map((x) => x.name).sort(), ['get_my_day', 'get_note', 'get_person', 'get_project', 'list_people', 'list_projects', 'list_tasks', 'open_commitments', 'recent_decisions', 'search']);
   assert.deepEqual((await c.rpc('ping')).result, {});
   const s = await c.tool('search', { query: 'pricing free tier' });
   const titles = s.data.map((h) => h.title);

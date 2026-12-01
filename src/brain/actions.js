@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { postWebhook } = require('../integrations/webhook');
+const { upsertBlock } = require('./digest');
 const { audit, needsSecondYes, argsHash } = require('../access/guards');
 
 const newId = () => `ac_${crypto.randomBytes(6).toString('hex')}`;
@@ -19,7 +20,8 @@ class Actions {
   // handlers: { kind: { label, build(input, deps) -> { title, args }, run(args, deps) -> result } }
   // allowed(kind, args) -> false when the source's grant no longer allows this action (src/access/grants.js); checked when proposing
   // AND again when running, so narrowing a grant stops a proposal that is still waiting.
-  // onRun({ kind, args, ok, error }): told after every run (the access log)
+  // onRun({ kind, args, ok, error, result, detail }): told after every run (the access log). detail is the handler's own words for it
+  // (h.logDetail(args, result)): where and what kind of change, never the content.
   constructor({ db, bus = null, handlers = {}, deps = {}, now = () => Date.now(), allowed = null, expireMs = EXPIRE_MS, onRun = null }) { Object.assign(this, { db, bus, handlers, deps, now, allowed, expireMs, onRun }); }
 
   get(id) { return row(this.db.prepare('SELECT * FROM actions WHERE id = ?').get(id)); }
@@ -32,7 +34,7 @@ class Actions {
     return n;
   }
   recent(limit = 20) { return this.db.prepare("SELECT * FROM actions WHERE state <> 'pending' ORDER BY decided_at DESC LIMIT ?").all(limit).map(row); }
-  kinds() { return Object.entries(this.handlers).map(([kind, h]) => ({ kind, label: h.label, ready: h.ready ? !!h.ready(this.deps) : true })); }
+  kinds() { return Object.entries(this.handlers).filter(([, h]) => !h.local).map(([kind, h]) => ({ kind, label: h.label, ready: h.ready ? !!h.ready(this.deps) : true })); }
 
   // Make a proposal. It changes nothing anywhere.
   // provenance: the source ids the proposal's text was made from. A handler's build() may return { outbound: { recipients, urls, text }, context:
@@ -75,7 +77,9 @@ class Actions {
     try {
       const result = await h.run(a.args, this.deps);
       this.db.prepare("UPDATE actions SET state = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
-      try { this.onRun?.({ kind: a.kind, args: a.args, ok: true }); } catch { /* the log never breaks an action */ }
+      let detail = '';
+      try { detail = h.logDetail?.(a.args, result) || ''; } catch { /* a description never breaks an action */ }
+      try { this.onRun?.({ kind: a.kind, args: a.args, ok: true, result, detail }); } catch { /* the log never breaks an action */ }
     } catch (e) {
       this.db.prepare("UPDATE actions SET state = 'failed', error = ? WHERE id = ?").run(String(e.message).slice(0, 500), id);
       try { this.onRun?.({ kind: a.kind, args: a.args, ok: false, error: e.message }); } catch { /* idem */ }
@@ -101,6 +105,25 @@ class Actions {
     this.db.prepare("UPDATE actions SET state = ?, error = ? WHERE id = ? AND state = 'interrupted'").run(done ? 'done' : 'failed', done ? null : 'interrupted; not done (checked by you)', id);
     this.bus?.publish('actions.changed', { id });
     return this.get(id);
+  }
+
+  // Propose the opposite of an action that ran and changed something outside the app (a handler with `reverse(args, result)` -> input).
+  // It is a proposal like any other: shown with its exact change, run only when approved. An undo itself has no undo (propose it again).
+  undo(id) {
+    const a = this.get(id);
+    if (!a) throw err('not found', 404);
+    if (a.state !== 'done') throw err(`there is nothing to undo: this action is ${a.state}`, 409);
+    if (a.origin === 'undo') throw err('an undo cannot be undone; propose the change again', 409);
+    const input = this.handlers[a.kind]?.reverse?.(a.args, a.result);
+    if (!input) throw err('this action cannot be undone, or it changed nothing', 409);
+    return this.propose(a.kind, input, { origin: 'undo' });
+  }
+
+  // Everything one MCP client proposed that still waits: rejected at once ("reject all from <client>"). -> how many
+  rejectOrigin(origin) {
+    const n = this.db.prepare("UPDATE actions SET state = 'rejected', decided_at = ? WHERE state = 'pending' AND origin = ?").run(this.now(), String(origin)).changes;
+    if (n) this.bus?.publish('actions.changed', {});
+    return n;
   }
 
   reject(id) {
@@ -170,6 +193,27 @@ HANDLERS['obsidian.note'] = {
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, args.description, { flag: 'wx' });  // 'wx': refuses to overwrite a file that is there
     return { path: abs };
+  },
+};
+
+// the morning digest in today's daily note (src/brain/digest.js): only the block between the markers is written; the rest of the note is never changed
+HANDLERS['obsidian.daily'] = {
+  label: 'Obsidian daily note',
+  ready: ({ settings }) => !!settings.get('obsidian').vaultPath,
+  build({ path: rel, text } = {}) {
+    const p = String(rel || '').trim();
+    if (!p || !/\.md$/i.test(p)) throw err('Name the daily note (a Markdown file in the vault).');
+    const body = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    if (!body) throw err('The digest is empty.');
+    if (body.length > 50_000) throw err('The digest is too long.');
+    return { title: `Write today's digest into the Obsidian note ${p}: “${body.replace(/\s+/g, ' ').slice(0, 80)}”`, args: { path: p, text: body } };   // nothing leaves this computer: no outbound
+  },
+  async run(args, { integrations }) {
+    const abs = integrations.obsidian().resolve(args.path);   // confined to the vault, symlinks followed
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const old = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
+    fs.writeFileSync(abs, upsertBlock(old, args.text));
+    return { path: args.path, created: old == null };
   },
 };
 

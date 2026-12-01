@@ -22,7 +22,7 @@ everything is checked again here before anything is stored.
 One thread can be kept on this computer even when its source may go further.
 
 **MCP.** Other tools (Claude Desktop, Cursor…) can read a source over MCP only when you switch that on for it, and never while the
-app is locked.
+app is locked. A program may also *propose* things into the Inbox, but only when you switch that on for it by name (Access & privacy); a proposal is never run without your approval.
 
 **Records.** Settings › Activity shows each AI call, where it went, and which sources it carried. The access log keeps grant changes
 (and, as they arrive, live searches and actions run). Neither keeps any content.
@@ -55,7 +55,7 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 - Answers are cached for 15 minutes, keyed by the question **and** the source's access, so changing the access never serves what the
   old one allowed. The access log records that a question went out, never what it was.
 - Not possible: Gmail under “only who and when” (Google refuses searches there), Discord (it has no search), Slack without a user
-  token (`search:read`), Notion beyond titles.
+  token (`search:read`); the Slack DM source (`slack-me`) is never live-searched, Notion beyond titles.
 
 ## Linking mail to people and meetings
 
@@ -84,6 +84,14 @@ e-mail address). A newsletter or no-reply sender never creates a person. That gi
 - **Forget a person** deletes the mail that is only between you and them, blocks their addresses from being read again and removes
   what links them to mail; meetings they were in stay.
 
+## Suggested tasks from chat and comments
+
+Slack DMs and mentions, and GitHub comments on what waits for you, can be read by the AI to suggest tasks ("can you send the deck by
+Friday?" becomes a card in the Inbox with those exact words). It only reads what that source's access lets *this* AI server see: a DM
+source is kept on this computer by default, so a server elsewhere reads nothing from it, and the never-read list is applied again.
+A suggestion is never a task until you accept it, and narrowing the access forgets the suggestions that rested on it. Switch it off in
+Settings → AI (*Suggest tasks from what people ask me*).
+
 ## Actions
 
 For Gmail (each one waits in the Inbox with its exact text; nothing is sent or changed before you approve): write a draft, send,
@@ -91,6 +99,26 @@ add/remove labels, archive, mark as read; many threads at once are one proposal.
 Inbox's “No reply yet”, a thread), “Email the recap…” on a meeting, and **rules on mail** (“label newsletters”): a rule proposes
 **one** action for all the threads it finds, never one card each. Slack, GitHub, Discord, Notion and Linear have their own actions
 (post, comment, open an issue, create a page) under the same approval.
+
+**Writes to your own files and channels (ADR 0011).** Some actions change something outside the app that was not made by it. They are
+off for every source until you tick them in that source's access sheet, each single one waits in the Inbox with the exact change shown
+(for a vault, the old line and the new one), none can be made automatic, and each is written to the access log (where, never the words).
+Today: **Tick a task in a note** (Obsidian vault or folder): when you tick a task on the Tasks page, a proposal to tick the same line in
+the file waits for you. Only the checkbox changes (plus `✅ date` if you use the Tasks plugin's format), everything else in the file is
+the same bytes, and it is skipped, with the reason, if the note changed since Undertalk read it. Reopening the task proposes the
+reverse. Not covered: closing the GitHub or Linear issue behind a task.
+
+**Keep a project note up to date.** On a project's page you can choose one note in a vault (or one Notion page) where Undertalk keeps a
+block of facts: the project's meetings (as `[[links]]` named like the Obsidian export names its files), decisions, open promises and
+people. It needs both that choice (off until you make it) and the source's own checkbox ("Keep a project note up to date" for a vault,
+"Keep a project block up to date" for Notion). Each refresh is a proposal in the Inbox that shows the block as a diff; only the text
+between `<!-- undertalk:project -->` and `<!-- /undertalk:project -->` (a callout titled "Undertalk · name" in Notion) is ever changed.
+Meetings kept only on this computer are never written to Notion, even if you approve (checked again when it runs).
+
+**Post a meeting to Slack.** A Slack source can be allowed to "Post a meeting summary to a channel". On a meeting with a summary,
+"Post to Slack…" (channel prefilled from the project's Slack binding) puts the exact message in the Inbox; approving it posts it with
+your own Slack app's bot. It never contains the transcript, and a meeting kept only on this computer is never posted, even if you approve.
+A project can ask for this proposal after each meeting is enhanced; it still waits for you.
 
 ## Other services
 

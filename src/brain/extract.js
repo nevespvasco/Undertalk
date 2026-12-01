@@ -95,4 +95,4 @@ async function extractAssertions(deps, noteId, { signal } = {}) {
   return { added, dropped, truncated, windows: n };
 }
 
-module.exports = { extractAssertions, windows, locate, SYSTEM };
+module.exports = { extractAssertions, windows, locate, fold, MIN_QUOTE, SYSTEM };

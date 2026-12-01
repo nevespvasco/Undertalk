@@ -2,6 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { decodeAudio, transcribePcm, assignSpeakers } = require('../recording/import');
 const { refineNote } = require('../speakers/refine');
@@ -151,11 +152,22 @@ function createRoutes(app) {
     if (!app.notes.get(params.id).summary?.trim()) throw new HttpError(409, 'There are no notes to translate yet: write them first.');
     try { return await app.translator.translateSummary(params.id, body.lang); } catch (e) { throw new HttpError(502, `The AI server did not translate: ${e.message}`); }
   }));
+  add('GET', '/api/notes/:id/title-translation', async ({ params, query }) => {
+    noteOr404(params.id);
+    if (!isLanguage(query.lang)) throw new HttpError(400, `Unknown language "${query.lang}".`);
+    return { lang: query.lang, text: app.translator.titleTranslation(params.id, query.lang)?.text ?? null };
+  });
+  add('POST', '/api/notes/:id/title-translation', translating(async ({ params, body }) => {
+    noteOr404(params.id);
+    app.translator.check(body.lang);
+    if (!app.notes.get(params.id).title?.trim()) throw new HttpError(409, 'This meeting has no title to translate yet.');
+    try { return await app.translator.translateTitle(params.id, body.lang); } catch (e) { throw new HttpError(502, `The AI server did not translate: ${e.message}`); }
+  }));
   add('DELETE', '/api/notes/:id/transcript', async ({ params }) => { noteOr404(params.id); app.notes.clearTranscript(params.id); return { ok: true }; });
   add('POST', '/api/notes/:id/summarize', async ({ params, body, req, res }) => {
     noteOr404(params.id);
     return { stream: (sse) => app.ai.summarize(params.id, {
-      templateId: body.templateId, language: body.language && isLanguage(body.language) ? body.language : undefined, signal: sse.signal,
+      templateId: body.templateId, language: body.language === 'meeting' ? '' : body.language && isLanguage(body.language) ? body.language : undefined, signal: sse.signal,
       onDelta: (d) => sse.send('delta', { text: d }), onStage: (s) => sse.send('stage', s),
     }) };
   });
@@ -426,11 +438,32 @@ function createRoutes(app) {
   add('POST', '/api/models/:id/cancel', async ({ params }) => { app.models.cancel(params.id); return { ok: true }; });
   add('DELETE', '/api/models/:id', async ({ params }) => { app.models.remove(params.id); return { ok: true }; });
 
+  // the built-in text AI (src/llm/builtin, ADR 0010): the catalog next to the speech models, download, removal, speed
+  add('GET', '/api/textai', async () => ({ models: app.textModels.list(), runtime: app.textRuntime.status(), supported: app.textModels.supported(), freeMemMB: Math.round(os.freemem() / 1048576) }));
+  add('POST', '/api/textai/:id/install', async ({ params }) => {
+    if (!app.textModels.entry(params.id)) throw new HttpError(404, 'unknown model');
+    if (!app.textModels.supported()) throw new HttpError(412, 'The built-in AI has no program for this system yet. Use Ollama or an API key.');
+    app.textModels.install(params.id).catch((e) => { if (e.name !== 'AbortError') app.bus.publish('model.error', { id: params.id, message: e.message }); });
+    return { started: true };
+  });
+  add('POST', '/api/textai/:id/cancel', async ({ params }) => { app.textModels.cancel(params.id); return { ok: true }; });
+  add('DELETE', '/api/textai/:id', async ({ params }) => {
+    if (!app.textModels.entry(params.id)) throw new HttpError(404, 'unknown model');
+    app.textRuntime.stop();
+    app.textModels.remove(params.id);
+    return { ok: true };
+  });
+  // times the model that would run now (tokens per second); starts it if needed, which is why it asks for the memory first
+  add('POST', '/api/textai/measure', async () => {
+    if (app.recording.status().active || app.dictation.state !== 'idle') throw new HttpError(409, 'Not while recording or dictating: try again when it is over.');
+    try { return await app.textRuntime.measure(); } catch (e) { throw new HttpError(e.code === 'not-installed' ? 412 : 409, e.message, e.code); }
+  });
+
   // llm
   add('GET', '/api/llm/models', async () => { try { return { models: await app.llm.listModels() }; } catch (e) { throw new HttpError(502, e.message, e.code); } });
   add('POST', '/api/llm/test', async () => app.llm.test());
   // where the AI can come from (src/llm/providers.js); for a subscription program, whether it is installed on this computer
-  add('GET', '/api/llm/providers', async () => ({ providers: PROVIDERS.map((p) => ({ ...p, ...(p.kind === 'cli' ? { installed: !!findBinary(p.bin) } : {}) })), current: app.settings.get('llm').provider }));
+  add('GET', '/api/llm/providers', async () => ({ providers: PROVIDERS.map((p) => ({ ...p, ...(p.kind === 'cli' ? { installed: !!findBinary(p.bin) } : p.builtin ? { installed: app.textModels.installedIds().length > 0, supported: app.textModels.supported() } : {}) })), current: app.settings.get('llm').provider }));
 
   // calendar
   add('GET', '/api/calendar/events', async ({ query }) => {

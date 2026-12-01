@@ -847,6 +847,171 @@ const MIGRATIONS = [
   ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
   ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
   `,
+  // v36: the one task list (src/brain/tasks.js, docs/adr/0003-task-list.md). The list itself is a view over its sources; this table
+  // holds only what no source holds: tasks the person typed by hand (text is set, source = 'manual') and the state of one task
+  // from any source (done here, snoozed, dismissed), keyed by a stable task key. For a task from a source, text stays NULL:
+  // the words are never copied into a second store.
+  `
+  CREATE TABLE tasks (
+    key TEXT PRIMARY KEY,
+    source TEXT NOT NULL,
+    text TEXT,
+    due_at INTEGER,
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'done', 'snoozed', 'dismissed')),
+    until_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX tasks_source ON tasks (source, state);
+  `,
+  // v37: project bindings (docs/adr/0004-project-sources.md). A binding is only a POINTER: this project, that source, and a selector inside
+  // it (a Slack channel id, a repository owner/name, a folder path, a Notion page id, a Linear team key). It reads nothing and grants
+  // nothing; removing the project or the source removes the pointer and nothing else.
+  `
+  CREATE TABLE project_bindings (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('slack', 'repo', 'folder', 'notion', 'linear')),
+    selector TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    UNIQUE (project_id, source_id, selector)
+  );
+  CREATE INDEX project_bindings_source ON project_bindings(source_id);
+  `,
+  // v38: ideas (src/brain/ideas.js, docs/adr/0005-ideas.md). The person's own short notes: origin says where it came from, project_id and
+  // topic_id are optional links (the idea stays if either is deleted), status is open / promoted / dropped, and a promoted idea records
+  // what it became (promoted_kind task or project, promoted_to the project's id; a task has no id until the task list is wired).
+  `
+  CREATE TABLE ideas (
+    id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'typed' CHECK (origin IN ('typed', 'voice', 'slack', 'meeting')),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'promoted', 'dropped')),
+    project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    topic_id TEXT REFERENCES topics(id) ON DELETE SET NULL,
+    promoted_kind TEXT CHECK (promoted_kind IN ('task', 'project')),
+    promoted_to TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX ideas_status ON ideas(status, created_at DESC);
+  CREATE INDEX ideas_project ON ideas(project_id);
+  CREATE INDEX ideas_topic ON ideas(topic_id);
+  `,
+  // v39: an idea taken by voice may remember the window it was said over (docs/adr/0018-idea-voice-capture.md). Empty unless the person
+  // allowed it (dictation.ideaSaveApp); additive, existing rows get ''.
+  `
+  ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
+  `,
+  // v40: asks made to me, offered as suggested tasks (src/brain/asks.js, docs/adr/0012-ask-suggestions.md). A suggestion rests on one
+  // message of an item (a Slack day, a GitHub issue): msg_key says which, quote is the exact words (checked in code against that
+  // message), asker is who wrote them. It is only a suggestion until accepted; accepting makes a task in the task list (task_key) and
+  // keeps this row for "who asked". A dismissed one keeps only its key (no words), so it is never offered again for that message.
+  // ask_scans remembers which messages were already looked at, so each is sent to a model once. Both go with their item (access narrowed,
+  // source removed), so no word of a message outlives what was allowed to be kept.
+  `
+  CREATE TABLE task_suggestions (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    text TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    asker TEXT NOT NULL DEFAULT '',
+    due_text TEXT NOT NULL DEFAULT '',
+    due_at INTEGER,
+    asked_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'suggested' CHECK (state IN ('suggested', 'accepted', 'dismissed')),
+    task_key TEXT,
+    model TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  );
+  CREATE INDEX task_suggestions_item ON task_suggestions(item_id, msg_key);
+  CREATE INDEX task_suggestions_state ON task_suggestions(state, asked_at DESC);
+  CREATE TABLE ask_scans (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    scanned_at INTEGER NOT NULL,
+    PRIMARY KEY (item_id, msg_key)
+  );
+  `,
+  // v41: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0011-writes-outside-the-app.md). No row = off, which
+  // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
+  // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so
+  // the next proposal can show what changes and an undo can put it back without asking Notion).
+  `
+  CREATE TABLE project_notes (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('obsidian', 'notion')),
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    block_id TEXT,
+    last_sig TEXT,
+    last_lines TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX project_notes_source ON project_notes(source_id);
+  `,
+  // v42: where an idea came from (docs/adr/0014-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
+  // (slack:<source>:<channel>:<ts>), unique so that reading the same reaction twice is one idea; source_uri opens it, source_label names
+  // it (#channel), source_context is the thread parent, source_state is '' or 'reaction-removed'. person_id is whoever wrote it.
+  // Deleting the source or the person never deletes the idea.
+  `
+  ALTER TABLE ideas ADD COLUMN source_id TEXT REFERENCES sources(id) ON DELETE SET NULL;
+  ALTER TABLE ideas ADD COLUMN source_ref TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_uri TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_label TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_context TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_state TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN person_id TEXT REFERENCES entities(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX ideas_source_ref ON ideas(source_ref) WHERE source_ref <> '';
+  CREATE INDEX ideas_source ON ideas(source_id);
+  `,
+  // v43: groups of alike ideas and old ideas brought back (docs/adr/0015-idea-groups.md). A group is only made when the person accepts a
+  // suggestion; idea_apart holds the pairs they said are not the same (dismissed or split), so they are not suggested again;
+  // resurface_off is "never bring this one back"; idea_resurfaced is the one time an idea was shown again (and what it was shown for).
+  `
+  CREATE TABLE idea_groups (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE ideas ADD COLUMN group_id TEXT REFERENCES idea_groups(id) ON DELETE SET NULL;
+  ALTER TABLE ideas ADD COLUMN resurface_off INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX ideas_group ON ideas(group_id);
+  CREATE TABLE idea_apart (
+    a TEXT NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    b TEXT NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    PRIMARY KEY (a, b)
+  );
+  CREATE INDEX idea_apart_b ON idea_apart(b);
+  CREATE TABLE idea_resurfaced (
+    idea_id TEXT PRIMARY KEY REFERENCES ideas(id) ON DELETE CASCADE,
+    shown_on TEXT NOT NULL,
+    shown_at INTEGER NOT NULL,
+    ref_kind TEXT NOT NULL DEFAULT '',
+    ref_id TEXT NOT NULL DEFAULT '',
+    ref_title TEXT NOT NULL DEFAULT '',
+    ref_uri TEXT NOT NULL DEFAULT '',
+    project_id TEXT
+  );
+  CREATE INDEX idea_resurfaced_day ON idea_resurfaced(shown_on);
+  `,
+  // v44: the same task from two sources shows once (src/brain/task-links.js, docs/adr/0013-task-dedup.md). The task list is a view, so a merge
+  // changes nothing in a task: this table only holds the person's verdicts on a pair of task keys (a < b): 'accepted' (these are one task)
+  // and 'rejected' (these are not, or were split again). Links found by shared issue references are not stored; only a split of one is.
+  // No word of a task is kept here.
+  `
+  CREATE TABLE task_links (
+    a TEXT NOT NULL,
+    b TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('accepted', 'rejected')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (a, b)
+  );
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

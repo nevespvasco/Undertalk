@@ -15,6 +15,9 @@
 //                  start<TAB>end<TAB>speaker<TAB>text (seconds; a corrected transcript exported from Undertalk will do).
 //                  Words inside an utterance are spread by character count, as for libri-call, so WDER/cpWER/DER are exact
 //                  per utterance and approximate inside it.
+//   --local-set <folder>
+//                  Several --local recordings at once: every sub-folder of <folder> becomes a recording named pt-pt-<folder name>
+//                  (the European Portuguese set, scored by `node eval/run.js --set pt-pt`; see eval/ptpt/README.md).
 // Each recording is a folder with <channel>.wav (16 kHz mono s16le) and ref.json { name, channels, words }.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -187,6 +190,11 @@ function local(dir, name) {
 (async () => {
   fs.mkdirSync(DL, { recursive: true });
   fs.mkdirSync(DATA, { recursive: true });
+  if (opt('--local-set')) {
+    const base = path.resolve(opt('--local-set'));
+    for (const d of fs.readdirSync(base).sort()) if (fs.statSync(path.join(base, d)).isDirectory()) local(path.join(base, d), `pt-pt-${d.replace(/^pt-pt-/, '')}`);
+    return;
+  }
   if (opt('--local')) { local(path.resolve(opt('--local')), opt('--name', path.basename(path.resolve(opt('--local'))))); return; }
   for (const m of AMI) { try { await ami(m); } catch (e) { console.warn(`ami-${m}: ${e.message}`); } }
   if (!args.includes('--no-libri')) await libriCall();
