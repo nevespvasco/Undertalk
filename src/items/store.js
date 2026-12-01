@@ -69,11 +69,12 @@ class ItemStore {
 
   // Keep who/when/subject, forget the text: the item stays (people, last contact) but nothing of its body is searchable any more.
   dropBodies(sourceId) {
-    const rows = this.db.prepare("SELECT rowid, id, title FROM items WHERE source_id = ? AND kind <> 'meeting' AND text <> ''").all(sourceId);
+    const rows = this.db.prepare("SELECT rowid, id, title, meta FROM items WHERE source_id = ? AND kind <> 'meeting' AND (text <> '' OR meta LIKE '%\"tasks\"%')").all(sourceId);
     this.db.exec('BEGIN');
     try {
       for (const r of rows) {
-        this.db.prepare("UPDATE items SET text = '', hash = '', updated_at = ? WHERE id = ?").run(this.now(), r.id);
+        const { tasks, ...meta } = parse(r.meta, {});                                  // the tasks are text of the file too
+        this.db.prepare("UPDATE items SET text = '', hash = '', meta = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(meta), this.now(), r.id);
         this.index(r.rowid, r.title, '');
       }
       this.db.exec('COMMIT');
@@ -260,7 +261,7 @@ class ItemStore {
     const out = new Map();
     for (const r of this.db.prepare('SELECT external_id, meta FROM items WHERE source_id = ? AND deleted_at IS NULL').all(sourceId)) {
       const m = parse(r.meta, {});
-      out.set(r.external_id, { mtime: m.mtime, size: m.size });
+      out.set(r.external_id, { mtime: m.mtime, size: m.size, reader: m.reader });
     }
     return out;
   }
