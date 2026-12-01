@@ -169,6 +169,19 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const note = b.noteId ? app.notes.get(b.noteId) : null;
     return app.assertions.add({ kind: b.kind, text: b.text, noteId: note ? note.id : null, owner: b.owner || '', to: b.to || '', dueText: b.dueText || '', dueAt: b.dueAt || resolveDue(b.dueText || '', Date.now()), origin: 'user' }).item;
   });
+  // the one task list (src/brain/tasks.js). A key is `source:ref`, so it is URL-encoded in the path.
+  r('GET', '/api/tasks', async ({ query }) => {
+    const inProject = query.project ? (app.projects.noteIds(String(query.project)) || new Set()) : null;   // an unknown project has nothing
+    const tasks = app.tasks.list({ status: ['open', 'done', 'all'].includes(query.status) ? query.status : 'open', source: query.source || undefined, group: query.group || undefined, owner: query.owner || undefined, query: query.q || undefined, inProject: inProject && ((t) => !!t.noteId && inProject.has(t.noteId)) });
+    return { tasks, sources: app.tasks.sources(), projects: app.projects.rows().map((p) => ({ id: p.id, name: p.name })) };
+  });
+  r('POST', '/api/tasks', async ({ body }) => { const b = object(body); return app.tasks.add({ text: b.text, dueAt: b.dueAt ?? null }); });
+  r('POST', '/api/tasks/:key/snooze', async ({ params, body }) => app.tasks.snooze(params.key, object(body).until));
+  r('POST', '/api/tasks/:key/:action', async ({ params }) => {
+    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss' }[params.action];
+    if (!fn) throw new HttpError(404, 'unknown action');
+    return app.tasks[fn](params.key);
+  });
   r('GET', '/api/commitments', async () => app.assertions.open());
   r('PATCH', '/api/assertions/:id', async ({ params, body }) => app.assertions.edit(params.id, object(body)));
   r('POST', '/api/assertions/:id/supersede', async ({ params, body }) => app.assertions.supersede(params.id, String(object(body).by || '')));
