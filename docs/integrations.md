@@ -7,7 +7,55 @@ How to connect Undertalk to calendars and other tools.
 - **Linear**: Settings → Security & access → Personal API keys; paste the key and choose a team.
 - **Discord**: [Developer Portal](https://discord.com/developers/applications) → New Application → Bot → Reset Token. Paste the token and your own user ID (Discord: Settings → Advanced → Developer Mode, then right-click your name → Copy User ID) in Integrations → Discord, press *Save & test* and open the invite link to add the bot to your server (needs View Channel and Connect; no privileged intents). While you are in a voice channel and record, the bot joins, listens to each person separately and leaves when you stop; your own voice stays on the microphone channel. Everyone in the call can see the bot, so tell them you are recording. The test joins your call for 8 seconds and reports who it heard and whether the call is end-to-end encrypted.
 - **Obsidian**: point it at your vault folder. Notes go to `Meetings/` (configurable) with frontmatter and `[[wikilinks]]` to people and topics.
-- **Webhooks**: each POST carries the meeting as JSON (including Markdown); with a secret it is signed in `X-Undertalk-Signature: sha256=<hmac>` (also sent as `X-WhisperBrain-Signature`, the header's name before the rename).
+- **Webhooks**: Integrations → Webhooks → *Add webhook*: a name, the URL, an optional secret, and *Send automatically* (after a meeting is enhanced). Each POST carries JSON, signed when there is a secret. What a receiver gets is below.
 
+All tokens and secrets stay in the local database and are never sent to the UI.
 
-All tokens stay in the local database and are never sent to the UI.
+## Receiving webhooks
+
+Undertalk sends one `POST` per event, with `Content-Type: application/json` and `User-Agent: Undertalk`.
+
+| Header | Value |
+|---|---|
+| `X-Undertalk-Event` | The event name, the same as `event` in the body |
+| `X-Undertalk-Signature` | Only with a secret: `sha256=` and the HMAC-SHA256 of the **exact request body** with the secret as key, in lowercase hex |
+
+Both are also sent as `X-WhisperBrain-Event` / `X-WhisperBrain-Signature`, their names before the rename.
+
+**Verifying.** Compute the HMAC over the raw bytes you received, before any JSON parsing (parsing and serialising again changes the bytes), and compare in constant time:
+
+```js
+const crypto = require('node:crypto');
+const ok = (rawBody, secret, header) => {
+  const want = Buffer.from('sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex'));
+  const got = Buffer.from(String(header || ''));
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+};
+```
+
+The body carries no timestamp or nonce, so the signature does not protect against a replayed request; de-duplicate on `meeting.id` if that matters. A request is sent once: there are no retries, a 3xx is not followed (use the final address), and a non-2xx answer or no answer within 15 s is shown as an error in the app.
+
+**Events.**
+
+- `meeting.exported`: a meeting was sent (by hand, or automatically after it was enhanced).
+
+  ```json
+  {
+    "event": "meeting.exported",
+    "meeting": {
+      "id": "…", "title": "Planning", "createdAt": 1764583200000, "startedAt": 1764583200000, "endedAt": 1764585000000, "durationMs": 1800000,
+      "attendees": [{ "name": "Ana", "email": "ana@example.com" }], "people": ["Me", "Ana"], "tags": [], "topics": ["Budget"],
+      "source": "…", "platform": "meet", "userName": "…",
+      "summary": "…", "body": "your own notes", "insights": null,
+      "actionItems": [{ "text": "Send the budget", "owner": "Ana", "due": "Friday", "done": false }],
+      "transcript": [{ "label": "Ana", "startMs": 0, "endMs": 4200, "text": "…", "translation": "" }],
+      "translation": null, "glossary": [{ "term": "…", "definition": "…" }], "links": [{ "kind": "…", "url": "…", "title": "…" }],
+      "speakers": [],
+      "markdown": "# Planning\n\n…"
+    }
+  }
+  ```
+
+  Times are milliseconds since 1970. `markdown` is the whole meeting as one Markdown document (summary, notes, action items, topics, transcript).
+- `promise.accepted`: you approved sending a promise to this webhook (Promises → send to *A webhook*): `{ "event": "promise.accepted", "kind", "text", "owner", "to", "due", "dueAt", "quote", "meeting" }`, where `meeting` is the meeting's title.
+- `test`: the *Test* button: `{ "event": "test", "sentAt": "<ISO date>" }`.
