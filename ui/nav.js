@@ -49,6 +49,7 @@ export const DOORS = [
       { label: 'Knowledge', links: [
         L('#/people', 'People', 'users', ['people', 'person']),
         L('#/projects', 'Projects', 'layers', ['projects', 'project']),
+        L('#/ideas', 'Ideas', 'sparkles', ['ideas'], { title: 'Your own short notes, kept on this computer only' }),
         L('#/topics', 'Topics', 'network', ['topics', 'topic'], { count: 'topics' }),
         L('#/glossary', 'Glossary', 'book', ['glossary', 'term'], { count: 'glossary' }),
         L('#/briefings', 'Briefings', 'doc', ['briefings']),
