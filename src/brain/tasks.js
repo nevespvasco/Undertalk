@@ -327,4 +327,33 @@ function obsidianAdapter({ items, can }) {
   };
 }
 
-module.exports = { Tasks, promiseAdapter, obsidianAdapter, taskRef, groupOf, AUDIENCES };
+// What is waiting on me in GitHub (src/connectors/github-on-me.js): a review asked of me, an issue or pull request assigned to me, a pull
+// request of mine that is blocked. The words stay in the item (`meta.onMe`); it is a task while GitHub still says so, and the connector
+// clears it when the review is given or the issue closed. Ticking it here only hides it here; GitHub is never written (no grant for that).
+// Its reference is the issue's address, so the same issue sent as a promise (`github.issue` action) shows once.
+const ON_ME_WORDS = { review: 'Review', assigned: 'Assigned', 'mine-blocked': 'Blocked' };
+function githubAdapter({ items, can }) {
+  return {
+    id: 'github', label: 'GitHub',
+    collect() {
+      const out = [], srcs = new Map();
+      for (const r of items.db.prepare("SELECT id FROM items WHERE deleted_at IS NULL AND meta LIKE '%\"onMe\":[\"%'").all()) {
+        const it = items.item(r.id);
+        const why = (it?.meta?.onMe || []).find((w) => ON_ME_WORDS[w]);
+        if (!it || !why) continue;
+        if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
+        const src = srcs.get(it.sourceId);
+        if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+        const url = it.uri || '';
+        out.push({
+          ref: it.externalId || it.id, refs: refsIn(url), title: `${ON_ME_WORDS[why]}: ${it.title || it.externalId || ''}`.trim(), dueAt: null, owner: 'me',
+          href: /^https?:/i.test(url) ? url : `#/documents/${it.id}`, done: false, doneAt: null,
+          shareable: !!can(src, 'ai.remote', { item: it }) && !!can(src, 'mcp', { item: it }), meta: { onMe: why },
+        });
+      }
+      return out;
+    },
+  };
+}
+
+module.exports = { Tasks, promiseAdapter, obsidianAdapter, githubAdapter, taskRef, groupOf, AUDIENCES };

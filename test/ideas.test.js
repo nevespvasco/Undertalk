@@ -59,7 +59,7 @@ test('an idea can be edited, linked to a project and a topic, and unlinked; a de
   assert.throws(() => app.ideas.update('id_nope', { text: 'x' }), /not found/);
 });
 
-test('promoting to a project makes the project; promoting to a task only records it for the task list', async (t) => {
+test('promoting to a project makes the project; promoting to a task adds it to the task list', async (t) => {
   const app = await boot(t);
   const i = app.ideas.add({ text: 'Orion launch plan' });
   const done = app.ideas.promote(i.id, { to: 'project' });
@@ -69,7 +69,9 @@ test('promoting to a project makes the project; promoting to a task only records
   assert.throws(() => app.ideas.promote(i.id, { to: 'project' }), /already/);
   const j = app.ideas.add({ text: 'Call the printer' });
   const task = app.ideas.promote(j.id, { to: 'task' });
-  assert.deepEqual([task.status, task.promotedKind, task.promotedTo], ['promoted', 'task', null], 'no task list yet: waiting for it');
+  assert.deepEqual([task.status, task.promotedKind], ['promoted', 'task']);
+  assert.match(task.promotedTo, /^manual:/, 'the key of the task it became');
+  assert.equal(app.tasks.list().find((x) => x.key === task.promotedTo).title, 'Call the printer');
   assert.throws(() => app.ideas.promote(j.id, { to: 'dream' }), /task or project/);
   assert.deepEqual(app.ideas.list({ status: 'promoted' }).length, 2);
 });

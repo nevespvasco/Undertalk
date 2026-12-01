@@ -10,7 +10,7 @@ const kp = require('../knowledge/keyphrases');
 const { Reminders } = require('../brain/reminders');
 const { Assertions } = require('../brain/assertions');
 const { Projects } = require('../brain/projects');
-const { Tasks, promiseAdapter, obsidianAdapter } = require('../brain/tasks');
+const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { Inbox } = require('../brain/inbox');
 const { Days } = require('../brain/day');
 const { can } = require('../access/grants');
@@ -48,6 +48,7 @@ class WorkReader {
     const tasks = new Tasks({ db, adapters: [
       promiseAdapter({ assertions, notes, shared: (id) => this.reader.allowed()('note', id) }),
       obsidianAdapter({ items, can }),   // shareable only by both of its source's grants, as in the app
+      githubAdapter({ items, can }),
     ] });
     const inbox = new Inbox({ notes, assertions, entities, reminders, items, db, projects });
     const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings });

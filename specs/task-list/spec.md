@@ -1,6 +1,6 @@
 # Spec: Tasks (one list across sources)
 
-- Status: in progress (promises, hand-typed tasks and Obsidian done; GitHub, reminders, action items are adapters still to add)
+- Status: in progress (promises, hand-typed tasks, Obsidian, GitHub "on me" and ideas promoted to a task done; reminders and action items are adapters still to add)
 - Owner: —
 - Related: [ADR 0003](../../docs/adr/0003-task-list.md), issue #94, #71, `docs/access.md`
 
@@ -19,7 +19,9 @@ person ticks things in one place and always knows where each one came from.
 - [x] A source adapter interface (`src/brain/tasks.js`) small enough that the Obsidian and GitHub adapters are a few lines each.
 - [x] Private sources: tasks have `shareable`; non-UI audiences get only shareable ones; unknown audience gets nothing; no MCP tool added.
 - [x] Obsidian adapter (`meta.tasks`, #116): live over vault items, done here only, shareable only by both grants.
-- [ ] GitHub (`meta.onMe`, #115, not merged yet), reminders and meeting action items — follow-ups.
+- [x] GitHub (`meta.onMe`: review asked, assigned, my blocked pull request) as the `github` adapter; done here only, GitHub is never written. Test: `test/links-day-ideas.test.js`.
+- [x] An idea promoted to a task adds a hand-typed task and remembers its key in `promoted_to`.
+- [ ] Reminders and meeting action items — follow-ups.
 - [ ] Linear assigned issues — follow-up (read-only).
 - [ ] Empty: "Nothing here" with a hint; Error: a failing source is skipped, the rest is shown; Loading: page draws once data arrives.
 
