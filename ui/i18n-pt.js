@@ -543,7 +543,6 @@ export const PT = {
   'Today shows the facts of your day, each opening its source. On: the AI also writes a few lines from those facts, citing them. What may not leave this computer is never given to a server elsewhere.': 'O ecrã Hoje mostra os factos do seu dia, cada um a abrir a sua origem. Ligado: a IA escreve também algumas linhas a partir desses factos, a citá-los. O que não pode sair deste computador nunca é dado a um servidor noutro lado.',
   'Open Inbox': 'Abrir a Caixa de entrada',
   '1 suggestion to review': '1 sugestão para rever',
-  '{n} suggestions to review': '{n} sugestões para rever',
   'Late promises of yours: {n}': 'Promessas suas em atraso: {n}',
   'Late promises to you: {n}': 'Promessas a si em atraso: {n}',
   'Reminders waiting: {n}': 'Lembretes à espera: {n}',

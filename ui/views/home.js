@@ -67,7 +67,7 @@ export async function render(main, { alive = () => true } = {}) {
       </aside>
     </div></div>`;
   renderMode();
-  if (day && !day.empty && S.settings.dayNarration) narrateDay(main, alive);
+  if (day && !day.empty && S.settings.dayNarration) void narrateDay(main, alive);
 
   main.onclick = async (e) => {
     const m = e.target.closest('[data-mode]');
