@@ -151,11 +151,22 @@ function createRoutes(app) {
     if (!app.notes.get(params.id).summary?.trim()) throw new HttpError(409, 'There are no notes to translate yet: write them first.');
     try { return await app.translator.translateSummary(params.id, body.lang); } catch (e) { throw new HttpError(502, `The AI server did not translate: ${e.message}`); }
   }));
+  add('GET', '/api/notes/:id/title-translation', async ({ params, query }) => {
+    noteOr404(params.id);
+    if (!isLanguage(query.lang)) throw new HttpError(400, `Unknown language "${query.lang}".`);
+    return { lang: query.lang, text: app.translator.titleTranslation(params.id, query.lang)?.text ?? null };
+  });
+  add('POST', '/api/notes/:id/title-translation', translating(async ({ params, body }) => {
+    noteOr404(params.id);
+    app.translator.check(body.lang);
+    if (!app.notes.get(params.id).title?.trim()) throw new HttpError(409, 'This meeting has no title to translate yet.');
+    try { return await app.translator.translateTitle(params.id, body.lang); } catch (e) { throw new HttpError(502, `The AI server did not translate: ${e.message}`); }
+  }));
   add('DELETE', '/api/notes/:id/transcript', async ({ params }) => { noteOr404(params.id); app.notes.clearTranscript(params.id); return { ok: true }; });
   add('POST', '/api/notes/:id/summarize', async ({ params, body, req, res }) => {
     noteOr404(params.id);
     return { stream: (sse) => app.ai.summarize(params.id, {
-      templateId: body.templateId, language: body.language && isLanguage(body.language) ? body.language : undefined, signal: sse.signal,
+      templateId: body.templateId, language: body.language === 'meeting' ? '' : body.language && isLanguage(body.language) ? body.language : undefined, signal: sse.signal,
       onDelta: (d) => sse.send('delta', { text: d }), onStage: (s) => sse.send('stage', s),
     }) };
   });

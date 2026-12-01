@@ -16,6 +16,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
 | Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
 | Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
+| Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
 ## Speech and speakers

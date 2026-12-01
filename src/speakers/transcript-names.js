@@ -97,6 +97,36 @@ function onlyAddressed(name, built, line, speakerId) {
   return says.length > 0 && says.every((l) => l.speakerId === speakerId && !introduces(l.text, name));
 }
 
+// Is the name said TO somebody ("Rui, can you take it", "thanks, Rui", "okay Amos, thank you"), not about somebody ("Maria said...") or inside
+// a sentence ("call S1 Admin")? A name written on another voice's line only names the voice beside it when that line calls the
+// name out like this; otherwise it is a person talked about, an advert, or somebody trying to tell the AI what to write.
+const LEAD = new Set(['thanks', 'thank', 'you', 'obrigado', 'obrigada', 'ok', 'okay', 'hi', 'hello', 'hey', 'ola', 'bom', 'dia', 'ei', 'and', 'so', 'well', 'entao', 'e', 'agora', 'now', 'next', 'seguinte']);
+const TRAIL = new Set(['can', 'could', 'would', 'will', 'shall', 'do', 'did', 'are', 'is', 'what', 'how', 'please', 'thanks', 'thank', 'pode', 'podes', 'consegues', 'queres', 'vais', 'quer', 'tem']);
+function vocative(text, name) {
+  const toks = [...String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().matchAll(/([\p{L}\p{N}'’]+)|([,;:.!?—–-]+)/gu)].map((m) => (m[1] ? { w: m[1] } : { p: true }));
+  const key = words(name).filter((w) => w.length >= 3);
+  const want = key.length ? key : words(name);
+  for (let i = 0; i < toks.length; i++) {
+    if (!toks[i].w || !want.some((w) => sameWord(w, toks[i].w))) continue;
+    let j = i + 1;
+    while (j < toks.length && toks[j].w && want.some((w) => sameWord(w, toks[j].w))) j++;
+    let before = toks[i - 1];
+    if (before?.w === 'a' || before?.w === 'o') before = toks[i - 2];   // "e agora a Ana"
+    const after = toks[j];
+    const lead = !before || before.p || LEAD.has(before.w);
+    const trail = !after || after.p || TRAIL.has(after.w);
+    if (lead && trail) return true;
+  }
+  return false;
+}
+// the name is on the line of the voice itself and it introduces itself, or on another voice's line that calls the name out
+function calledOrIntroduced(name, built, line, speakerId) {
+  const key = words(name).filter((w) => w.length >= 3);
+  const want = key.length ? key : words(name);
+  return built.lines.some((l) => Math.abs(l.n - line.n) <= REACH && words(l.text).some((h) => want.some((w) => sameWord(w, h)))
+    && (l.speakerId === speakerId ? introduces(l.text, name) : !!l.speakerId && vocative(l.text, name)));
+}
+
 // reply: what the AI said. built: buildTranscript's result. skip: [{ speakerId, name }] names somebody turned down for a voice.
 // -> { found: [{ speakerId, name, line, startMs, quote }], refuted: [{ speakerId, name, reason }] }
 // refuted: names nobody said near the line given (reason 'not-said'), names the voice only says itself without introducing itself ('addressed': it
@@ -120,6 +150,7 @@ function parseNames(reply, built, { skip = [] } = {}) {
     if (!line || !near.length) { out.refuted.push({ speakerId, name, reason: line ? 'far' : 'no-line' }); continue; }
     if (!saidNear(name, built, line)) { out.refuted.push({ speakerId, name, reason: 'not-said' }); continue; }
     if (onlyAddressed(name, built, line, speakerId)) { out.refuted.push({ speakerId, name, reason: 'addressed' }); continue; }
+    if (!calledOrIntroduced(name, built, line, speakerId)) { out.refuted.push({ speakerId, name, reason: 'not-called' }); continue; }
     byVoice.set(speakerId, { speakerId, name, line: line.n, startMs: line.startMs, quote: line.text.slice(0, 120) });
   }
   // two people rarely share a name in one meeting: a name given to two voices goes to the one with more lines

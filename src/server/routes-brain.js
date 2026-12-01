@@ -199,6 +199,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/projects', async ({ body }) => app.projects.create(object(body)));
   r('GET', '/api/projects/:id', async ({ params }) => app.projects.page(params.id));
   r('PATCH', '/api/projects/:id', async ({ params, body }) => app.projects.update(params.id, object(body)));
+  r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
+  r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
+  r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
   // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
   r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit }));
@@ -208,6 +211,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('DELETE', '/api/ideas/:id', async ({ params }) => { if (!app.ideas.remove(params.id)) throw new HttpError(404, 'idea not found'); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
+  // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
+  r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  r('POST', '/api/day/narrate', async ({ res }) => {
+    if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
+    const day = await app.days.build({ events: await todaysEvents() });
+    try { return { narrative: await app.days.narrate(day, app.scheduler.client('chat'), { signal: gone(res) }) }; } catch { return { narrative: null }; }
+  });
   r('GET', '/api/review', async ({ query }) => app.reviews.build(Math.max(0, Math.min(52, Number(query.weeks) || 0))));
 
   // ---- the app lock: a lock screen (not encryption at rest, see src/core/lock.js) ----
