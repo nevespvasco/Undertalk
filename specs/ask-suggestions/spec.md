@@ -40,4 +40,4 @@ code. Nothing becomes a task until I accept it.
 
 ## Plan
 
-1. `test/asks.test.js` first (scripted replies), then `src/brain/asks.js`, migration v39, Inbox, routes, UI, setting.
+1. `test/asks.test.js` first (scripted replies), then `src/brain/asks.js`, migration v40, Inbox, routes, UI, setting.

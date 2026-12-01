@@ -22,6 +22,7 @@ You can jot an idea in one line, keep all of them in one list, link each to a pr
 - [ ] "Came up before" list (meetings, notes, other ideas).
 - [ ] ⌘K "New idea", "Save as idea" on a meeting line.
 - [ ] Promote to a real task (needs the task list, #94).
+- [x] Capture by voice with a second dictation shortcut (`specs/idea-voice-capture/spec.md`, #105).
 
 ## Out of scope
 
