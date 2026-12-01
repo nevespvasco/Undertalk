@@ -5,7 +5,7 @@ const day = (ms) => fmtDate(ms, { day: 'numeric', month: 'short', year: 'numeric
 const link = (a) => `<a href="#/note/${a.noteId}?tab=transcript${a.segmentId ? `&seg=${a.segmentId}` : ''}">${icon('quote', 'sm')}${a.startMs != null ? ` ${fmtClock(a.startMs)}` : ''}</a>`;
 
 export async function render(main, { name, parts, alive = () => true }) {
-  if (name === 'project' && parts[1]) return page(main, parts[1]);
+  if (name === 'project' && parts[1]) { kept = null; return page(main, parts[1]); }
   const projects = await api('GET', '/api/projects');
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   main.innerHTML = `<div class="page">
@@ -24,6 +24,15 @@ export async function render(main, { name, parts, alive = () => true }) {
     if (!$('#pj-name', main).value.trim()) { $('#pj-name', main).focus(); return; }
     try { const p = await api('POST', '/api/projects', { name: $('#pj-name', main).value, keywords: $('#pj-kw', main).value }); go(`#/project/${p.id}`); } catch (err) { fail(err); }
   };
+}
+
+// "Where was I": the server gives the card once (the visit is marked right after), so it is kept here while this project stays open
+let kept = null;
+function whereCard(w) {
+  const said = w.said ? `<li>${t('You last said, in {title}', { title: `<a href="${esc(w.said.source.uri)}">${esc(w.said.title || t('Untitled meeting'))}</a>` })}: <span class="muted">“${esc(w.said.text)}”</span></li>` : '';
+  const mine = w.mine.length ? `<li>${t('Still open for you')}:<ul class="list">${w.mine.map((a) => line(a.text, a.source.uri, a.dueAt ? `${t('by')} ${day(a.dueAt)}` : '')).join('')}</ul></li>` : '';
+  const others = w.others.length ? `<li>${t('Since then')}:<ul class="list">${w.others.map((c) => line(c.text, c.uri, `${t(TYPE_LABEL[c.type] || 'Update')} · ${day(c.at)}`)).join('')}</ul></li>` : '';
+  return `<section class="panel" id="pj-wasi"><div class="panel-head"><h3>${icon('clock')} ${t('Where you left off')} <span class="muted small">${t('{n} days ago', { n: w.days })}</span></h3><button class="btn ghost icon" data-wasi-close aria-label="${t('Dismiss')}">${icon('x', 'sm')}</button></div><ul class="list">${said}${mine}${others}</ul><div class="xsmall muted">${t('Built from what is kept here, with no AI. Every line opens its source.')}</div></section>`;
 }
 
 const KIND_LABEL = { slack: 'Slack channel', repo: 'Repository', folder: 'Folder', notion: 'Notion page', linear: 'Linear team' };
@@ -83,11 +92,13 @@ const notePanel = (note, sources) => {
 
 async function page(main, id) {
   const [p, sources, auto, ov, back, note] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => []), api('GET', `/api/projects/${id}/slack-auto`).catch(() => null), api('GET', `/api/projects/${id}/overview`).catch(() => null), api('GET', `/api/projects/${id}/ideas-back`).catch(() => []), api('GET', `/api/projects/${id}/note`).catch(() => null)]);
+  if (ov?.whereWasI) kept = { id, card: ov.whereWasI }; else if (kept && kept.id !== id) kept = null;
   main.innerHTML = `<div class="page">
     <div class="note-top"><button class="btn ghost icon" data-act="back" aria-label="${t('Back')}">${icon('back')}</button><div class="tt"><h1 style="font-size:26px">${esc(p.name)}</h1>
       <div class="note-meta"><span>${icon('hash', 'sm')}${p.keywords.map(esc).join(', ')}</span>${p.lastAt ? `<span>${icon('clock', 'sm')}${t('Last activity')}: ${day(p.lastAt)}</span>` : ''}</div></div>
       <div class="note-actions"><button class="btn" data-act="edit">${icon('edit', 'sm')} ${t('Words')}</button><button class="btn" data-act="archive">${t('Archive')}</button><button class="btn ghost" data-act="delete">${icon('trash', 'sm')}</button></div></div>
     <div class="note-grid"><div class="stack loose">
+      ${ov && kept?.id === id && kept.card ? whereCard(kept.card) : ''}
       ${back.length ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('An old idea, back')}</h3></div><ul class="list">${back.map((b) => `<li><span class="muted">${t('You had this idea on {date}', { date: day(b.idea.createdAt) })}:</span> <a href="#/ideas">${esc(b.idea.text)}</a> <span class="muted">· ${t('it came up again in')} ${b.because.uri ? `<a href="${esc(b.because.uri)}">${esc(b.because.title)}</a>` : esc(b.because.title)}</span> <button class="btn xs ghost" data-act="idea-never" data-idea="${esc(b.idea.id)}">${t('Not again')}</button></li>`).join('')}</ul></section>` : ''}
       ${ov ? livePanel(ov, main._tl || '') : ''}
       <section class="panel"><div class="panel-head"><h3>${icon('check')} ${t('Open promises')}</h3></div>${p.promises.length ? `<ul class="list">${p.promises.map((a) => `<li>${esc(a.text)} <span class="muted">${a.owner.name ? `· ${esc(a.owner.name)} ` : ''}${a.dueAt ? `· ${t('by')} ${fmtDate(a.dueAt, { day: 'numeric', month: 'short' })}` : ''}</span> ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
@@ -97,6 +108,7 @@ async function page(main, id) {
   if (ov) api('POST', `/api/projects/${id}/visit`).catch(() => {});   // the next visit shows what changed after this one
   main.onchange = (e) => { if (e.target.matches('[data-tl-filter]')) { main._tl = e.target.value; return page(main, id); } if (e.target.id === 'pb-auto') { api('PUT', `/api/projects/${id}/slack-auto`, { on: e.target.checked }).catch((err) => { fail(err); e.target.checked = !e.target.checked; }); return; } if (e.target.id === 'pb-src') { const k = e.target.selectedOptions[0]?.dataset.kind; $('#pb-sel', main).placeholder = t(HINT[k] || ''); } };
   main.onclick = async (e) => {
+    if (e.target.closest('[data-wasi-close]')) { kept = null; $('#pj-wasi', main)?.remove(); return; }
     if (e.target.closest('[data-status]')) {
       const box = $('#pj-status', main); box.innerHTML = `<span class="muted">${t('Writing…')}</span>`;
       try { const r = await api('POST', `/api/projects/${id}/status`); box.innerHTML = r.status ? `<div>${esc(r.status.text)}</div><div class="xsmall muted">${t('Written by the AI from the facts on this page only.')}</div>` : `<span class="muted">${t('Nothing could be written (the AI is off, or nothing here may be sent to it).')}</span>`; } catch (err) { fail(err); }
