@@ -1,5 +1,5 @@
 'use strict';
-// Post a meeting's summary, decisions and action items to a Slack channel (docs/adr/0008-writes-outside-the-app.md, issue #110).
+// Post a meeting's summary, decisions and action items to a Slack channel (docs/adr/0011-writes-outside-the-app.md, issue #110).
 // Same rules as src/brain/actions.js: proposed with the exact message, run only when approved, off unless a Slack source's grant lists
 // `slack.postMeeting`. It posts with the bot token of the person's own Slack app (scope chat:write; the bot must be in the channel).
 //

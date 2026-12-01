@@ -1,5 +1,5 @@
 'use strict';
-// Actions that change a file in the user's vault or folder (docs/adr/0008-writes-outside-the-app.md). Same rules as src/brain/actions.js:
+// Actions that change a file in the user's vault or folder (docs/adr/0011-writes-outside-the-app.md). Same rules as src/brain/actions.js:
 // proposed with the exact change, run only when approved, with exactly those arguments. The grant of the source must list the kind
 // (off by default), and it is checked when proposing and again when running.
 //

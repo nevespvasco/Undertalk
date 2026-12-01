@@ -2,7 +2,7 @@
 
 - Status: done for Obsidian and plain folders; GitHub and Linear are follow-ups
 - Owner: —
-- Related: [ADR 0008](../../docs/adr/0008-writes-outside-the-app.md), [ADR 0003](../../docs/adr/0003-task-list.md), issue #97, `docs/access.md`
+- Related: [ADR 0011](../../docs/adr/0011-writes-outside-the-app.md), [ADR 0003](../../docs/adr/0003-task-list.md), issue #97, `docs/access.md`
 
 ## Goal
 
@@ -11,7 +11,7 @@ file, but only if they switched that on for the vault and approve the exact chan
 
 ## Done when
 
-- [x] ADR 0008 and the defaults: off, per source, one approval per tick, never automatic.
+- [x] ADR 0011 and the defaults: off, per source, one approval per tick, never automatic.
 - [x] New action `vault.checkTask`; allowed only when the source's grant lists it; the access sheet has the checkbox for vaults and folders.
 - [x] Ticking in Tasks still marks "done here" immediately; where the grant allows it, a proposal also waits in the Inbox with a "-/+" diff.
 - [x] Only the checkbox (and `✅ YYYY-MM-DD` when the line or the file uses the Tasks plugin format) changes; byte-for-byte tests with CRLF, a byte-order mark, tabs, nested and numbered lists, the same task text twice, a last line without a newline.
@@ -28,7 +28,7 @@ file, but only if they switched that on for the vault and approve the exact chan
 
 ## Out of scope
 
-- "Always for this vault" (rejected in ADR 0008).
+- "Always for this vault" (rejected in ADR 0011).
 - Editing task text, dates or priority; moving or creating files.
 - Recurring tasks (the Tasks plugin's `🔁`): the done date is added, the next occurrence is not created.
 

@@ -2,7 +2,7 @@
 
 - Status: done (Slack mentions wait for #87)
 - Owner: —
-- Related: [ADR 0008](../../docs/adr/0008-writes-outside-the-app.md), [ADR 0004](../../docs/adr/0004-project-sources.md), issue #110, `docs/integrations.md`
+- Related: [ADR 0011](../../docs/adr/0011-writes-outside-the-app.md), [ADR 0004](../../docs/adr/0004-project-sources.md), issue #110, `docs/integrations.md`
 
 ## Goal
 
@@ -11,7 +11,7 @@ channel bound to the meeting's project, or to a channel they name. The exact mes
 
 ## Done when
 
-- [x] ADR 0008 covers this new outbound path for meeting content; defaults: off per Slack source (`slack.postMeeting` in its access sheet), one approval per post, never automatic.
+- [x] ADR 0011 covers this new outbound path for meeting content; defaults: off per Slack source (`slack.postMeeting` in its access sheet), one approval per post, never automatic.
 - [x] "Post to Slack…" on the meeting page (only when a Slack source allows it and the meeting has a summary); the channel is prefilled from the project's Slack binding (#98).
 - [x] The proposal's text is the posted text (Slack mrkdwn); asserted against a simulated Slack server. Links are not unfurled.
 - [x] No transcript, no meeting from a source kept on this computer: refused when proposing and again when running.

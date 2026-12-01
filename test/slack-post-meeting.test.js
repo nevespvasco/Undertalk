@@ -1,5 +1,5 @@
 'use strict';
-// Post a meeting's summary to Slack (specs/slack-post-meeting/spec.md, docs/adr/0008-writes-outside-the-app.md), against a SIMULATED Slack
+// Post a meeting's summary to Slack (specs/slack-post-meeting/spec.md, docs/adr/0011-writes-outside-the-app.md), against a SIMULATED Slack
 // server that follows chat.postMessage / chat.delete. Nothing is posted unless the source's grant lists the kind and a person approves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
