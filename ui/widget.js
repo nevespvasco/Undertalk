@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { speakerColor, fmtTimer, speakerText, lineText } from './lib.js';
 import { getConsent, setConsent, copyNotice } from './consent.js';
 import { follow } from './follow.js';
+import { lineWords } from './widget-lines.js';
 
 const root = document.getElementById('w');
 const bridge = window.wbWidget || null; // present only inside the desktop app
@@ -72,7 +73,7 @@ function syncLines(box) {
     const head = it.label !== prev ? `<div class="who" style="color:${speakerColor(it.speakerId, it.label)}">${esc(it.label)}</div>` : '';
     prev = it.label;
     // the translation under the words, or in their place when the settings ask to see the translation
-    const words = it.tr && S.tx?.view === 'translation' ? `<div class="txt">${esc(it.tr)}</div>` : `<div class="txt">${esc(it.text)}</div>${it.tr ? `<div class="txt tr-line">${esc(it.tr)}</div>` : ''}`;
+    const words = lineWords(it, S.tx?.view, esc);
     put(el, `${head}${words}`);
     if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
   });
