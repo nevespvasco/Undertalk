@@ -2274,4 +2274,10 @@ export const PT = {
   'Finished tasks appear here.': 'As tarefas concluídas aparecem aqui.',
   'Promises you accept, and tasks you add below, appear here.': 'As promessas que aceitar e as tarefas que adicionar abaixo aparecem aqui.',
   'Buy a cable': 'Comprar um cabo',
+  'A project you may have': 'Um projeto que talvez tenhas',
+  'Found in {from}.': 'Encontrado em {from}.',
+  'It would gather {m} meetings and {n} notes.': 'Reuniria {m} reuniões e {n} notas.',
+  'Create the project': 'Criar o projeto',
+  'Not a project': 'Não é um projeto',
+  'Project created: {name}': 'Projeto criado: {name}',
 };
