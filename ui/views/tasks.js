@@ -36,7 +36,7 @@ export async function render(main, { alive = () => true } = {}) {
         <form class="act-add" id="tk-add"><input id="tk-text" autocomplete="off" placeholder="${t('Buy a cable')}" aria-label="${t('What')}">
           <div class="act-add-bar">${dueChip('tk-due', due)}<span class="spacer"></span><button class="btn sm primary" data-add disabled>${icon('plus', 'sm')} ${t('Add')}</button></div></form></section></div>`;
   };
-  const act = async (key, action, body) => { try { await api('POST', `/api/tasks/${encodeURIComponent(key)}/${action}`, body); await draw(); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { fail(err); await draw(); } };
+  const act = async (key, action, body) => { try { const r = await api('POST', `/api/tasks/${encodeURIComponent(key)}/${action}`, body); if (r?.writeBack?.actionId) done(t('Waiting in the Inbox: approve it to change the note too')); else if (r?.writeBack?.error) fail(new Error(r.writeBack.error)); await draw(); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { fail(err); await draw(); } };
   await draw();
   main.oninput = (e) => { if (e.target.id === 'tk-text') main.querySelector('[data-add]').disabled = !e.target.value.trim(); };
   main.onsubmit = (e) => { if (e.target.id === 'tk-add') { e.preventDefault(); main.querySelector('[data-add]').click(); } };

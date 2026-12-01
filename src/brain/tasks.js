@@ -110,10 +110,20 @@ class Tasks {
     return this.find(key);
   }
 
-  reopen(key) {
+  // The edit that would put this task's state into its own source (an action to propose, never run here): { kind, input } or null when the
+  // source cannot be written or its grant does not allow it (src/brain/actions-vault.js; docs/adr/0011-writes-outside-the-app.md).
+  writeBack(key, done) {
+    const task = this.find(key);
+    const a = task && this.adapters.get(task.source);
+    return (a?.writeInput && a.writeInput(task, !!done)) || null;
+  }
+
+  // viaSource: the source cannot be told here, but the edit that tells it is going to be proposed, so it is not an error that the source says done
+  reopen(key, { viaSource = false } = {}) {
     const task = this.need(key);
     const a = this.adapters.get(task.source);
     if (task.done?.by === 'source' && a?.reopen) a.reopen(task);
+    else if (task.done?.by === 'source' && viaSource && a?.writeInput) return task;
     else if (task.done?.by === 'source' && task.source !== 'manual') throw err('this task is done in its own source; reopen it there', 409);
     if (this.mark(key) && task.source !== 'manual') this.db.prepare('DELETE FROM tasks WHERE key = ?').run(key);
     else if (task.source === 'manual') this.put(task, 'open');
@@ -158,26 +168,41 @@ function promiseAdapter({ assertions, notes = null, shared = null }) {
 
 // Checkbox tasks read from a vault or folder (`items.meta.tasks`, src/connectors/tasks.js). The words stay in the item; this reads them
 // live, so a source that is switched off or narrowed (no body kept) contributes nothing. The ref is the file and the words, not the line.
-// Done here only: nothing is written back to the vault (#97). Shareable only by both of that source's grants.
+// Done here only, unless the source's grant lists `vault.checkTask`: then ticking also PROPOSES the edit of the line (`writeInput`, #97,
+// docs/adr/0011-writes-outside-the-app.md); nothing is written until it is approved. Shareable only by both of that source's grants.
 function obsidianAdapter({ items, can }) {
+  // every task line of every readable vault item: { it, src, x, ref }
+  const each = (fn) => {
+    const srcs = new Map();
+    for (const r of items.db.prepare("SELECT id FROM items WHERE deleted_at IS NULL AND kind <> 'meeting' AND meta LIKE '%\"tasks\":%'").all()) {
+      const it = items.item(r.id);
+      if (!it?.meta?.tasks?.length) continue;
+      if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
+      const src = srcs.get(it.sourceId);
+      if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+      for (const x of it.meta.tasks) fn(it, src, x, taskRef(it.path || it.externalId || it.id, x.text));
+    }
+  };
   return {
     id: 'obsidian', label: 'Obsidian',
     collect() {
       const out = [];
-      const srcs = new Map();
-      for (const r of items.db.prepare("SELECT id FROM items WHERE deleted_at IS NULL AND kind <> 'meeting' AND meta LIKE '%\"tasks\":%'").all()) {
-        const it = items.item(r.id);
-        if (!it?.meta?.tasks?.length) continue;
-        if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
-        const src = srcs.get(it.sourceId);
-        if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+      each((it, src, x, ref) => {
+        const due = x.due || x.scheduled;
         const shareable = !!can(src, 'ai.remote', { item: it }) && !!can(src, 'mcp', { item: it });
-        for (const x of it.meta.tasks) {
-          const due = x.due || x.scheduled;
-          out.push({ ref: taskRef(it.path || it.externalId || it.id, x.text), title: x.text, dueAt: due ? new Date(`${due}T23:59:59`).getTime() : null, owner: 'me', href: `#/documents/${it.id}`, done: !!x.done, doneAt: x.doneOn ? new Date(`${x.doneOn}T12:00:00`).getTime() : null, shareable, meta: { meeting: it.title } });
-        }
-      }
+        out.push({ ref, title: x.text, dueAt: due ? new Date(`${due}T23:59:59`).getTime() : null, owner: 'me', href: `#/documents/${it.id}`, done: !!x.done, doneAt: x.doneOn ? new Date(`${x.doneOn}T12:00:00`).getTime() : null, shareable, meta: { meeting: it.title } });
+      });
       return out;
+    },
+    // The action that would tick (or untick) this task's own line, if the source's grant lists it. The first line of that text that is not
+    // yet in the wanted state; the action itself re-checks the file and the line before writing anything.
+    writeInput(task, done) {
+      let found = null;
+      each((it, src, x, ref) => {
+        if (found || task.key !== `obsidian:${ref}` || !!x.done === !!done) return;
+        if (can(src, 'action.vault.checkTask')) found = { kind: 'vault.checkTask', input: { itemId: it.id, line: x.line, done: !!done } };
+      });
+      return found;
     },
   };
 }
