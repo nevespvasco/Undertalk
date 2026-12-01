@@ -11,7 +11,7 @@ export async function render(main, { params, alive = () => true }) {
   const [ideas, projects, topics] = await Promise.all([api('GET', `/api/ideas${show ? `?status=${show}` : ''}`), api('GET', '/api/projects'), api('GET', '/api/topics?limit=200').catch(() => [])]);
   if (!alive()) return;
   const card = (i) => `<li class="card idea" data-id="${esc(i.id)}"><div class="idea-text">${esc(i.text)}</div>
-    <div class="row small muted" style="gap:8px;flex-wrap:wrap;align-items:center"><span>${t(ORIGIN[i.origin] || 'Typed')}</span><span>· ${fmtDate(i.createdAt, { day: 'numeric', month: 'short' })}</span>
+    <div class="row small muted" style="gap:8px;flex-wrap:wrap;align-items:center"><span>${t(ORIGIN[i.origin] || 'Typed')}</span>${i.sourceApp ? `<span title="${esc(i.sourceApp)}">· ${esc(i.sourceApp)}</span>` : ''}<span>· ${fmtDate(i.createdAt, { day: 'numeric', month: 'short' })}</span>
       ${i.status === 'promoted' ? `<span>· ${t('Promoted to')} ${i.promotedKind === 'project' ? `<a href="#/project/${esc(i.promotedTo)}">${t('a project')}</a>` : t('a task')}</span>` : ''}
       <select data-link="projectId" aria-label="${t('Project')}">${opts(projects, i.projectId, t('No project'))}</select>
       <select data-link="topicId" aria-label="${t('Topic')}">${opts(topics, i.topicId, t('No topic'))}</select></div>
