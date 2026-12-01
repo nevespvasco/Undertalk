@@ -7,7 +7,7 @@ Other tools (Claude Code, Claude Desktop, Cursor, a launcher) can ask your brain
 1. **A copy of the source code.** The server is `scripts/mcp-server.js`, which the installers (`.AppImage`, `.deb`, `.dmg`, `.exe`) do not include. Clone the repository at the version you have installed (Settings → *Version* in the app; the tag is that number with a `v`), for example `git clone --branch v0.12.1 https://github.com/nevespvasco/Undertalk.git`, and use that folder as `/path/to/undertalk` below. Word search needs nothing else; run `npm ci` in it too if you want search by meaning (it loads `sqlite-vec`).
 2. **Node.js 24 or newer** on the `PATH` the MCP client starts programs with (`node --version`). Claude Desktop may not see a `node` installed through nvm: then give the full path to `node` as the command.
 3. **Undertalk opened once on this version**, so that the database is up to date.
-4. **Your data folder.** Without `--data`, the server reads the headless server's folder (`$UNDERTALK_DATA`, else `~/.local/share/undertalk`), **not the desktop app's**. For the desktop app, pass its folder with `--data`:
+4. **Your data folder (optional).** You do not need to say where it is: without `--data` the server uses, in this order, `$UNDERTALK_DATA` (or the older `$WHISPERBRAIN_DATA`) when set; the desktop app's folder, when it holds `undertalk.sqlite`; the headless server's folder (`~/.local/share/undertalk`). It only looks: it never moves or renames a folder. Pass `--data <folder>` to read another one (a copy, a second profile). The desktop app's folder is:
 
    | System | The desktop app's data folder |
    |---|---|
@@ -15,20 +15,20 @@ Other tools (Claude Code, Claude Desktop, Cursor, a launcher) can ask your brain
    | macOS | `~/Library/Application Support/Undertalk` |
    | Windows | `%APPDATA%\Undertalk` |
 
-   The folder holds `undertalk.sqlite`. Only the Linux path has been checked with the MCP server; the macOS and Windows ones are Electron's standard folder for an app called Undertalk. If the server says `unable to open database file`, the folder is wrong.
+   Only the Linux path has been run against the real server. The macOS and Windows paths are Electron's standard folder for an app called Undertalk, and are covered by tests with made-up folders, not tried on those systems. If the server says `unable to open database file`, it did not find the database: open the app once, or pass `--data`.
 
 ## Add it
 
 Claude Code:
 
 ```bash
-claude mcp add undertalk -- node /path/to/undertalk/scripts/mcp-server.js --data ~/.config/Undertalk
+claude mcp add undertalk -- node /path/to/undertalk/scripts/mcp-server.js
 ```
 
 Claude Desktop (`claude_desktop_config.json`, opened from Claude Desktop's Settings → Developer → *Edit Config*; add the `undertalk` entry next to any servers already there, then restart Claude Desktop):
 
 ```json
-{ "mcpServers": { "undertalk": { "command": "node", "args": ["/path/to/undertalk/scripts/mcp-server.js", "--data", "/home/you/.config/Undertalk"] } } }
+{ "mcpServers": { "undertalk": { "command": "node", "args": ["/path/to/undertalk/scripts/mcp-server.js"] } } }
 ```
 
 Use full paths in the JSON (no `~`; `which node` gives the full path to use as `command` when Claude Desktop cannot find `node`). To check it works, ask about a meeting you know is there ("what did we decide in the planning meeting?").

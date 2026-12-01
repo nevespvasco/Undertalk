@@ -109,3 +109,56 @@ test('the helper is this app started with a flag; its answer comes back through 
   assert.deepEqual(await openWithHelper(['YQ=='], { spawn: fake(() => 'garbage') }), [null]);
   assert.deepEqual(await openWithHelper(['YQ==', 'Yg=='], { spawn: fake(() => '["only one"]') }), [null, null], 'a short answer is not trusted');
 });
+
+// ---- where the MCP server looks when no --data is given ----
+// Fake env, home and files: nothing here touches the real home folder or the real OS.
+const fakeFs = (files, renames = []) => ({
+  existsSync: (p) => files.includes(p),
+  renameSync: (a, b) => { renames.push([a, b]); },
+});
+const P = require('node:path');
+const join = (platform, ...parts) => (platform === 'win32' ? P.win32 : P.posix).join(...parts);
+
+test("the desktop app's data folder is Electron's appData + Undertalk, on each system", () => {
+  const { desktopAppData } = require('../src/core/data-files');
+  assert.equal(desktopAppData({}, { platform: 'linux', home: '/home/ana' }), '/home/ana/.config');
+  assert.equal(desktopAppData({ XDG_CONFIG_HOME: '/cfg' }, { platform: 'linux', home: '/home/ana' }), '/cfg');
+  assert.equal(desktopAppData({}, { platform: 'darwin', home: '/Users/ana' }), '/Users/ana/Library/Application Support');
+  assert.equal(desktopAppData({ APPDATA: 'C:\\Users\\ana\\AppData\\Roaming' }, { platform: 'win32', home: 'C:\\Users\\ana' }), 'C:\\Users\\ana\\AppData\\Roaming');
+  assert.equal(desktopAppData({}, { platform: 'win32', home: 'C:\\Users\\ana' }), 'C:\\Users\\ana\\AppData\\Roaming', 'no %APPDATA%: the usual place');
+});
+
+for (const [platform, home, appData] of [
+  ['linux', '/home/ana', '/home/ana/.config'],
+  ['darwin', '/Users/ana', '/Users/ana/Library/Application Support'],
+  ['win32', 'C:\\Users\\ana', 'C:\\Users\\ana\\AppData\\Roaming'],
+]) {
+  test(`MCP data folder on ${platform}: the desktop app's folder when it holds the database, else the headless server's`, () => {
+    const { mcpDataDir } = require('../src/core/data-files');
+    const env = platform === 'win32' ? { APPDATA: appData } : {};
+    const desktop = join(platform, appData, 'Undertalk');
+    const server = P.join(home, '.local', 'share', 'undertalk');   // serverDataDir uses the host's own path rules, as it does on that system
+    const opts = (files, renames) => ({ platform, home, fsImpl: fakeFs(files, renames) });
+
+    assert.equal(mcpDataDir(env, opts([join(platform, desktop, DB_FILE)])), desktop, 'the desktop app has been opened');
+    assert.equal(mcpDataDir(env, opts([join(platform, desktop, DB_FILE), P.join(server, DB_FILE)])), desktop, 'both: the app the user opened wins');
+    assert.equal(mcpDataDir(env, opts([P.join(server, DB_FILE)])), server, 'only the headless server has data');
+    assert.equal(mcpDataDir(env, opts([])), server, 'nothing anywhere: the old default, so the error names a folder that is documented');
+    assert.equal(mcpDataDir(env, opts([desktop])), server, 'an Undertalk folder without a database is not the app');
+  });
+}
+
+test('MCP data folder: an explicit variable always wins, and the legacy folders are read but never moved', () => {
+  const { mcpDataDir } = require('../src/core/data-files');
+  const home = '/home/ana', desktop = '/home/ana/.config/Undertalk', legacy = '/home/ana/.config/WhisperBrain';
+  const renames = [];
+  const withFiles = (files) => ({ platform: 'linux', home, fsImpl: fakeFs(files, renames) });
+  assert.equal(mcpDataDir({ UNDERTALK_DATA: '/a' }, withFiles([`${desktop}/${DB_FILE}`])), '/a');
+  assert.equal(mcpDataDir({ WHISPERBRAIN_DATA: '/b' }, withFiles([`${desktop}/${DB_FILE}`])), '/b');
+  // WhisperBrain was still running when this version started, so the app keeps using its old folder (moveAppData: busy)
+  assert.equal(mcpDataDir({}, withFiles([`${legacy}/${DB_FILE}`])), legacy);
+  assert.equal(mcpDataDir({}, withFiles([`${legacy}/${DB_FILE}`, `${desktop}/${DB_FILE}`])), desktop, 'the new name wins over the old');
+  // the headless server's own old folder: found where it is, not renamed
+  assert.equal(mcpDataDir({}, withFiles(['/home/ana/.local/share/whisperbrain'])), '/home/ana/.local/share/whisperbrain');
+  assert.deepEqual(renames, [], 'read-only: nothing is moved or renamed');
+});

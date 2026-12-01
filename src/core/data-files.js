@@ -50,13 +50,42 @@ function moveAppData(appData, { fsImpl = fs, inUse = (d) => profileInUse(d, { fs
 
 // The headless server's and the MCP server's folder: $UNDERTALK_DATA (or the older $WHISPERBRAIN_DATA), else
 // ~/.local/share/undertalk, moved from ~/.local/share/whisperbrain the first time.
-function serverDataDir(env = process.env, { fsImpl = fs, home = os.homedir() } = {}) {
+// move: false (the MCP server, which is read-only) reads a whisperbrain folder where it is instead of renaming it.
+function serverDataDir(env = process.env, { fsImpl = fs, home = os.homedir(), move = true } = {}) {
   if (env.UNDERTALK_DATA) return env.UNDERTALK_DATA;
   if (env.WHISPERBRAIN_DATA) return env.WHISPERBRAIN_DATA;
   const base = env.XDG_DATA_HOME || path.join(home, '.local', 'share');
   const to = path.join(base, 'undertalk'), from = path.join(base, 'whisperbrain');
-  if (!fsImpl.existsSync(to) && fsImpl.existsSync(from)) { try { fsImpl.renameSync(from, to); } catch { return from; } }
+  if (!fsImpl.existsSync(to) && fsImpl.existsSync(from)) {
+    if (!move) return from;
+    try { fsImpl.renameSync(from, to); } catch { return from; }
+  }
   return to;
 }
 
-module.exports = { DB_FILE, LEGACY_DB_FILE, APP_DIR, LEGACY_APP_DIR, renameLegacyDb, profileInUse, moveAppData, serverDataDir };
+// Electron's appData for this system (what app.getPath('appData') gives): the desktop app's folder is <appData>/Undertalk.
+function desktopAppData(env = process.env, { platform = process.platform, home = os.homedir() } = {}) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  if (platform === 'darwin') return p.join(home, 'Library', 'Application Support');
+  if (platform === 'win32') return env.APPDATA || p.join(home, 'AppData', 'Roaming');
+  return env.XDG_CONFIG_HOME || p.join(home, '.config');
+}
+
+// Where the MCP server reads when no --data is given. Read-only: it looks, it never moves or renames anything.
+//   1. $UNDERTALK_DATA / $WHISPERBRAIN_DATA, when set (the same variables the headless server follows);
+//   2. the desktop app's folder, when it holds the database (<appData>/Undertalk, or <appData>/WhisperBrain when the
+//      app kept using it because WhisperBrain was still running, see moveAppData);
+//   3. the headless server's folder, as before (so a missing database is reported against a documented folder).
+function mcpDataDir(env = process.env, { fsImpl = fs, home = os.homedir(), platform = process.platform } = {}) {
+  if (env.UNDERTALK_DATA) return env.UNDERTALK_DATA;
+  if (env.WHISPERBRAIN_DATA) return env.WHISPERBRAIN_DATA;
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const appData = desktopAppData(env, { platform, home });
+  for (const name of [APP_DIR, LEGACY_APP_DIR]) {
+    const dir = p.join(appData, name);
+    if (fsImpl.existsSync(p.join(dir, DB_FILE))) return dir;
+  }
+  return serverDataDir(env, { fsImpl, home, move: false });
+}
+
+module.exports = { DB_FILE, LEGACY_DB_FILE, APP_DIR, LEGACY_APP_DIR, renameLegacyDb, profileInUse, moveAppData, serverDataDir, desktopAppData, mcpDataDir };
