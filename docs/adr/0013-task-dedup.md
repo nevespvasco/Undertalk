@@ -32,7 +32,7 @@ accepts and can undo (`src/graph/entities.js`).
 
 - One definition of "a task" for the app, the Day and MCP; they all get one row for one task.
 - A second source's task shows as a line under the row, not a row of its own, until it is split.
-- The next migration must use a number above v44 (v41 is reserved by #136, v43 by #139: whoever merges second renumbers).
+- Migration numbers are global and positional; the next one must come after the last in `src/core/db.js` (v44 here).
 - GitHub and Linear issues are not task sources yet; an issue is only ever "also in" a task that points at it.
 
 ## Rejected alternatives

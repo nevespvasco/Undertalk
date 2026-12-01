@@ -692,7 +692,6 @@ export const PT = {
   'Merged': 'Juntadas',
   'no e-mail': 'sem e-mail',
   'Same person': 'A mesma pessoa',
-  'Not the same': 'Não é a mesma',
   'Possible duplicates': 'Possíveis duplicados',
   'The same voice was named differently in different meetings.': 'A mesma voz foi nomeada de forma diferente em reuniões diferentes.',
   'The same name, but with different e-mail addresses. Not merged on their own.': 'O mesmo nome, mas com e-mails diferentes. Não são juntadas sozinhas.',

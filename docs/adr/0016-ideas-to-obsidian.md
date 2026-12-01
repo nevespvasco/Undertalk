@@ -5,7 +5,7 @@
 
 ## Context
 
-Ideas are private notes kept in the app's database (ADR 0005). Writing them as files into an Obsidian vault puts their text outside the app, often into a folder that is synced elsewhere. Some ideas are the person's own words; others were copied from a source (a Slack message, ADR 0007) whose grant says how far its content may travel.
+Ideas are private notes kept in the app's database (ADR 0005). Writing them as files into an Obsidian vault puts their text outside the app, often into a folder that is synced elsewhere. Some ideas are the person's own words; others were copied from a source (a Slack message, ADR 0014) whose grant says how far its content may travel.
 
 ## Decision
 

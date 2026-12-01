@@ -349,7 +349,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   };
   const ideaEmbed = async (texts) => (embedder.configured() && isThisComputer(embedder.target().baseUrl) ? embedder.embed(texts) : null);
   const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay') });
-  dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0006-idea-voice-capture.md)
+  dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0018-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
   const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });
@@ -474,7 +474,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
 
   // Enhanced notes → push to the tools set to receive them automatically.
   bus.subscribe((e) => { if (e.type === 'note.insights' && e.data.mode === 'llm') integrations.autoExport(e.data.id).catch(() => {}); });
-  bus.subscribe((e) => { if (e.type === 'ideas.changed') integrations.autoExportIdea(e.data.id).catch(() => {}); });   // your own ideas, when you switched that on (docs/adr/0009-ideas-to-obsidian.md)
+  bus.subscribe((e) => { if (e.type === 'ideas.changed') integrations.autoExportIdea(e.data.id).catch(() => {}); });   // your own ideas, when you switched that on (docs/adr/0016-ideas-to-obsidian.md)
   // A project that switched on "propose posting its meetings to Slack": after a meeting is enhanced, PROPOSE the post to the channel the project
   // is bound to (once per meeting and channel). It still waits for approval in the Inbox, and the source's grant and the meeting's privacy still apply.
   {

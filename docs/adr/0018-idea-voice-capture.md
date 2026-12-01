@@ -1,4 +1,4 @@
-# ADR 0006 — Idea by voice: a second dictation key, and one optional column
+# ADR 0018 — Idea by voice: a second dictation key, and one optional column
 
 - Status: accepted (2026-12-01)
 - Related: issue #105, `specs/idea-voice-capture/spec.md`, `docs/adr/0005-ideas.md`

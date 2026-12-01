@@ -2,7 +2,7 @@
 
 - Status: done (automated; not tried against a real Claude Desktop)
 - Owner: —
-- Related: issue #111 (part of #74), `src/mcp/work.js`, `src/mcp/server.js`, `docs/mcp.md`, `docs/adr/0006-mcp-work-tools.md`, `docs/adr/0003-task-list.md`, `docs/adr/0004-project-sources.md`
+- Related: issue #111 (part of #74), `src/mcp/work.js`, `src/mcp/server.js`, `docs/mcp.md`, `docs/adr/0019-mcp-work-tools.md`, `docs/adr/0003-task-list.md`, `docs/adr/0004-project-sources.md`
 
 ## Goal
 
@@ -28,7 +28,7 @@ tools that already exist: nothing from a private source, nothing unaccepted, eve
 
 ## Constraints
 
-- Privacy / access: every item is checked with the reader's `allowed()` (`can(source, 'mcp')`); a binding by the source's own grant. A line or task of a kind the code does not know is dropped (default no). See ADR 0006.
+- Privacy / access: every item is checked with the reader's `allowed()` (`can(source, 'mcp')`); a binding by the source's own grant. A line or task of a kind the code does not know is dropped (default no). See ADR 0019.
 - Platforms: none.
 - Performance / size: limits on every list (tasks 100, project notes and meetings 20, decisions 20, promises 30).
 
@@ -36,7 +36,7 @@ tools that already exist: nothing from a private source, nothing unaccepted, eve
 
 1. Tests for each tool and each private-source rule (`test/mcp-work.test.js`), failing first.
 2. `src/mcp/work.js` over the read-only connection, wired in `src/mcp/server.js`.
-3. `docs/mcp.md`, ADR 0006.
+3. `docs/mcp.md`, ADR 0019.
 
 ## Test plan
 

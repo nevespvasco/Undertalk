@@ -29,8 +29,7 @@ about something private, and a DM is kept on this computer by default.
 
 ## Consequences
 
-- A new, small table pair; the next migration must use a number above v40 (v41 is reserved by #136, v43 by #139: whoever merges second
-  renumbers, see the PR).
+- A new, small table pair (v40); migration numbers are global and positional, so the next one must come after the last in `src/core/db.js`.
 - Tasks made from an ask carry `meta.asker`, `meta.quote` and a link to the item (read from the table; `Tasks.list` does one extra query).
 - Suggestions are not served over MCP (manual tasks are not `shareable`), and are not part of the day's narration (only a count in
   "suggestions wait").

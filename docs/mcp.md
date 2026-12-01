@@ -52,7 +52,7 @@ Questions to try in Claude Desktop:
 - `list_projects` / `get_project`: *"What is the status of Atlas?"*, *"Which decisions did we take on Atlas?"*
 - `get_my_day`: *"What does my day look like?"*
 
-The work tools need a database that Undertalk has updated to schema 37 (the task list and project sources): open the app once if they say so. Tasks you typed by hand, reminders, calendar events and the count of suggestions waiting in the Inbox are not served (they have no source grant to check), and neither are suggestions you did not accept ([ADR 0006](adr/0006-mcp-work-tools.md)).
+The work tools need a database that Undertalk has updated to schema 37 (the task list and project sources): open the app once if they say so. Tasks you typed by hand, reminders, calendar events and the count of suggestions waiting in the Inbox are not served (they have no source grant to check), and neither are suggestions you did not accept ([ADR 0019](adr/0019-mcp-work-tools.md)).
 
 The transport is stdio (one JSON message per line). The server never writes to your data: no tool changes a note, a task, a promise or a setting.
 

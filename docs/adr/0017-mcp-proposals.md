@@ -6,7 +6,7 @@
 ## Context
 
 The MCP server is read-only by construction: it opens the database read-only and `docs/services.md` promised "no tool that writes".
-An agent connected over MCP (Claude Code, Claude Desktop) can now read tasks, projects and the day (ADR 0006) and the user will want it to
+An agent connected over MCP (Claude Code, Claude Desktop) can now read tasks, projects and the day (ADR 0019) and the user will want it to
 say "you should add this task" or "send this to Linear". The Inbox already has the right shape for that: a proposal with its exact
 text, shown to the user, run only on approval (`src/brain/actions.js`, ADR 0001/0002). The risk is that text from an outside program
 (possibly steered by a prompt injected into a note it read) now reaches the user's screen, and that a flood buries real items.

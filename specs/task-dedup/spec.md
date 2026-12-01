@@ -1,6 +1,6 @@
 # Spec: The same task from two sources shows once
 
-- Status: implemented and tested; stacked on `specs/ask-suggestions` (migration v44, after v40 there and the numbers reserved by other PRs); not checked against a real Linear or GitHub account (see the PR)
+- Status: implemented and tested; stacked on `specs/ask-suggestions` (migration v44); not checked against a real Linear or GitHub account (see the PR)
 - Owner: —
 - Related: issue #96 (part of #71), `src/brain/task-links.js`, `src/brain/tasks.js`, `docs/adr/0003-task-list.md`, `docs/adr/0013-task-dedup.md`
 

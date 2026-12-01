@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner: Vasco
-- Related: issue #108 (part of #73), `docs/adr/0016-ideas-to-obsidian.md`, `docs/adr/0005-ideas.md`, `docs/adr/0008-idea-groups.md`, `docs/integrations.md`, `src/integrations/ideas-export.js`, `test/ideas-obsidian.test.js`
+- Related: issue #108 (part of #73), `docs/adr/0016-ideas-to-obsidian.md`, `docs/adr/0005-ideas.md`, `docs/adr/0015-idea-groups.md`, `docs/integrations.md`, `src/integrations/ideas-export.js`, `test/ideas-obsidian.test.js`
 
 ## Goal
 
@@ -27,7 +27,7 @@ Ideas (one, a selection, or all, kept up to date) become Markdown notes in a fol
 
 ## Constraints
 
-- Privacy / access: writing into the vault is an outside-the-app write (vaults are often synced elsewhere): opt-in, chosen folder, `can(...)`. The window title kept with a spoken idea is written only if it was kept (ADR 0006).
+- Privacy / access: writing into the vault is an outside-the-app write (vaults are often synced elsewhere): opt-in, chosen folder, `can(...)`. The window title kept with a spoken idea is written only if it was kept (ADR 0018).
 - Platforms: file paths with `path`; the folder name is checked for Windows drive paths too. Run on Linux only.
 - Performance / size: one walk of the ideas folder per batch (heads of 8 KB).
 
