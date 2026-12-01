@@ -40,8 +40,20 @@ const bindingsPanel = (p, sources) => {
     : `<div class="small muted mt-s">${t('Connect a source first (Slack, GitHub, a folder, Notion or Linear).')}</div>`}</section>`;
 };
 
+// Keep one marked block of a note up to date (docs/adr/0008-writes-outside-the-app.md). Off until a place is chosen; each update waits in the Inbox.
+const NOTE_KINDS = { obsidian: 'obsidian', folder: 'obsidian', notion: 'notion' };
+const notePanel = (note, sources) => {
+  const opts = sources.filter((s) => NOTE_KINDS[s.kind]);
+  const head = `<section class="panel" id="pn-panel"><div class="panel-head"><h3>${icon('edit')} ${t('Keep a note up to date')}</h3>${tip(t("Undertalk can keep one block of a note up to date: meetings, decisions, open promises and people. Only the block between its markers is ever changed, nothing is written until you approve the exact change in the Inbox, and the source's access must allow it."))}</div>`;
+  if (note) return `${head}<div class="small">${note.target === 'notion' ? t('Notion page') : t('Note')}: <b>${esc(note.path)}</b></div><div class="row mt-s" style="gap:8px"><button class="btn sm primary" data-pn="propose">${t('Propose an update')}</button><button class="btn sm ghost" data-pn="stop">${t('Stop')}</button></div></section>`;
+  if (!opts.length) return `${head}<div class="small muted">${t('Connect an Obsidian vault or Notion first. Off by default.')}</div></section>`;
+  return `${head}<div class="field"><label for="pn-src">${t('Where')}</label><select id="pn-src">${opts.map((s) => `<option value="${esc(s.id)}" data-target="${NOTE_KINDS[s.kind]}">${esc(s.name || s.kind)}</option>`).join('')}</select></div>
+    <div class="field"><label for="pn-path">${t('Note or page')}</label><input id="pn-path" autocomplete="off" placeholder="${esc(t('Projects/Name.md, or a Notion page link'))}"></div>
+    <div class="row mt-s" style="justify-content:flex-end"><button class="btn" data-pn="save">${t('Choose')}</button></div></section>`;
+};
+
 async function page(main, id) {
-  const [p, sources] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => [])]);
+  const [p, sources, note] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => []), api('GET', `/api/projects/${id}/note`).catch(() => null)]);
   main.innerHTML = `<div class="page">
     <div class="note-top"><button class="btn ghost icon" data-act="back" aria-label="${t('Back')}">${icon('back')}</button><div class="tt"><h1 style="font-size:26px">${esc(p.name)}</h1>
       <div class="note-meta"><span>${icon('hash', 'sm')}${p.keywords.map(esc).join(', ')}</span>${p.lastAt ? `<span>${icon('clock', 'sm')}${t('Last activity')}: ${day(p.lastAt)}</span>` : ''}</div></div>
@@ -50,12 +62,21 @@ async function page(main, id) {
       <section class="panel"><div class="panel-head"><h3>${icon('check')} ${t('Open promises')}</h3></div>${p.promises.length ? `<ul class="list">${p.promises.map((a) => `<li>${esc(a.text)} <span class="muted">${a.owner.name ? `· ${esc(a.owner.name)} ` : ''}${a.dueAt ? `· ${t('by')} ${fmtDate(a.dueAt, { day: 'numeric', month: 'short' })}` : ''}</span> ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Decisions')}</h3></div>${p.decisions.length ? `<ul class="list">${p.decisions.map((a) => `<li class="${a.state === 'superseded' ? 'muted' : ''}">${a.state === 'superseded' ? `<s>${esc(a.text)}</s>` : esc(a.text)} ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('video')} ${t('Meetings')}</h3></div>${p.meetings.length ? `<ul class="list">${p.meetings.map((n) => `<li><a href="#/note/${n.id}">${esc(n.title || t('Untitled meeting'))}</a> <span class="muted">· ${day(n.startedAt || n.createdAt)}</span>${n.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section></div>
-      <aside class="note-aside"><section class="panel"><div class="panel-head"><h3>${icon('file')} ${t('Notes & files')}</h3></div>${p.docs.length ? `<ul class="list">${p.docs.map((d) => `<li><a href="#/documents/${d.id}">${esc(d.title || t('Untitled'))}</a>${d.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section>${bindingsPanel(p, sources)}</aside></div></div>`;
+      <aside class="note-aside"><section class="panel"><div class="panel-head"><h3>${icon('file')} ${t('Notes & files')}</h3></div>${p.docs.length ? `<ul class="list">${p.docs.map((d) => `<li><a href="#/documents/${d.id}">${esc(d.title || t('Untitled'))}</a>${d.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section>${bindingsPanel(p, sources)}${notePanel(note, sources)}</aside></div></div>`;
   main.onchange = (e) => { if (e.target.id === 'pb-src') { const k = e.target.selectedOptions[0]?.dataset.kind; $('#pb-sel', main).placeholder = t(HINT[k] || ''); } };
   main.onclick = async (e) => {
     const un = e.target.closest('[data-unbind]')?.dataset.unbind;
     if (un) { try { await api('DELETE', `/api/projects/${id}/bindings/${un}`); await page(main, id); } catch (err) { fail(err); } return; }
     if (e.target.closest('[data-bind]')) { try { await api('POST', `/api/projects/${id}/bindings`, { sourceId: $('#pb-src', main).value, selector: $('#pb-sel', main).value }); await page(main, id); } catch (err) { fail(err); } return; }
+    const pn = e.target.closest('[data-pn]')?.dataset.pn;
+    if (pn) {
+      try {
+        if (pn === 'save') { const sel = $('#pn-src', main); await api('PUT', `/api/projects/${id}/note`, { target: sel.selectedOptions[0]?.dataset.target, sourceId: sel.value, path: $('#pn-path', main).value }); await page(main, id); }
+        else if (pn === 'stop') { await api('DELETE', `/api/projects/${id}/note`); await page(main, id); }
+        else if (pn === 'propose') { await api('POST', `/api/projects/${id}/note/propose`); done(t('Waiting in the Inbox: approve it to change the note')); }
+      } catch (err) { fail(err); }
+      return;
+    }
     const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
     try {
       if (a === 'back') history.length > 1 ? history.back() : go('#/projects');

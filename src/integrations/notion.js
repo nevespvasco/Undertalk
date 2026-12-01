@@ -314,6 +314,33 @@ class NotionClient {
     return { appended: blocks.length };
   }
 
+  // One block (its type, text and whether it has children), or null when it is gone.
+  async block(blockId) {
+    try { return await this.request('GET', `/blocks/${blockId}`); } catch (e) { if (e.status === 404) return null; throw e; }
+  }
+
+  // Add ONE block under a parent and give back what Notion made (with its id). Children of the block go in the same request.
+  async appendBlock(parentId, block) {
+    const res = await this.request('PATCH', `/blocks/${parentId}/children`, { children: [block] });
+    return res?.results?.[0] || null;
+  }
+
+  async deleteBlock(blockId) {
+    try { await this.request('DELETE', `/blocks/${blockId}`); } catch (e) { if (e.status !== 404) throw e; }
+  }
+
+  // The top-level blocks of a page or block, one level only (no recursion): to find a block of ours.
+  async childrenOf(blockId) {
+    const out = [];
+    let cursor;
+    do {
+      const res = await this.request('GET', `/blocks/${blockId}/children?page_size=100${cursor ? `&start_cursor=${encodeURIComponent(cursor)}` : ''}`);
+      out.push(...(res?.results || []));
+      cursor = res?.has_more ? res.next_cursor : null;
+    } while (cursor);
+    return out;
+  }
+
   appendMarkdown(pageId, markdown) { return this.appendBlocks(pageId, markdownToBlocks(markdown)); }
 
   // All children of a block (follows pagination), recursing into nested blocks but not into sub-pages.

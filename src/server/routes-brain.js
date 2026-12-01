@@ -221,6 +221,15 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  // where the project's note is kept up to date (off until set); the update itself is a proposal in the Inbox (docs/adr/0008-writes-outside-the-app.md)
+  r('GET', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); const n = app.projects.note(params.id); return n && { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
+  r('PUT', '/api/projects/:id/note', async ({ params, body }) => { const n = app.projects.setNote(params.id, object(body)); return { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
+  r('DELETE', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.clearNote(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  r('POST', '/api/projects/:id/note/propose', async ({ params }) => {
+    const n = app.projects.note(params.id);
+    if (!n) throw new HttpError(412, "Choose where to keep this project's note first.");
+    return app.actions.propose(n.target === 'notion' ? 'notion.projectNote' : 'vault.projectNote', { projectId: params.id });
+  });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
   // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
   r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit }));

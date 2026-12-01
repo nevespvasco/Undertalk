@@ -899,6 +899,24 @@ const MIGRATIONS = [
   CREATE INDEX ideas_project ON ideas(project_id);
   CREATE INDEX ideas_topic ON ideas(topic_id);
   `,
+  // v39: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0008-writes-outside-the-app.md). No row = off, which
+  // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
+  // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so
+  // the next proposal can show what changes and an undo can put it back without asking Notion).
+  `
+  CREATE TABLE project_notes (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('obsidian', 'notion')),
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    block_id TEXT,
+    last_sig TEXT,
+    last_lines TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX project_notes_source ON project_notes(source_id);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after
