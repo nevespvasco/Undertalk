@@ -338,7 +338,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
   let SERVICE_HANDLERS = {};
   try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
-  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS };
+  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS };
   // may this source's grant do this? An action made for one source (args.sourceId) needs that source to allow it; one for a service with no
   // source row (a token set up in Integrations, approved each time; webhooks) keeps working as before. The service is the handler's
   // provider, or the first part of its kind (slack.post -> slack), so every kind is checked, not only Gmail's.
@@ -350,7 +350,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     return !own.length || own.some((s) => can(s, `action.${kind}`));
   };
   const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
-    deps: { settings, items, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
+    deps: { settings, items, projects, shareable: (noteId) => { const s = items.sourceOfNote(noteId); return s ? can(s, 'export') : true; }, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
   const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });

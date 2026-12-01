@@ -100,6 +100,13 @@ the file waits for you. Only the checkbox changes (plus `✅ date` if you use th
 the same bytes, and it is skipped, with the reason, if the note changed since Undertalk read it. Reopening the task proposes the
 reverse. Not covered: closing the GitHub or Linear issue behind a task.
 
+**Keep a project note up to date.** On a project's page you can choose one note in a vault (or one Notion page) where Undertalk keeps a
+block of facts: the project's meetings (as `[[links]]` named like the Obsidian export names its files), decisions, open promises and
+people. It needs both that choice (off until you make it) and the source's own checkbox ("Keep a project note up to date" for a vault,
+"Keep a project block up to date" for Notion). Each refresh is a proposal in the Inbox that shows the block as a diff; only the text
+between `<!-- undertalk:project -->` and `<!-- /undertalk:project -->` (a callout titled "Undertalk · name" in Notion) is ever changed.
+Meetings kept only on this computer are never written to Notion, even if you approve (checked again when it runs).
+
 ## Other services
 
 The same five choices apply to Slack, GitHub, Discord, Notion, Linear, folders and vaults, the calendar (*everything* or *only when

@@ -904,9 +904,26 @@ const MIGRATIONS = [
   `
   ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
   `,
-  // v40 and v41 are reserved by pull requests #136 and #142 (empty here so the numbers stay in step; whoever merges first replaces its own).
+  // v40 is reserved by pull request #142 (empty here so the numbers stay in step; it replaces it when it merges).
   '',
-  '',
+  // v41: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0011-writes-outside-the-app.md). No row = off, which
+  // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
+  // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so
+  // the next proposal can show what changes and an undo can put it back without asking Notion).
+  `
+  CREATE TABLE project_notes (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    target TEXT NOT NULL CHECK (target IN ('obsidian', 'notion')),
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    block_id TEXT,
+    last_sig TEXT,
+    last_lines TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX project_notes_source ON project_notes(source_id);
+  `,
   // v42: where an idea came from (docs/adr/0014-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
   // (slack:<source>:<channel>:<ts>), unique so that reading the same reaction twice is one idea; source_uri opens it, source_label names
   // it (#channel), source_context is the thread parent, source_state is '' or 'reaction-removed'. person_id is whoever wrote it.
