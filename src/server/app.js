@@ -350,6 +350,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter });
   const projectPages = new ProjectPages({ db: conn, projects, tasks, items, notes, assertions, settings, mayShare });
+  briefs.projectPages = projectPages;
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
   const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });

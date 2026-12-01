@@ -11,8 +11,18 @@ export async function openBrief(event) {
   try {
     const b = await api('POST', '/api/brief', { title: event.title || '', start: event.start || null, attendees: event.attendees || [], live: event.live === true });
     const sec = (title, inner) => (inner ? `<section style="margin:0 0 14px"><h3 style="font-size:13px;margin:0 0 6px">${title}</h3>${inner}</section>` : '');
-    const body = b.empty ? `<p class="muted">${t('Nothing known yet about this meeting or the people in it. After you meet, what is decided and promised will show up here next time.')}</p>`
-      : `${sec(t('Who is coming'), b.people.length ? `<ul class="list">${b.people.map((p) => `<li><a href="#/person/${encodeURIComponent(p.key)}">${esc(p.name)}</a> <span class="muted">· ${p.meetings} ${p.meetings === 1 ? t('meeting') : t('meetings')}${p.last ? ` · ${t('last time')} <a href="#/note/${p.last.id}">${esc(p.last.title || t('Untitled meeting'))}</a>, ${day(p.last.at)}` : ''}</span></li>`).join('')}</ul>${b.unknown > 0 ? `<div class="xsmall muted">${b.unknown === 1 ? t('1 person is not known yet.') : t('{n} people are not known yet.', { n: b.unknown })}</div>` : ''}` : '')}
+    const pj = b.project;
+    const pline = (text, uri, extra = '') => `<li><a href="${esc(uri)}">${esc(text)}</a>${extra ? ` <span class="muted">· ${extra}</span>` : ''}</li>`;
+    const pjSec = pj ? sec(`${t('Project')}: <a href="#/project/${esc(pj.id)}">${esc(pj.name)}</a>`, pj.empty ? `<div class="small muted">${t('Nothing recorded in this project yet.')}</div>` : [
+      pj.lastMeeting ? `<div class="xsmall muted">${t('Last project meeting')}: <a href="#/note/${esc(pj.lastMeeting.id)}">${esc(pj.lastMeeting.title || t('Untitled meeting'))}</a>, ${day(pj.lastMeeting.at)}</div>` : '',
+      pj.decisions.length ? `<div class="xsmall muted">${t('Decided so far')}</div><ul class="list">${pj.decisions.map((d) => pline(d.text, d.source.uri)).join('')}</ul>` : '',
+      pj.mine.length ? `<div class="xsmall muted">${t('You owe them')}</div><ul class="list">${pj.mine.map((a) => pline(a.text, a.source.uri, a.dueAt ? `${t('by')} ${day(a.dueAt)}` : '')).join('')}</ul>` : '',
+      pj.theirs.length ? `<div class="xsmall muted">${t('They owe you')}</div><ul class="list">${pj.theirs.map((a) => pline(a.text, a.source.uri, [a.owner ? esc(a.owner) : '', a.dueAt ? `${t('by')} ${day(a.dueAt)}` : ''].filter(Boolean).join(' · '))).join('')}</ul>` : '',
+      pj.changed.length ? `<div class="xsmall muted">${t('Changed since the last project meeting')}</div><ul class="list">${pj.changed.map((c) => pline(c.text, c.uri, day(c.at))).join('')}</ul>` : '',
+      pj.blocked.length ? `<div class="xsmall muted">${t('Blocked pull requests')}</div><ul class="list">${pj.blocked.map((x) => pline(x.text, x.source.uri)).join('')}</ul>` : '',
+    ].join('')) : '';
+    const body = b.empty && !pj ? `<p class="muted">${t('Nothing known yet about this meeting or the people in it. After you meet, what is decided and promised will show up here next time.')}</p>`
+      : `${pjSec}${sec(t('Who is coming'), b.people.length ? `<ul class="list">${b.people.map((p) => `<li><a href="#/person/${encodeURIComponent(p.key)}">${esc(p.name)}</a> <span class="muted">· ${p.meetings} ${p.meetings === 1 ? t('meeting') : t('meetings')}${p.last ? ` · ${t('last time')} <a href="#/note/${p.last.id}">${esc(p.last.title || t('Untitled meeting'))}</a>, ${day(p.last.at)}` : ''}</span></li>`).join('')}</ul>${b.unknown > 0 ? `<div class="xsmall muted">${b.unknown === 1 ? t('1 person is not known yet.') : t('{n} people are not known yet.', { n: b.unknown })}</div>` : ''}` : '')}
         ${sec(t('You owe them'), b.owe.length ? `<ul class="list">${b.owe.map(line).join('')}</ul>` : '')}
         ${sec(t('They owe you'), b.waiting.length ? `<ul class="list">${b.waiting.map(line).join('')}</ul>` : '')}
         ${sec(t('Decided so far'), b.decisions.length ? `<ul class="list">${b.decisions.map(line).join('')}</ul>` : '')}
@@ -25,7 +35,7 @@ export async function openBrief(event) {
         try {
           const r = await api('POST', '/api/brief', { title: event.title || '', start: event.start || null, attendees: event.attendees || [], narrate: true });
           const n = r.narrative;
-          box.innerHTML = n ? `<div class="ai" style="padding-left:10px"><span class="ai-mark">✦</span> ${esc(n.text).replace(/\[(\d+)\]/g, (m, k) => { const f = n.facts.find((x) => x.n === Number(k)); const ref = f?.ref; return ref ? `<a class="cite" href="${ref.kind === 'item' ? `#/documents/${ref.id}` : `#/note/${ref.id}${ref.segmentId ? `?tab=transcript&seg=${ref.segmentId}` : ''}`}" title="${esc(f.text)}">${k}</a>` : `<span class="cite" title="${esc(f?.text || '')}">${k}</span>`; })}</div><div class="xsmall muted">${t('Written by your AI from the facts below, each cited. Check the numbers against them.')}</div>` : `<span class="muted">${t('The AI could not write a note that cites its facts, so only the facts are shown.')}</span>`;
+          box.innerHTML = n ? `<div class="ai" style="padding-left:10px"><span class="ai-mark">✦</span> ${esc(n.text).replace(/\[(\d+)\]/g, (m, k) => { const f = n.facts.find((x) => x.n === Number(k)); const ref = f?.ref; return ref && ref.kind !== 'local' ? `<a class="cite" href="${ref.kind === 'item' ? `#/documents/${ref.id}` : `#/note/${ref.id}${ref.segmentId ? `?tab=transcript&seg=${ref.segmentId}` : ''}`}" title="${esc(f.text)}">${k}</a>` : `<span class="cite" title="${esc(f?.text || '')}">${k}</span>`; })}</div><div class="xsmall muted">${t('Written by your AI from the facts below, each cited. Check the numbers against them.')}</div>` : `<span class="muted">${t('The AI could not write a note that cites its facts, so only the facts are shown.')}</span>`;
         } catch (err) { box.textContent = ''; fail(err); }
       }); } });
   } catch (e) { fail(e); }
