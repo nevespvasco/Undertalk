@@ -6,7 +6,7 @@ const DAY = 86_400_000;
 const NOREPLY_MIN_DAYS = 3, NOREPLY_MAX_DAYS = 30;
 
 class Inbox {
-  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, access = null, asks = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, access, asks, now }); }
+  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, access = null, asks = null, tasks = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, access, asks, tasks, now }); }
 
   dismissKey(itemId, lastAt) { return `dismiss:noreply:${itemId}:${lastAt}`; }
 
@@ -55,6 +55,8 @@ class Inbox {
     for (const c of this.supersession?.candidates(5) || []) out.push({ type: 'supersede', id: `${c.older.id}:${c.newer.id}`, older: { id: c.older.id, text: c.older.text, at: c.older.occurredAt }, newer: { id: c.newer.id, text: c.newer.text, at: c.newer.occurredAt }, shared: c.shared });
     for (const p of this.projects?.idle((pr, last) => this.db.prepare('SELECT 1 FROM index_meta WHERE key = ?').get(`dismiss:idle:${pr.id}:${last}`)) || []) out.push({ type: 'idle', id: p.id, name: p.name, days: p.days, open: p.open, lastAt: p.lastAt });
     for (const r of this.access?.reviewDue() || []) out.push({ type: 'access-review', id: r.id, name: r.name, level: r.level, days: r.days });
+    // the same task seen in two sources: only ever proposed, never merged silently (the merge is undone from the Tasks page)
+    for (const p of this.tasks?.proposals(5) || []) out.push({ type: 'same-task', id: p.id, a: p.a, b: p.b, score: p.score });
     out.push(...this.noReply());
     for (const p of this.entities.proposals().slice(0, 5)) out.push({ type: 'merge', id: p.id, a: p.a, b: p.b, reason: p.reason });
     return out;
@@ -63,7 +65,7 @@ class Inbox {
   counts() {
     const c = this.cards();
     const by = (t) => c.filter((x) => x.type === t).length;
-    return { total: c.length, suggestions: by('suggestion'), asks: by('ask'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle') };
+    return { total: c.length, suggestions: by('suggestion'), asks: by('ask'), sameTask: by('same-task'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle') };
   }
 }
 

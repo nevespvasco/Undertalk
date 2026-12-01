@@ -179,9 +179,16 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     return { tasks, sources: app.tasks.sources(), projects: app.projects.rows().map((p) => ({ id: p.id, name: p.name })) };
   });
   r('POST', '/api/tasks', async ({ body }) => { const b = object(body); return app.tasks.add({ text: b.text, dueAt: b.dueAt ?? null }); });
+  // the same task from two sources: accept (one task) or reject (not the same) a pair; splitting a merged task is POST /api/tasks/:key/unmerge
+  r('POST', '/api/task-links', async ({ body }) => {
+    const b = object(body);
+    if (b.decision === 'accept') return app.tasks.link(String(b.a || ''), String(b.b || ''));
+    if (b.decision === 'reject') return app.tasks.reject(String(b.a || ''), String(b.b || ''));
+    throw new HttpError(400, 'decision must be accept or reject');
+  });
   r('POST', '/api/tasks/:key/snooze', async ({ params, body }) => app.tasks.snooze(params.key, object(body).until));
   r('POST', '/api/tasks/:key/:action', async ({ params }) => {
-    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss' }[params.action];
+    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss', unmerge: 'unmerge' }[params.action];
     if (!fn) throw new HttpError(404, 'unknown action');
     return app.tasks[fn](params.key);
   });

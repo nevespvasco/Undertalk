@@ -10,6 +10,7 @@ src/jobs/               durable background work: a jobs table (queue.js) and its
 src/items/              sources and items (one row per thing from any source, updated in place, tombstoned when gone); sensitivity rule
 src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals; tasks and daily-note days in `meta`, `tasks.js`) and the manager that scans and watches
 src/brain/asks.js       asks made to me in Slack DMs / mentions and GitHub comments, suggested as tasks with their quote (docs/adr/0012-ask-suggestions.md)
+src/brain/task-links.js the same task from two sources shown once: issue references, similarity, verdicts (docs/adr/0013-task-dedup.md)
 src/graph/              people as entities: identities (e-mail, voice, name), merge proposals, reversible merges, mentions (also Slack and GitHub accounts, and which accounts are the user's own: `src/connectors/identities.js`)
 src/audit/              the AI-run ledger: every AI call, and whether it left this computer (never the text)
 src/asr/                model catalog/installer, ASR worker process (VAD + recognizer + voice embeddings + optional streaming drafts)
