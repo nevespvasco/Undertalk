@@ -10,6 +10,7 @@
 // The "never read" list is applied before anything is stored: authors (senders), labels, and words in the title, body or a comment.
 const { request, nextLink } = require('./http');
 const { learnGithub } = require('./identities');
+const { syncOnMe } = require('./github-on-me');
 const { levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, neverMatcher, listOf } = require('./chat');
 
 const BASE = 'https://api.github.com';
@@ -23,6 +24,11 @@ const headers = (token) => ({ Authorization: `Bearer ${token}`, 'X-GitHub-Api-Ve
 
 // grant: the grant the source is being added with, when the caller has it (level 'all' reads every repository the token sees: no list needed)
 function validate(config, grant = {}) {
+  const v = validateRepos(config, grant);
+  const days = Math.round(Number(config.mentionDays));
+  return days > 0 ? { ...v, mentionDays: Math.min(days, 30) } : v;         // mentionDays: also look at mentions of me in the last N days (what is waiting on me is always read)
+}
+function validateRepos(config, grant = {}) {
   const repos = (Array.isArray(config.repos) ? config.repos : String(config.repos || '').split(/[\s,]+/)).map((r) => String(r).trim()).filter(Boolean);
   if (!repos.length && (grant.readLevel === 'all' || config.all === true)) return { repos: [], all: true, ...(config.includeArchived ? { includeArchived: true } : {}) };
   if (!repos.length) throw Object.assign(new Error('Name at least one repository, like owner/name.'), { status: 400 });
@@ -120,6 +126,9 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, ent
     items.updateSource(source.id, { config: cursorPatch(cursors, level) });      // what was read stays read, even when a rate limit stopped the run
   }
   if (entities && logins.size) await learnGithub({ entities, logins, base, headers: h, fetchImpl, sleep }).catch(() => {});   // never a reason to fail the run
+  // what is waiting on the user: its own pass, after the read, so a rate limit or a missing permission never loses what was read
+  const onMe = await syncOnMe({ source, items, base, h, fetchImpl, sleep, issueItem, issueAllowed, level, never, now }).catch((e) => { if (e.code === 'unauthorized') throw e; if (e.code !== 'not-found') out.errors++; return null; });
+  if (onMe) { out.onMe = onMe.found; out.created += onMe.created; }
   return out;
 }
 
