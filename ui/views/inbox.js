@@ -69,6 +69,14 @@ const card = (c) => {
       <div class="xsmall muted" style="margin-top:4px">${t('Words in common')}: ${esc(c.shared.join(', '))}</div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="sup-yes">${t('Yes, it replaces it')}</button><button class="btn sm ghost" data-do="sup-no">${t('Not related')}</button></div></div>`;
   }
+  if (c.type === 'project-suggestion') {
+    const from = c.origins.map((o) => esc(o.label)).join(' · ');
+    return `<div class="card inbox-card" data-id="${esc(c.id)}" data-type="project-suggestion"><div class="xsmall muted">${icon('layers', 'sm')} ${t('A project you may have')}</div>
+      <div class="strong" style="margin:4px 0">${esc(c.name)}</div><div class="small muted">${t('Found in {from}.', { from })} ${t('It would gather {m} meetings and {n} notes.', { m: c.meetings, n: c.notes })}</div>
+      <div class="field" style="margin:8px 0 0"><label>${t('Name')}</label><input data-ps-name value="${esc(c.name)}" autocomplete="off"></div>
+      <div class="field" style="margin:6px 0 0"><label>${t('Words that belong to it')}</label><input data-ps-words value="${esc(c.keywords.join(', '))}" autocomplete="off"></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="ps-yes">${t('Create the project')}</button><button class="btn sm ghost" data-do="ps-no">${t('Not a project')}</button></div></div>`;
+  }
   if (c.type === 'idle') {
     return `<div class="card inbox-card" data-id="${c.id}" data-type="idle"><div class="xsmall muted">${icon('layers', 'sm')} ${t('Quiet project')}</div>
       <div class="strong" style="margin:4px 0">${esc(c.name)}</div><div class="small muted">${t('Nothing new for {n} days, and {m} promises are still open.', { n: c.days, m: c.open })}</div>
@@ -127,6 +135,8 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       else if (what === 'reject-action') await api('POST', `/api/outbound/${id}/reject`);
       else if (what === 'resolve-done' || what === 'resolve-not') await api('POST', `/api/outbound/${id}/resolve`, { done: what === 'resolve-done' });
       else if (what === 'sup-yes' || what === 'sup-no') { const [o, n] = id.split(':'); await api('POST', `/api/inbox/supersede/${o}/${n}/${what === 'sup-yes' ? 'confirm' : 'reject'}`); }
+      else if (what === 'ps-yes') { const r = await api('POST', `/api/inbox/project-suggestion/${encodeURIComponent(id)}/accept`, { name: el.querySelector('[data-ps-name]').value, keywords: el.querySelector('[data-ps-words]').value }); done(t('Project created: {name}', { name: r.name })); }
+      else if (what === 'ps-no') await api('POST', `/api/inbox/project-suggestion/${encodeURIComponent(id)}/dismiss`);
       else if (what === 'idle-no') await api('POST', `/api/inbox/idle/${id}/dismiss`);
       else if (what === 'nodismiss') await api('POST', `/api/inbox/noreply/${id}/dismiss`);
       else if (what === 'remind') { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); await api('POST', '/api/reminders', { text: `${t('Follow up')}: ${el.querySelector('.strong')?.textContent || ''}`, dueAt: d.getTime() }); await api('POST', `/api/inbox/noreply/${id}/dismiss`); done(t('I will remind you tomorrow morning')); }
