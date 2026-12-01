@@ -98,6 +98,7 @@ const DEFAULTS = {
     ideaHotkey: '',             // a second shortcut: what is said is saved to Ideas instead of typed. Empty = off (specs/idea-voice-capture)
     ideaSaveApp: false,         // keep the title of the window an idea was said over with the idea (off: it is not even asked)
   },
+  ideaResurfacePerDay: 3,       // old ideas brought back at most this many times a day on Your day and project pages (0 = never); src/brain/ideas.js
   userName: '',
   userEmail: '',
   myDomains: '',                // comma-separated company domains; attendees outside them make a meeting "external"

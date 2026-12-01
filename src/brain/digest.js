@@ -44,8 +44,10 @@ function markdown(day, { title = 'Your day' } = {}) {
   const out = [`## ${title}`];
   const names = { meetings: 'Meetings', waiting: 'Waiting on you', owed: 'Owed to you', projects: 'Projects', review: 'To review' };
   for (const s of day.sections) {
+    if (s.lines.every((l) => l.private)) continue;   // ideas are private: never copied into the vault by the digest (docs/adr/0015-idea-groups.md)
     out.push('', `### ${names[s.id] || s.id}`);
-    for (const l of s.lines) { const u = link(l); out.push(`- ${one(l.text)}${u ? ` ([open](${u}))` : ''}`); }
+    for (const l of s.lines) {
+      if (l.private) continue; const u = link(l); out.push(`- ${one(l.text)}${u ? ` ([open](${u}))` : ''}`); }
   }
   return out.join('\n');
 }

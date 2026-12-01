@@ -69,12 +69,13 @@ function livePanel(o, filter) {
 }
 
 async function page(main, id) {
-  const [p, sources, ov] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => []), api('GET', `/api/projects/${id}/overview`).catch(() => null)]);
+  const [p, sources, ov, back] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => []), api('GET', `/api/projects/${id}/overview`).catch(() => null), api('GET', `/api/projects/${id}/ideas-back`).catch(() => [])]);
   main.innerHTML = `<div class="page">
     <div class="note-top"><button class="btn ghost icon" data-act="back" aria-label="${t('Back')}">${icon('back')}</button><div class="tt"><h1 style="font-size:26px">${esc(p.name)}</h1>
       <div class="note-meta"><span>${icon('hash', 'sm')}${p.keywords.map(esc).join(', ')}</span>${p.lastAt ? `<span>${icon('clock', 'sm')}${t('Last activity')}: ${day(p.lastAt)}</span>` : ''}</div></div>
       <div class="note-actions"><button class="btn" data-act="edit">${icon('edit', 'sm')} ${t('Words')}</button><button class="btn" data-act="archive">${t('Archive')}</button><button class="btn ghost" data-act="delete">${icon('trash', 'sm')}</button></div></div>
     <div class="note-grid"><div class="stack loose">
+      ${back.length ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('An old idea, back')}</h3></div><ul class="list">${back.map((b) => `<li><span class="muted">${t('You had this idea on {date}', { date: day(b.idea.createdAt) })}:</span> <a href="#/ideas">${esc(b.idea.text)}</a> <span class="muted">· ${t('it came up again in')} ${b.because.uri ? `<a href="${esc(b.because.uri)}">${esc(b.because.title)}</a>` : esc(b.because.title)}</span> <button class="btn xs ghost" data-act="idea-never" data-idea="${esc(b.idea.id)}">${t('Not again')}</button></li>`).join('')}</ul></section>` : ''}
       ${ov ? livePanel(ov, main._tl || '') : ''}
       <section class="panel"><div class="panel-head"><h3>${icon('check')} ${t('Open promises')}</h3></div>${p.promises.length ? `<ul class="list">${p.promises.map((a) => `<li>${esc(a.text)} <span class="muted">${a.owner.name ? `· ${esc(a.owner.name)} ` : ''}${a.dueAt ? `· ${t('by')} ${fmtDate(a.dueAt, { day: 'numeric', month: 'short' })}` : ''}</span> ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Decisions')}</h3></div>${p.decisions.length ? `<ul class="list">${p.decisions.map((a) => `<li class="${a.state === 'superseded' ? 'muted' : ''}">${a.state === 'superseded' ? `<s>${esc(a.text)}</s>` : esc(a.text)} ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
@@ -93,7 +94,8 @@ async function page(main, id) {
     if (e.target.closest('[data-bind]')) { try { await api('POST', `/api/projects/${id}/bindings`, { sourceId: $('#pb-src', main).value, selector: $('#pb-sel', main).value }); await page(main, id); } catch (err) { fail(err); } return; }
     const a = e.target.closest('[data-act]')?.dataset.act; if (!a) return;
     try {
-      if (a === 'back') history.length > 1 ? history.back() : go('#/projects');
+      if (a === 'idea-never') { await api('POST', `/api/ideas/${e.target.closest('[data-idea]').dataset.idea}/resurface`, { on: false }); await page(main, id); }
+      else if (a === 'back') history.length > 1 ? history.back() : go('#/projects');
       else if (a === 'edit') { const v = await promptDialog(t('Words that belong to it'), p.keywords.join(', '), { hint: t('Separated by commas.') }); if (v != null) { await api('PATCH', `/api/projects/${id}`, { keywords: v }); await page(main, id); } }
       else if (a === 'archive') { await api('PATCH', `/api/projects/${id}`, { archived: true }); done(t('Archived')); go('#/projects'); }
       else if (a === 'delete' && await confirmDialog(t('Delete this project? Your meetings and notes are not touched.'))) { await api('DELETE', `/api/projects/${id}`); go('#/projects'); }
