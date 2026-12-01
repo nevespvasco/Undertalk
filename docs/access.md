@@ -84,6 +84,14 @@ e-mail address). A newsletter or no-reply sender never creates a person. That gi
 - **Forget a person** deletes the mail that is only between you and them, blocks their addresses from being read again and removes
   what links them to mail; meetings they were in stay.
 
+## Suggested tasks from chat and comments
+
+Slack DMs and mentions, and GitHub comments on what waits for you, can be read by the AI to suggest tasks ("can you send the deck by
+Friday?" becomes a card in the Inbox with those exact words). It only reads what that source's access lets *this* AI server see: a DM
+source is kept on this computer by default, so a server elsewhere reads nothing from it, and the never-read list is applied again.
+A suggestion is never a task until you accept it, and narrowing the access forgets the suggestions that rested on it. Switch it off in
+Settings → AI (*Suggest tasks from what people ask me*).
+
 ## Actions
 
 For Gmail (each one waits in the Inbox with its exact text; nothing is sent or changed before you approve): write a draft, send,

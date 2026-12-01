@@ -69,6 +69,7 @@ export const SETTINGS_INDEX = [
   {"sec":"ai","title":"Write a status on project pages with the AI","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Phrase “Your day” with the AI","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Look for decisions and commitments","panel":"After a meeting, by itself","kind":"row"},
+  {"sec":"ai","title":"Suggest tasks from what people ask me","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Also send to an AI server that is not on this computer","panel":"After a meeting, by itself","kind":"row"},
   {"sec":"ai","title":"Morning digest","kind":"panel"},
   {"sec":"ai","title":"Tell me about my day at a set time","panel":"Morning digest","kind":"row"},

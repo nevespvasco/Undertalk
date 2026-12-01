@@ -6,7 +6,7 @@ const DAY = 86_400_000;
 const NOREPLY_MIN_DAYS = 3, NOREPLY_MAX_DAYS = 30;
 
 class Inbox {
-  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, projectSuggestions = null, access = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, projectSuggestions, access, now }); }
+  constructor({ notes, assertions, entities, reminders, items = null, db = null, actions = null, supersession = null, projects = null, projectSuggestions = null, access = null, asks = null, now = () => Date.now() }) { Object.assign(this, { notes, assertions, entities, reminders, items, db, actions, supersession, projects, projectSuggestions, access, asks, now }); }
 
   dismissKey(itemId, lastAt) { return `dismiss:noreply:${itemId}:${lastAt}`; }
 
@@ -44,6 +44,8 @@ class Inbox {
   cards() {
     const out = [];
     for (const a of this.assertions.list({ state: 'suggested', limit: 100 })) out.push({ type: 'suggestion', id: a.id, kind: a.kind, text: a.text, quote: a.quote, speaker: a.speaker, owner: a.owner.name, to: a.to.name, dueText: a.dueText, dueAt: a.dueAt, source: this.source(a) });
+    // asks made to me in Slack and GitHub: each with the exact words, who asked, and the message it is in; nothing is a task until accepted
+    for (const a of this.asks?.list() || []) out.push({ type: 'ask', id: a.id, text: a.text, quote: a.quote, asker: a.asker, dueText: a.dueText, dueAt: a.dueAt, askedAt: a.askedAt, source: a.source });
     const open = this.assertions.open();
     for (const a of open.overdueMine) out.push({ type: 'overdue', id: a.id, text: a.text, owner: a.owner.name, dueAt: a.dueAt, dueText: a.dueText, source: this.source(a) });
     for (const a of open.overdueTheirs) out.push({ type: 'waiting', id: a.id, text: a.text, owner: a.owner.name || a.speaker, dueAt: a.dueAt, dueText: a.dueText, source: this.source(a) });
@@ -62,7 +64,7 @@ class Inbox {
   counts() {
     const c = this.cards();
     const by = (t) => c.filter((x) => x.type === t).length;
-    return { total: c.length, suggestions: by('suggestion'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle'), projectSuggestions: by('project-suggestion') };
+    return { total: c.length, suggestions: by('suggestion'), asks: by('ask'), overdue: by('overdue'), waiting: by('waiting'), reminders: by('reminder'), merges: by('merge'), noreply: by('noreply'), accessReview: by('access-review'), actions: by('action'), interrupted: by('action-interrupted'), supersede: by('supersede'), idle: by('idle'), projectSuggestions: by('project-suggestion') };
   }
 }
 

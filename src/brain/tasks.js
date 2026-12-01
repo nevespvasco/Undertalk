@@ -47,9 +47,10 @@ class Tasks {
     const now = this.now();
     const out = [];
     const marks = new Map(this.db.prepare('SELECT * FROM tasks').all().map((m) => [m.key, m]));
+    const asked = this.asked();
     for (const m of marks.values()) {
       if (m.source !== 'manual') continue;
-      out.push(this.shape({ source: 'manual', key: m.key, title: m.text, dueAt: m.due_at, owner: 'me', href: '#/tasks', shareable: false, ref: m.key.slice(7) }, m, now));
+      out.push(this.shape({ source: 'manual', key: m.key, title: m.text, dueAt: m.due_at, owner: 'me', href: asked.get(m.key)?.href || '#/tasks', shareable: false, ref: m.key.slice(7), meta: asked.get(m.key) }, m, now));
     }
     for (const a of this.adapters.values()) {
       let got = [];
@@ -69,6 +70,15 @@ class Tasks {
       if (inProject && !inProject(t)) return false;
       return !q || fold(t.title).includes(q);
     }).sort((a, b) => (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity) || a.title.localeCompare(b.title));
+  }
+
+  // A task made from a suggestion (src/brain/asks.js) says who asked and the words it rests on. Those words stay in the suggestion row,
+  // which goes when its item does (access narrowed, source removed); the task, which is the person's own text, stays.
+  asked() {
+    try {
+      return new Map(this.db.prepare("SELECT s.task_key, s.asker, s.quote, s.item_id, i.title FROM task_suggestions s LEFT JOIN items i ON i.id = s.item_id WHERE s.state = 'accepted' AND s.task_key IS NOT NULL").all()
+        .map((r) => [r.task_key, { asker: r.asker, quote: r.quote, where: r.title || '', href: r.title == null ? '' : `#/documents/${r.item_id}` }]));
+    } catch { return new Map(); }
   }
 
   shape(t, m, now) {

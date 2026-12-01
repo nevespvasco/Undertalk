@@ -95,7 +95,7 @@ function projects(ctx) {
 }
 
 function review(ctx) {
-  const n = ctx.assertions.counts().suggested;
+  const n = ctx.assertions.counts().suggested + (ctx.inbox?.asks?.count?.() || 0);
   return n ? [{ text: String(n), count: n, source: { kind: 'inbox', id: 'suggestions', uri: '#/inbox' }, ref: { kind: 'count', id: 'suggestions' }, fact: `${n} suggestion${n === 1 ? '' : 's'} wait${n === 1 ? 's' : ''} in the Inbox for your review.` }] : [];
 }
 

@@ -904,8 +904,38 @@ const MIGRATIONS = [
   `
   ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
   `,
-  // v40 is reserved by pull request #142 (empty here so the numbers stay in step; it replaces it when it merges).
-  '',
+  // v40: asks made to me, offered as suggested tasks (src/brain/asks.js, docs/adr/0012-ask-suggestions.md). A suggestion rests on one
+  // message of an item (a Slack day, a GitHub issue): msg_key says which, quote is the exact words (checked in code against that
+  // message), asker is who wrote them. It is only a suggestion until accepted; accepting makes a task in the task list (task_key) and
+  // keeps this row for "who asked". A dismissed one keeps only its key (no words), so it is never offered again for that message.
+  // ask_scans remembers which messages were already looked at, so each is sent to a model once. Both go with their item (access narrowed,
+  // source removed), so no word of a message outlives what was allowed to be kept.
+  `
+  CREATE TABLE task_suggestions (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    text TEXT NOT NULL,
+    quote TEXT NOT NULL,
+    asker TEXT NOT NULL DEFAULT '',
+    due_text TEXT NOT NULL DEFAULT '',
+    due_at INTEGER,
+    asked_at INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'suggested' CHECK (state IN ('suggested', 'accepted', 'dismissed')),
+    task_key TEXT,
+    model TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  );
+  CREATE INDEX task_suggestions_item ON task_suggestions(item_id, msg_key);
+  CREATE INDEX task_suggestions_state ON task_suggestions(state, asked_at DESC);
+  CREATE TABLE ask_scans (
+    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    msg_key TEXT NOT NULL,
+    scanned_at INTEGER NOT NULL,
+    PRIMARY KEY (item_id, msg_key)
+  );
+  `,
   // v41: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0011-writes-outside-the-app.md). No row = off, which
   // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
   // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so

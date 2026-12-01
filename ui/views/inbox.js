@@ -17,6 +17,14 @@ const card = (c) => {
       ${c.quote ? `<blockquote class="quote-block">“${esc(c.quote)}”<div class="xsmall muted">${c.speaker ? `${esc(c.speaker)} · ` : ''}${link(c.source)}</div></blockquote>` : ''}
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="accept">${t('Accept')}</button><button class="btn sm" data-do="edit">${t('Edit')}</button><button class="btn sm ghost" data-do="dismiss">${t('Dismiss')}</button></div></div>`;
   }
+  if (c.type === 'ask') {
+    const src = c.source;
+    return `<div class="card inbox-card ai" data-id="${c.id}" data-type="ask"><div class="xsmall muted"><span class="ai-mark">✦</span> ${t('Possible task: somebody asked you')}</div>
+      <div class="strong" style="margin:4px 0">${esc(c.text)}</div>
+      <div class="small muted"><b>${esc(c.asker)}</b>${(c.dueAt || c.dueText) ? ` · ${icon('clock', 'sm')} ${c.dueAt ? day(c.dueAt) : ''}${c.dueText ? ` <span class="faint">“${esc(c.dueText)}”</span>` : ''}` : ''}</div>
+      <blockquote class="quote-block">“${esc(c.quote)}”<div class="xsmall muted">${esc(c.asker)}${src ? ` · <a class="quote-src" href="#/documents/${esc(src.itemId)}">${esc(src.title)}</a>${src.uri ? ` · <a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer">${t('Open the original')}</a>` : ''}` : ''}</div></blockquote>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="ask-accept">${t('Make it a task')}</button><button class="btn sm ghost" data-do="ask-dismiss">${t('Dismiss')}</button></div></div>`;
+  }
   if (c.type === 'overdue' || c.type === 'waiting') {
     return `<div class="card inbox-card" data-id="${c.id}" data-type="${c.type}"><div class="xsmall muted">${icon('clock', 'sm')} ${c.type === 'overdue' ? t('You promised, and it is late') : t('Waiting on someone, and it is late')}</div>
       <div class="strong" style="margin:4px 0">${esc(c.text)}</div><div class="small muted">${who(c)} · ${link(c.source)}</div>
@@ -102,6 +110,8 @@ export async function render(main, { alive = () => true, signal = S.route.signal
     const id = el.dataset.id;
     try {
       if (what === 'accept' || what === 'dismiss') await api('POST', `/api/assertions/${id}/${what}`);
+      else if (what === 'ask-accept') { await api('POST', `/api/asks/${id}/accept`); done(t('Added to your tasks')); }
+      else if (what === 'ask-dismiss') await api('POST', `/api/asks/${id}/dismiss`);
       else if (what === 'done') await api('POST', `/api/assertions/${id}/done`);
       else if (what === 'rdone') await api('POST', `/api/reminders/${id}/done`);
       else if (what === 'rdismiss') await api('POST', `/api/reminders/${id}/dismiss`);
@@ -132,10 +142,11 @@ export async function render(main, { alive = () => true, signal = S.route.signal
   const keys = (e) => {
     if (S.view.name !== 'inbox') { document.removeEventListener('keydown', keys); return; }
     if (e.target.closest('input,textarea,select,dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
-    const first = $('.inbox-card[data-type="suggestion"]', main);
+    const first = $('.inbox-card[data-type="suggestion"], .inbox-card[data-type="ask"]', main);
     if (!first) return;
     const k = e.key.toLowerCase();
-    if (k === 'a') act(first, 'accept').catch(fail); else if (k === 'd') act(first, 'dismiss').catch(fail); else if (k === 'e') act(first, 'edit').catch(fail);
+    const ask = first.dataset.type === 'ask';
+    if (k === 'a') act(first, ask ? 'ask-accept' : 'accept').catch(fail); else if (k === 'd') act(first, ask ? 'ask-dismiss' : 'dismiss').catch(fail); else if (k === 'e' && !ask) act(first, 'edit').catch(fail);
   };
   document.addEventListener('keydown', keys, { signal });   // gone with the page: opening the Inbox again used to add a second one (A accepted twice)
 }

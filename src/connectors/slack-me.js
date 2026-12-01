@@ -93,7 +93,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   const store = ({ channel, all, asks, label = '', suffix = '' }) => {
     const kept = filterNever(never, channel, toMessages(all, people)).filter((m) => m.at >= since);
     const flagged = asks.filter((a) => kept.some((m) => m.ref === a.ref)).map((a) => ({ ref: a.ref, at: a.at, who: a.who }));
-    add(out, saveDays({ items, source, channel, messages: kept, uriOf: slackUri, metadataOnly, suffix, label, metaOf: flagMeta(flagged) }));
+    add(out, saveDays({ items, source, channel, messages: kept, uriOf: slackUri, metadataOnly, suffix, label, metaOf: (d, list) => ({ ...flagMeta(flagged)(d, list), me: people.get(me) || '' }) }));
   };
   const waiting = (asks) => asks.filter((a) => t - a.at >= windowMs);      // not answered, and older than the window
 

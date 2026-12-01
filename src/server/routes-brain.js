@@ -194,6 +194,10 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (!wb) return task;
     try { const p = app.actions.propose(wb.kind, wb.input); return { ...task, writeBack: { actionId: p.id, title: p.title } }; } catch (e) { return { ...task, writeBack: { error: e.message } }; }
   });
+  // asks made to me in Slack and GitHub, suggested as tasks with the words they rest on; accepting is what makes the task
+  r('GET', '/api/asks', async () => app.asks.list());
+  r('POST', '/api/asks/:id/accept', async ({ params, body }) => { const b = object(body); return app.asks.accept(params.id, { text: b.text, dueAt: b.dueAt }); });
+  r('POST', '/api/asks/:id/dismiss', async ({ params }) => app.asks.dismiss(params.id));
   r('GET', '/api/commitments', async () => app.assertions.open());
   r('PATCH', '/api/assertions/:id', async ({ params, body }) => app.assertions.edit(params.id, object(body)));
   r('POST', '/api/assertions/:id/supersede', async ({ params, body }) => app.assertions.supersede(params.id, String(object(body).by || '')));
