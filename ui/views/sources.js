@@ -182,7 +182,7 @@ export async function render(main, { alive = () => true } = {}) {
             q('#nd-map').innerHTML = Object.keys(KINDS).map((k) => `<div class="field"><label for="nd-m-${k}">${LABEL[k]}</label><select id="nd-m-${k}"><option value="">${t('— none —')}</option>${props.filter((p) => KINDS[k].includes(p.type)).map((p) => opt(p.name, p.name)).join('')}</select></div>`).join('');
             q('#nd-map').onchange = () => { q('#nd-done-f').hidden = props.find((p) => p.name === q('#nd-m-status').value)?.type !== 'select'; };
           };
-          q('#nd-db').onchange = load; load();
+          q('#nd-db').onchange = load; void load();
           q('[data-prev]').onclick = async () => {
             q('#nd-msg').style.color = ''; q('#nd-msg').textContent = t('Reading…');
             try {
