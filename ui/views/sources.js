@@ -72,6 +72,7 @@ export async function render(main, { alive = () => true } = {}) {
       <div class="xsmall muted">${t(d.what)}</div>
       ${d.token && !tokenOk ? `<div class="field mt-s"><label>${t(d.token.label)} ${tip(t(d.token.hint))}</label><input type="password" data-token="${v.kind}" placeholder="${esc(d.token.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token">${t('Save the key')}</button></div></div>` : ''}
       ${d.token2 && tokenOk ? `<div class="field mt-s"><label>${t(d.token2.label)} ${tip(t(d.token2.hint))}</label><input type="password" data-token2="${v.kind}" value="${S.settings[d.token2.key]?.[d.token2.field] ? '********' : ''}" placeholder="${esc(d.token2.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token2">${t('Save the key')}</button></div></div>` : ''}
+      ${v.kind === 'slack' && tokenOk ? `<div class="field mt-s"><label>${t('Ideas from reactions')} ${tip(t('A message you react to with this emoji is saved to Ideas, with a link back. Needs the user token above with the reactions:read scope. Only the channels this source reads; never your direct messages. Nothing is ever written to Slack.'))}</label><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-ideas-on ${S.settings.slack?.ideaReactions ? 'checked' : ''}> ${t('Save my reactions as ideas')}</label><input data-ideas-emoji value="${esc(S.settings.slack?.ideaEmoji || 'bulb')}" size="12" aria-label="${t('Emoji name')}" placeholder="bulb"><button class="btn sm" data-svc-act="save-ideas">${t('Save')}</button></div></div>` : ''}
       ${d.outlook ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="outlook-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Uses an app you register in Microsoft Entra (see the docs). You choose what is read and what Microsoft is asked for.'))}</div>` : ''}
       ${d.imap ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="imap-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Your password is kept sealed on this computer. Gmail, Outlook and iCloud need an app password.'))}</div>` : ''}
       ${d.google ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="gmail-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('You choose what is read and what Google is asked for. Each mailbox is its own source with its own access.'))}</div>` : ''}
@@ -118,6 +119,11 @@ export async function render(main, { alive = () => true } = {}) {
       const cur = S.settings[d.token2.key] || {};
       S.settings = await api('PUT', '/api/settings', { [d.token2.key]: { ...cur, [d.token2.field]: v } });
       return say(t('Key saved.'));
+    }
+    if (act === 'save-ideas') {
+      const card = b.closest('[data-svc]');
+      S.settings = await api('PUT', '/api/settings', { slack: { ...(S.settings.slack || {}), ideaReactions: card.querySelector('[data-ideas-on]').checked, ideaEmoji: card.querySelector('[data-ideas-emoji]').value.trim() } });
+      return say(t('Saved'));
     }
     if (act === 'outlook-add') {
       const ov = await api('GET', '/api/outlook/status');
