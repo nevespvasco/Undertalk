@@ -56,6 +56,6 @@ export async function render(main, { alive = () => true } = {}) {
     const id = { 'tk-source': 'source', 'tk-project': 'project', 'tk-group': 'group', 'tk-owner': 'owner' }[e.target.id];
     if (id) { f[id] = e.target.value; return draw(); }
     if (e.target.id === 'tk-due') { due = e.target.value && e.target.value >= todayIso() ? e.target.value : ''; setDue(e.target); return; }
-    if (e.target.matches('[data-tick]')) act(e.target.closest('.task').dataset.key, e.target.checked ? 'done' : 'reopen');
+    if (e.target.matches('[data-tick]')) await act(e.target.closest('.task').dataset.key, e.target.checked ? 'done' : 'reopen');
   };
 }
