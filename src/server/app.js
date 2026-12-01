@@ -255,7 +255,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // OCR for scanned PDFs, only where pdftoppm and tesseract are installed (checked once, the first time a PDF has no text)
   let ocrReady = null;
   const ocr = async (buf) => { ocrReady ??= (connectorOptions.ocrExec ? { available: true } : await ocrTools.available()); if (!ocrReady.available) throw new Error(ocrReady.reason); return ocrTools.ocrPdf(buf, { lang: settings.get('ocrLanguages'), exec: connectorOptions.ocrExec }); };
-  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, linear: pollSvc.linear }, ctx: connectorCtx });
+  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
   const tick = () => new Promise((r) => setImmediate(r));
 
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
