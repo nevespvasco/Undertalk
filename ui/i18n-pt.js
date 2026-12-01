@@ -380,8 +380,6 @@ export const PT = {
   'Programs that may suggest things': 'Programas que podem sugerir coisas',
   'Another program connected over MCP (Claude Desktop, Claude Code…) can read what your access settings allow. Switch one on here and it may also put suggestions in your Inbox: a task, a reminder, an action. They are only suggestions, marked with its name; nothing is done until you approve it.': 'Outro programa ligado por MCP (Claude Desktop, Claude Code…) pode ler o que as suas definições de acesso permitem. Ative um aqui e ele também pode pôr sugestões na sua Caixa de entrada: uma tarefa, um lembrete, uma ação. São só sugestões, com o nome dele; nada é feito até as aprovar.',
   'Reject its {n} waiting': 'Rejeitar as {n} à espera',
-  'Switch off': 'Desativar',
-  'Switch on': 'Ativar',
   'None. No program can suggest anything.': 'Nenhum. Nenhum programa pode sugerir nada.',
   'Name the program gives (as shown in its MCP settings)': 'Nome que o programa dá (como aparece nas suas definições de MCP)',
   'nothing has been sent': 'nada foi enviado',
