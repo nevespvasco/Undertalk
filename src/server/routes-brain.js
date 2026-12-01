@@ -226,6 +226,8 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  r('POST', '/api/inbox/project-suggestion/:id/accept', async ({ params, body }) => { const b = object(body); return app.projectSuggestions.accept(params.id, { name: b.name, keywords: Array.isArray(b.keywords) ? b.keywords.map(String) : String(b.keywords || '').split(/[,\n]+/).map((k) => k.trim()).filter(Boolean) }); });
+  r('POST', '/api/inbox/project-suggestion/:id/dismiss', async ({ params }) => { app.projectSuggestions.dismiss(params.id); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
   // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model

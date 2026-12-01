@@ -13,6 +13,8 @@ Folders & vaults → **Connect a service**. What each source may read, who may s
 
 **What the e-mail connector adds to the Inbox:** a thread where you wrote last, asked something, and nobody answered for 3 to 30 days ("No reply yet"). Nothing is sent: it can be opened, turned into a reminder, or dismissed.
 
+**Project suggestions.** The Inbox offers, calmly (no notification, at most five at a time), projects found in what is already kept: a top-level vault folder with at least 3 notes, a note whose front matter says `type: project` (for notes read after this feature; older ones need a re-read) or that is tagged `#project`, the open rows of a Notion database set as *Projects*, and a repository with at least 3 items in the last 90 days. The same name found twice (folder `Atlas`, repository `acme/atlas`) is one suggestion with both bindings. Accepting creates the project and its bindings (only the name and words can be edited); dismissing is remembered. Sources set to read nothing, paused or expired suggest nothing. Linear teams and recurring calendar events are not used yet.
+
 **Discord data package.** Import the ZIP Discord sends when you request your data (Folders & vaults): the messages you wrote, one item per channel per day, private by default.
 
 **Scanned PDFs** are read by OCR where `pdftoppm` and `tesseract` are installed (setting `ocrLanguages`, default `por+eng`); otherwise they are kept as PDFs with no text and the note says what to install.
