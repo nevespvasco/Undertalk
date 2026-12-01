@@ -11,10 +11,10 @@ Differences and what is left:
   The API returns `labelKind` and `displayNo` per speaker and segment, not a `shown` flag.
 - C: no new fixtures for `eval/naming.js` yet (a written set of dialogues scored for precision is still to do). Names the evidence check refuses are not stored, only the ones the user turns down.
 - E: a line is skipped when it has no letters, not by language detection (no new dependency); the model returns a line already in the target language unchanged.
-  Glossary terms are not passed to the translation prompt. Live translation uses only the first language chosen.
+  Glossary terms and names: the meeting's hotword list (`src/asr/vocabulary.js`, at most 40 sent) goes into each translation batch, live or not, as words to keep as written. Live translation covers every language chosen: one queue, one request at a time, the backlog cut per language, and Stop catches each language up. The widget and the top-bar chip still show the first language only.
   Notes language per meeting: the note page has a "Write the notes in" choice next to Enhance / Regenerate (*Meeting's language*, the chosen languages, any other), kept per meeting in the browser's local storage (not in the database: no migration); the API takes `language` per run (`'meeting'` = the meeting's own language).
   Titles: translated on demand into `note_translations` (`field = 'title'`, stale by `src_hash` when the title changes) and shown under the title while a translation is on screen; exports that carry a translation use it. One request to the AI at a time covers lines, jobs, titles and summaries.
-  The widget shows the live translation only (its layout is another change).
+  The widget shows each line with its translation under it (the translation alone when the setting says so); not run in the app by an agent.
 
 Where the speaker ideas come from: [wquguru/cicada](https://github.com/wquguru/cicada) at `8450cb9`. Its
 `Sources/Cicada/SpeakerID.swift` uses the same voice model as we do (WeSpeaker ResNet34-LM), but it groups voices live
