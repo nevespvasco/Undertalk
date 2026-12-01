@@ -22,7 +22,7 @@ everything is checked again here before anything is stored.
 One thread can be kept on this computer even when its source may go further.
 
 **MCP.** Other tools (Claude Desktop, Cursor…) can read a source over MCP only when you switch that on for it, and never while the
-app is locked.
+app is locked. A program may also *propose* things into the Inbox, but only when you switch that on for it by name (Access & privacy); a proposal is never run without your approval.
 
 **Records.** Settings › Activity shows each AI call, where it went, and which sources it carried. The access log keeps grant changes
 (and, as they arrive, live searches and actions run). Neither keeps any content.

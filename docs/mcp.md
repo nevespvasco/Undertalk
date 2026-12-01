@@ -54,6 +54,20 @@ Questions to try in Claude Desktop:
 
 The work tools need a database that Undertalk has updated to schema 37 (the task list and project sources): open the app once if they say so. Tasks you typed by hand, reminders, calendar events and the count of suggestions waiting in the Inbox are not served (they have no source grant to check), and neither are suggestions you did not accept ([ADR 0006](adr/0006-mcp-work-tools.md)).
 
-The transport is stdio (one JSON message per line). There is no tool that writes.
+The transport is stdio (one JSON message per line). The server never writes to your data: no tool changes a note, a task, a promise or a setting.
+
+## Letting a program suggest things (off by default)
+
+A program you connect can also **propose**: a task, a reminder, or an action made from a promise you accepted. A proposal is not done; it waits in the Inbox, marked *Proposed by <program>*, with its exact words, and runs only when you approve it, like every action ([ADR 0007](adr/0007-mcp-proposals.md)).
+
+Nothing is on until you switch it on: **Access & privacy → Programs that may suggest things**, then type the name the program gives when it connects (for Claude Desktop, `Claude Desktop`; for Claude Code, `claude-code`). Until then the three tools below are not even listed for it.
+
+| Tool | What it proposes |
+|---|---|
+| `propose_task` | A task: `text`, optional `due` (YYYY-MM-DD), `project` (id or name) and `source` (the id of the note or meeting it is based on, which must be one MCP may serve). Added to your tasks only on approval |
+| `propose_reminder` | A reminder: `text` and `at` (a future date or date and time) |
+| `propose_action` | `linear.issue`, `webhook.post` or `obsidian.note`, made from an accepted promise (`assertionId`). The text is the promise's own, not the program's |
+
+Limits: at most 20 proposals an hour and 30 waiting per program (the rest are dropped and noted in Access & privacy › What happened, without their text); a proposal expires after 7 days; *Reject all from <program>* on any of its cards (or in the panel) clears what is waiting. Undertalk has to be open: the server leaves a small request file in the data folder (`mcp-proposals/`), which the app picks up, checks again and shows. The name a program gives is its own claim, so this is a way to tell programs apart, not a lock: anything that can run the server can read your data folder anyway.
 
 **What it may read.** Meetings and notes you made in Undertalk are served. Material from a connected source (a folder, mail, Slack…) is served only when that source's access grant allows MCP and the source is not kept on this computer ([access.md](access.md)). While Undertalk is locked, or closed with a lock set, nothing is served: every tool answers *Undertalk is locked. Unlock it in the app first.*

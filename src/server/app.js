@@ -79,6 +79,8 @@ const { Rules } = require('../brain/rules');
 const { AppLock } = require('../core/lock');
 const ocrTools = require('../importers/ocr');
 const { Actions, HANDLERS: ACTION_HANDLERS } = require('../brain/actions');
+const { HANDLERS: LOCAL_HANDLERS } = require('../brain/actions-local');
+const { McpProposals } = require('../brain/mcp-proposals');
 const { backupTo, list: listBackups } = require('../core/backup');
 const gh = require('../connectors/github'), slackSvc = require('../connectors/slack'), discordSvc = require('../connectors/discord'), gmailSvc = require('../connectors/gmail'), pollSvc = require('../connectors/poll');
 const { ItemStore } = require('../items/store');
@@ -323,7 +325,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
   let SERVICE_HANDLERS = {};
   try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
-  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS };
+  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...LOCAL_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS };
   // may this source's grant do this? An action made for one source (args.sourceId) needs that source to allow it; one for a service with no
   // source row (a token set up in Integrations, approved each time; webhooks) keeps working as before. The service is the handler's
   // provider, or the first part of its kind (slack.post -> slack), so every kind is checked, not only Gmail's.
@@ -335,7 +337,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     return !own.length || own.some((s) => can(s, `action.${kind}`));
   };
   const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}` }),
-    deps: { settings, items, get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
+    deps: { settings, items, tasks, reminders, get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
   const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });
@@ -344,6 +346,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
+  // Proposals an MCP client left for the app (src/mcp/queue.js): checked again here and shown in the Inbox, never run by themselves
+  const mcpProposals = new McpProposals({ dir: McpProposals.dirIn(dataDir), settings, actions, projects, assertions, notes, items, accessLog });
+  mcpProposals.start();
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
@@ -469,7 +474,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, ideas, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, mcpProposals, briefs, days, inbox, actions, reviews, supersession, projects, ideas, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
@@ -520,6 +525,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       lock.close();   // the MCP server sees the app as locked while it is closed
       sources.stop();
       reminders.stop();
+      mcpProposals.stop();
       clearInterval(backupTimer);
       clearInterval(maintenanceTimer);
       runner.stop().catch(() => {});   // takes no new job; one cut short by the closing database runs again at the next start
