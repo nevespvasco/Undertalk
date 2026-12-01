@@ -72,6 +72,7 @@ const { Briefs } = require('../brain/brief');
 const { Inbox } = require('../brain/inbox');
 const { Reviews } = require('../brain/review');
 const { Days } = require('../brain/day');
+const { Digest } = require('../brain/digest');
 const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
 const { Ideas } = require('../brain/ideas');
@@ -345,6 +346,8 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
   const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
+  const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
@@ -444,6 +447,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     sources.start();
     wantIndex();
     reminders.start();
+    if (detect) digest.start();
     runner.enqueue('maintenance', {}, { key: 'daily', runAfter: 60_000, maxAttempts: 1 });
   }).catch(() => {});
   // Search by meaning is opt-in: the index is only built, and the extension only loaded, when it is on
@@ -471,7 +475,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
@@ -522,6 +526,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       lock.close();   // the MCP server sees the app as locked while it is closed
       sources.stop();
       reminders.stop();
+      digest.stop();
       clearInterval(backupTimer);
       clearInterval(maintenanceTimer);
       runner.stop().catch(() => {});   // takes no new job; one cut short by the closing database runs again at the next start
