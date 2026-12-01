@@ -40,19 +40,54 @@ const bindingsPanel = (p, sources) => {
     : `<div class="small muted mt-s">${t('Connect a source first (Slack, GitHub, a folder, Notion or Linear).')}</div>`}</section>`;
 };
 
+const TYPE_LABEL = { meeting: 'Meeting', decision: 'Decision', pr: 'Pull request', 'pr-merged': 'Pull request merged', issue: 'Issue', slack: 'Slack day', note: 'Note', row: 'Row' };
+const SRC_LABEL = { meeting: 'Meetings', github: 'GitHub', slack: 'Slack', folder: 'Folders', obsidian: 'Obsidian', notion: 'Notion', 'notion-db': 'Notion database', linear: 'Linear' };
+const line = (text, uri, extra = '') => `<li>${uri ? `<a href="${esc(uri)}">${esc(text)}</a>` : esc(text)}${extra ? ` <span class="muted">${extra}</span>` : ''}</li>`;
+const list = (title, ic, rows, emptyText) => `<div><div class="xsmall muted" style="margin:8px 0 2px">${icon(ic, 'sm')} ${title}</div>${rows.length ? `<ul class="list">${rows.join('')}</ul>` : `<div class="small muted">${emptyText}</div>`}</div>`;
+
+// What changed, what is open, who is involved and a timeline filterable by source (src/brain/project-page.js)
+function livePanel(o, filter) {
+  const since = o.since.firstVisit ? t('in the last 7 days') : t('since {when}', { when: day(o.since.at) });
+  const changed = o.changed.map((c) => line(c.text, c.uri, `${t(TYPE_LABEL[c.type] || 'Update')} · ${day(c.at)}`));
+  const op = o.open;
+  const open = [
+    list(t('Questions that came up again'), 'quote', op.questions.map((q) => line(q.text, q.source.uri, t('asked in {n} meetings', { n: q.count }))), t('None.')),
+    list(t('My open promises'), 'check', op.mine.map((a) => line(a.text, a.source.uri, a.dueAt ? `${t('by')} ${day(a.dueAt)}` : '')), t('None.')),
+    list(t('Owed to me'), 'users', op.theirs.map((a) => line(a.text, a.source.uri, [a.owner, a.dueAt ? `${t('by')} ${day(a.dueAt)}` : ''].filter(Boolean).map(esc).join(' · '))), t('None.')),
+    list(t('Tasks'), 'checksq', op.tasks.map((x) => line(x.text, x.source.uri, x.dueAt ? `${t('by')} ${day(x.dueAt)}` : '')), t('None.')),
+    list(t('Blocked pull requests'), 'alert', op.blocked.map((b) => line(b.text, b.source.uri)), t('None.')),
+  ].join('');
+  const tl = o.timeline.filter((e) => !filter || e.sourceKind === filter);
+  return `<section class="panel" id="pj-live"><div class="panel-head"><h3>${icon('clock')} ${t('What changed')} <span class="muted small">${since}</span></h3></div>
+    ${o.quiet ? `<div class="banner mb">${icon('layers')}<div class="grow">${t('Quiet project: nothing new for {n} days, and {m} promises are still open.', { n: o.quiet.days, m: o.quiet.open })}</div></div>` : ''}
+    ${S.settings.projectStatus ? `<div class="small mb" id="pj-status"><button class="btn sm" data-status>${icon('sparkle', 'sm')} ${t('Write a status')}</button></div>` : ''}
+    ${changed.length ? `<ul class="list">${changed.join('')}</ul>` : `<div class="small muted">${t('Nothing new.')}</div>`}</section>
+    <section class="panel"><div class="panel-head"><h3>${icon('alert')} ${t('Open')}</h3></div>${open}</section>
+    <section class="panel"><div class="panel-head"><h3>${icon('users')} ${t('People')}</h3></div>${o.people.length ? `<div class="row" style="gap:6px;flex-wrap:wrap">${o.people.map((x) => `<span class="chip">${esc(x.name)} <span class="muted">${x.count}</span></span>`).join('')}</div>` : `<div class="small muted">${t('None yet.')}</div>`}</section>
+    <section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Timeline')}</h3><select data-tl-filter aria-label="${t('Filter by source')}"><option value="">${t('All sources')}</option>${o.sourceKinds.map((k) => `<option value="${esc(k)}" ${k === filter ? 'selected' : ''}>${esc(t(SRC_LABEL[k] || k))}</option>`).join('')}</select></div>
+      ${tl.length ? `<ul class="list">${tl.slice(0, 60).map((e) => line(e.title, e.uri, `${t(TYPE_LABEL[e.type] || 'Note')} · ${day(e.at)}`)).join('')}</ul>` : `<div class="small muted">${t('Nothing yet.')}</div>`}</section>`;
+}
+
 async function page(main, id) {
-  const [p, sources] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => [])]);
+  const [p, sources, ov] = await Promise.all([api('GET', `/api/projects/${id}`), api('GET', '/api/sources').catch(() => []), api('GET', `/api/projects/${id}/overview`).catch(() => null)]);
   main.innerHTML = `<div class="page">
     <div class="note-top"><button class="btn ghost icon" data-act="back" aria-label="${t('Back')}">${icon('back')}</button><div class="tt"><h1 style="font-size:26px">${esc(p.name)}</h1>
       <div class="note-meta"><span>${icon('hash', 'sm')}${p.keywords.map(esc).join(', ')}</span>${p.lastAt ? `<span>${icon('clock', 'sm')}${t('Last activity')}: ${day(p.lastAt)}</span>` : ''}</div></div>
       <div class="note-actions"><button class="btn" data-act="edit">${icon('edit', 'sm')} ${t('Words')}</button><button class="btn" data-act="archive">${t('Archive')}</button><button class="btn ghost" data-act="delete">${icon('trash', 'sm')}</button></div></div>
     <div class="note-grid"><div class="stack loose">
+      ${ov ? livePanel(ov, main._tl || '') : ''}
       <section class="panel"><div class="panel-head"><h3>${icon('check')} ${t('Open promises')}</h3></div>${p.promises.length ? `<ul class="list">${p.promises.map((a) => `<li>${esc(a.text)} <span class="muted">${a.owner.name ? `· ${esc(a.owner.name)} ` : ''}${a.dueAt ? `· ${t('by')} ${fmtDate(a.dueAt, { day: 'numeric', month: 'short' })}` : ''}</span> ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Decisions')}</h3></div>${p.decisions.length ? `<ul class="list">${p.decisions.map((a) => `<li class="${a.state === 'superseded' ? 'muted' : ''}">${a.state === 'superseded' ? `<s>${esc(a.text)}</s>` : esc(a.text)} ${link(a)}</li>`).join('')}</ul>` : `<div class="small muted">${t('None.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('video')} ${t('Meetings')}</h3></div>${p.meetings.length ? `<ul class="list">${p.meetings.map((n) => `<li><a href="#/note/${n.id}">${esc(n.title || t('Untitled meeting'))}</a> <span class="muted">· ${day(n.startedAt || n.createdAt)}</span>${n.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section></div>
       <aside class="note-aside"><section class="panel"><div class="panel-head"><h3>${icon('file')} ${t('Notes & files')}</h3></div>${p.docs.length ? `<ul class="list">${p.docs.map((d) => `<li><a href="#/documents/${d.id}">${esc(d.title || t('Untitled'))}</a>${d.matchedBy === 'binding' ? ` <span class="chip xsmall">${t('bound')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="small muted">${t('None yet.')}</div>`}</section>${bindingsPanel(p, sources)}</aside></div></div>`;
-  main.onchange = (e) => { if (e.target.id === 'pb-src') { const k = e.target.selectedOptions[0]?.dataset.kind; $('#pb-sel', main).placeholder = t(HINT[k] || ''); } };
+  if (ov) api('POST', `/api/projects/${id}/visit`).catch(() => {});   // the next visit shows what changed after this one
+  main.onchange = (e) => { if (e.target.matches('[data-tl-filter]')) { main._tl = e.target.value; return page(main, id); } if (e.target.id === 'pb-src') { const k = e.target.selectedOptions[0]?.dataset.kind; $('#pb-sel', main).placeholder = t(HINT[k] || ''); } };
   main.onclick = async (e) => {
+    if (e.target.closest('[data-status]')) {
+      const box = $('#pj-status', main); box.innerHTML = `<span class="muted">${t('Writing…')}</span>`;
+      try { const r = await api('POST', `/api/projects/${id}/status`); box.innerHTML = r.status ? `<div>${esc(r.status.text)}</div><div class="xsmall muted">${t('Written by the AI from the facts on this page only.')}</div>` : `<span class="muted">${t('Nothing could be written (the AI is off, or nothing here may be sent to it).')}</span>`; } catch (err) { fail(err); }
+      return;
+    }
     const un = e.target.closest('[data-unbind]')?.dataset.unbind;
     if (un) { try { await api('DELETE', `/api/projects/${id}/bindings/${un}`); await page(main, id); } catch (err) { fail(err); } return; }
     if (e.target.closest('[data-bind]')) { try { await api('POST', `/api/projects/${id}/bindings`, { sourceId: $('#pb-src', main).value, selector: $('#pb-sel', main).value }); await page(main, id); } catch (err) { fail(err); } return; }
