@@ -143,7 +143,7 @@ const DEFAULTS = {
   zoom: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false },
   linear: { apiKey: '', teamId: '', teamName: '' },
-  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false },
+  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
   slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
@@ -249,6 +249,7 @@ function validate(key, value) {
       merged.ideaEmoji = e === '\u{1F4A1}' ? 'bulb' : /^[a-z0-9_+-]{1,60}$/.test(e) ? e : 'bulb';
       merged.ideaReactions = merged.ideaReactions === true;
     }
+    if (key === 'obsidian') merged.ideasFolder = String(merged.ideasFolder ?? '').trim().replace(/^[\\/]+|[\\/]+$/g, '').slice(0, 200);   // corrected, not refused: where the vault may be written is checked when writing
     if (key === 'digest') {
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.wrapTime)) throw new Error('digest.wrapTime must be a time like 17:30');
