@@ -13,6 +13,7 @@ const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
 const { TextModels } = require('../llm/builtin/install');
 const { TextRuntime } = require('../llm/builtin/runtime');
+const { shouldAdoptBuiltin, ollamaAnswers } = require('../llm/builtin/adopt');
 const { speechAdvice, modelFor } = require('../asr/choice');
 const { llmAdvice, quickFor } = require('../llm/advice');
 const { Benchmark } = require('../asr/benchmark');
@@ -20,8 +21,8 @@ const { AsrEngine } = require('../asr/engine');
 const { termsForNote } = require('../asr/vocabulary');
 const { RecordingManager } = require('../recording/manager');
 const { LlmClient } = require('../llm/client');
-const { createLlm } = require('../llm');
-const { providerOf } = require('../llm/providers');
+const { createLlm, QUICK_PREFIX } = require('../llm');
+const { providerOf, isBuiltin } = require('../llm/providers');
 const { AiService } = require('../llm/service');
 const { Calendar } = require('../meetings/calendar');
 const { MeetingDetector } = require('../meetings/detector');
@@ -122,7 +123,15 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     segmentationModel: () => (models.segmentationInstalled() ? models.segmentationPath() : null),
   });
   const plat = platform || createPlatform({ clipboard });
-  const llm = createLlm(() => settings.get('llm'));
+  // a fresh install with no AI: the built-in model becomes it once downloaded (never over an AI the person has set up)
+  bus.subscribe(async (e) => {
+    if (e.type !== 'model.installed' || !textModels.entry(e.data?.id)) return;
+    try {
+      const cfg = settings.get('llm');
+      if (shouldAdoptBuiltin(cfg, { ollamaReachable: await (builtinRuntime?.ollamaAnswers || ollamaAnswers)() })) { settings.update({ llm: { provider: 'builtin' } }); }
+    } catch { /* a convenience: the person can still choose it in Settings → AI */ }
+  });
+  const llm = createLlm(() => settings.get('llm'), { builtin: { runtime: textRuntime } });
   // One queue in front of the AI server for every feature: the live assistant first, then chat, summaries, translation, background work
   const aiRuns = new AiRuns(conn);
   const accessLog = new AccessLog(conn);
@@ -132,7 +141,11 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const quickModelFor = (task) => {
     const q = settings.get('llm').quickModel;
     if (q === '') return null;
-    if (q && q !== 'auto') return quickFor(task, { quick: { pick: q } });
+    if (q && q !== 'auto') {
+      // a built-in quick model only counts while it is installed (and is not the person's main AI: it would swap models on every call)
+      if (q.startsWith(QUICK_PREFIX) && (isBuiltin(settings.get('llm')) || !textModels.isInstalled(q.slice(QUICK_PREFIX.length)))) return null;
+      return quickFor(task, { quick: { pick: q } });
+    }
     return quickFor(task, llmMemo?.value);
   };
   const scheduler = new LlmScheduler(llm, { onRun: (r) => aiRuns.record(r), modelFor: quickModelFor });   // every AI call is noted (never its text): the egress log
@@ -551,8 +564,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       const builtinSetupInfo = () => { const m = textModels.catalog.find((x) => x.recommended) || textModels.catalog[0]; return { supported: textModels.supported(), installed: textModels.installedIds().length > 0, id: m?.id, sizeMB: m ? m.sizeMB + (textModels.runtimeInstalled() ? 0 : textModels.runtimeEntry?.sizeMB || 0) : 0 }; };
       const probeLlm = async () => {
         const cfg = settings.get('llm');
-        const out = { baseUrl: cfg.baseUrl, model: cfg.model, reachable: false, models: [] };
+        const out = { baseUrl: cfg.baseUrl, model: cfg.model, provider: cfg.provider, reachable: false, models: [] };
         if (!cfg.baseUrl) return out;
+        if (isBuiltin(cfg)) { out.models = textModels.installedIds(); out.reachable = out.models.length > 0; return out; }   // checking must not start the program
         let timer;
         try {
           out.models = await Promise.race([llm.listModels(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), 2500); })]);

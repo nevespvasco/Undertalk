@@ -1,6 +1,6 @@
 # Spec: Built-in text model (download, run, manage)
 
-- Status: in progress (#80 done; the "Built-in" provider is #81)
+- Status: done (#79 ADR, #80 download and run, #81 provider)
 - Owner: —
 - Related: issues #79, #80, #81 (part of #67), `docs/adr/0010-built-in-text-model.md`
 
@@ -21,9 +21,20 @@ download, the process and the Setup/Models page; using it as an AI provider is #
 - [x] Error behaviour: unsupported system 412, not downloaded / low memory / port busy say what to do
 - [x] Loading behaviour: download progress bar in Setup and in the Models page
 
+## Done when (#81)
+
+- [x] Provider `builtin` (`src/llm/providers.js`, group `builtin`): fixed loopback address, no key of the person's; the settings keep the address and clear any key
+- [x] Local for every grant and for the AI-run ledger (`isThisComputer`; a built-in quick task is recorded as local even with a cloud main AI)
+- [x] Context budget read from the running program (`/props`), the catalog's context while it is not running (it is not started to ask)
+- [x] Quick-task role: `llm.quickModel = "builtin:<id>"` runs titles, term cards, rules and ordering on the built-in model while another provider does the rest
+- [x] Fresh install with nothing configured and nothing answering on Ollama's address: the built-in model becomes the AI once downloaded; Ollama, a key or a subscription is never switched
+- [x] Settings → AI: "Built-in (on this computer)" with its state; Setup check ready when downloaded, one click otherwise
+- [x] README Quick start: Ollama is optional
+- [x] Tests: `test/builtin-provider.test.js` (selection, local classification, fresh-install default, budget, quick role)
+
 ## Out of scope
 
-- Using the model as the AI provider, the context budget from the server, quick-model role: #81
+- Two programs at once: only one built-in model runs at a time, so the quick role is used only when the main AI is another provider
 - GPU builds; macOS and Windows verification (only Linux x64 was exercised)
 
 ## Constraints

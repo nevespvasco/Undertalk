@@ -463,7 +463,7 @@ function createRoutes(app) {
   add('GET', '/api/llm/models', async () => { try { return { models: await app.llm.listModels() }; } catch (e) { throw new HttpError(502, e.message, e.code); } });
   add('POST', '/api/llm/test', async () => app.llm.test());
   // where the AI can come from (src/llm/providers.js); for a subscription program, whether it is installed on this computer
-  add('GET', '/api/llm/providers', async () => ({ providers: PROVIDERS.map((p) => ({ ...p, ...(p.kind === 'cli' ? { installed: !!findBinary(p.bin) } : {}) })), current: app.settings.get('llm').provider }));
+  add('GET', '/api/llm/providers', async () => ({ providers: PROVIDERS.map((p) => ({ ...p, ...(p.kind === 'cli' ? { installed: !!findBinary(p.bin) } : p.builtin ? { installed: app.textModels.installedIds().length > 0, supported: app.textModels.supported() } : {}) })), current: app.settings.get('llm').provider }));
 
   // calendar
   add('GET', '/api/calendar/events', async ({ query }) => {

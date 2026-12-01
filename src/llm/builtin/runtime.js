@@ -32,7 +32,7 @@ class TextRuntime {
   constructor({ textModels, settings, bus, isRecording = () => false, spawnFn = spawn, freeMemMB = () => os.freemem() / 1048576, port = DEFAULT_PORT, startTimeoutMs = START_TIMEOUT_MS }) {
     Object.assign(this, { textModels, settings, bus, isRecording, spawnFn, freeMemMB, port, startTimeoutMs });
     this.keyFile = path.join(textModels.dir, '.key');
-    this.child = null; this.modelId = null; this.starting = null; this.timer = null; this.lastError = null;
+    this.child = null; this.modelId = null; this.want = null; this.starting = null; this.timer = null; this.lastError = null;
   }
 
   get baseUrl() { return `http://127.0.0.1:${this.port}/v1`; }
@@ -57,7 +57,11 @@ class TextRuntime {
   }
 
   // Starts the server if it is not running, and resolves { baseUrl, apiKey } once it answers. Concurrent calls share one start.
-  async ensure() {
+  // `modelId`: a particular installed model (the quick-task role asks for the small one); the program is restarted on it when another
+  // model is running. Nothing asks for a model while the person's main AI is this one (they would swap on every call).
+  async ensure(modelId = null) {
+    if (modelId && this.running() && this.modelId !== modelId) { await this.starting?.catch(() => {}); this.stop(); }
+    if (modelId) this.want = modelId;
     if (!this.running()) {
       this.starting ??= this.start().finally(() => { this.starting = null; });
       await this.starting;
@@ -69,7 +73,7 @@ class TextRuntime {
   async start() {
     this.lastError = null;
     const bin = this.textModels.binPath();
-    const id = this.textModels.resolve((this.settings.get('textAi') || {}).model || 'auto');
+    const id = this.textModels.resolve(this.want || (this.settings.get('textAi') || {}).model || 'auto');
     if (!bin || !id) throw new TextRuntimeError('The built-in AI is not downloaded. Download it in Settings → Models & performance.', 'not-installed');
     const entry = this.textModels.entry(id);
     try {
@@ -121,6 +125,19 @@ class TextRuntime {
     const c = this.child;
     this.child = null; this.modelId = null;
     if (c && c.exitCode === null) c.kill();
+  }
+
+  // The context, in tokens, the running program really uses (its /props), else the one the catalog starts the model with. A request
+  // for the size does not start the program. null when no model is installed. Never throws.
+  async contextLength() {
+    const id = this.modelId || this.textModels.resolve((this.settings.get('textAi') || {}).model || 'auto');
+    const catalogCtx = this.textModels.entry(id)?.ctx || null;
+    if (!this.running()) return catalogCtx;
+    try {
+      const r = await fetch(`http://127.0.0.1:${this.port}/props`, { headers: { authorization: `Bearer ${this.apiKey}` }, signal: AbortSignal.timeout(3000) });
+      const n = Number((await r.json())?.default_generation_settings?.n_ctx);
+      return n > 0 ? n : catalogCtx;
+    } catch { return catalogCtx; }
   }
 
   // Speed on this computer: one short generation. -> { genTps, promptTps, loadMs, ctx, at }; kept next to the model.
