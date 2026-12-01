@@ -899,6 +899,11 @@ const MIGRATIONS = [
   CREATE INDEX ideas_project ON ideas(project_id);
   CREATE INDEX ideas_topic ON ideas(topic_id);
   `,
+  // v39: an idea taken by voice may remember the window it was said over (docs/adr/0006-idea-voice-capture.md). Empty unless the person
+  // allowed it (dictation.ideaSaveApp); additive, existing rows get ''.
+  `
+  ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

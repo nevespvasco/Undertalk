@@ -9,6 +9,7 @@ const { ItemStore } = require('../items/store');
 const { ChunkIndex } = require('../search/index');
 const { can } = require('../access/grants');
 const { MCP_FRESH_MS } = require('../core/lock');
+const { WorkReader } = require('./work');
 
 const PROTOCOL = '2025-06-18';
 const NEEDS_SCHEMA = 19;
@@ -24,6 +25,12 @@ const TOOLS = [
   { name: 'get_person', description: 'One person: how they are known, recent meetings, and the promises open between them and the user.',
     inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
   { name: 'open_commitments', description: 'Promises the user accepted that are not done yet: what they owe and what others owe them.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'list_tasks', description: 'The user\'s open tasks across sources (promises they accepted, checkbox tasks from a vault), each with where it comes from. Nothing from a private source, nothing typed by hand, no suggestions.',
+    inputSchema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'done', 'all'], default: 'open' }, dueBefore: { type: 'string', description: 'Only tasks due on or before this date (YYYY-MM-DD)' }, project: { type: 'string', description: 'A project id or name' }, source: { type: 'string', enum: ['promise', 'obsidian'], description: 'Where the task comes from' }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 } } } },
+  { name: 'list_projects', description: 'The user\'s projects, with how many meetings, notes and open promises belong to each.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'get_project', description: 'One project: where its work lives (bindings), its meetings and notes, the decisions taken and the promises open.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'A project id from list_projects' }, name: { type: 'string', description: 'Or its name' } } } },
+  { name: 'get_my_day', description: 'The facts of the user\'s day (what is due or overdue, what others owe them, what is new in their projects), each with its source. Facts only, no summary.', inputSchema: { type: 'object', properties: {} } },
   { name: 'recent_decisions', description: 'Decisions the user accepted, newest first.', inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 15 } } } },
 ];
 
@@ -33,6 +40,7 @@ class BrainReader {
     this.notes = new Notes(db);
     this.items = new ItemStore(db);
     this.index = new ChunkIndex({ db, notes: this.notes, items: this.items });
+    this.work = new WorkReader(this);
   }
 
   // While Undertalk is locked (src/core/lock.js), nothing is served: the lock screen must not be walked around through MCP.
@@ -143,6 +151,10 @@ class BrainReader {
       case 'list_people': return this.people(args.query);
       case 'get_person': return this.person(args);
       case 'open_commitments': return this.openCommitments();
+      case 'list_tasks': return this.work.listTasks(args);
+      case 'list_projects': return this.work.listProjects();
+      case 'get_project': return this.work.getProject(args);
+      case 'get_my_day': return this.work.myDay();
       case 'recent_decisions': return this.accepted('decision', Math.max(1, Math.min(50, args.limit || 15)));
       default: throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
     }
@@ -155,7 +167,7 @@ async function handle(reader, msg) {
   const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
   if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return fail(-32600, 'Invalid request');
   if (msg.id === undefined) return null;                                         // a notification (e.g. notifications/initialized)
-  if (msg.method === 'initialize') return ok({ protocolVersion: msg.params?.protocolVersion || PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'undertalk', version: '1' }, instructions: 'Read-only access to the user\'s own meetings, notes, people and accepted decisions and promises. Nothing from private sources is shared.' });
+  if (msg.method === 'initialize') return ok({ protocolVersion: msg.params?.protocolVersion || PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'undertalk', version: '1' }, instructions: 'Read-only access to the user\'s own meetings, notes, people, tasks, projects, the facts of the day and accepted decisions and promises. Nothing from private sources is shared.' });
   if (msg.method === 'ping') return ok({});
   if (msg.method === 'tools/list') return ok({ tools: TOOLS });
   if (msg.method === 'tools/call') {

@@ -11,7 +11,7 @@ const newId = () => `id_${crypto.randomBytes(6).toString('hex')}`;
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
 const row = (r) => r && ({
   id: r.id, text: r.text, origin: r.origin, status: r.status, projectId: r.project_id, topicId: r.topic_id,
-  promotedKind: r.promoted_kind, promotedTo: r.promoted_to, createdAt: r.created_at, updatedAt: r.updated_at,
+  promotedKind: r.promoted_kind, promotedTo: r.promoted_to, sourceApp: r.source_app || '', createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 class Ideas {
@@ -31,14 +31,14 @@ class Ideas {
     return this.db.prepare(sql).all(...vals, Math.max(1, Math.min(1000, Number(limit) || 300))).map(row);
   }
 
-  add({ text, origin = 'typed', projectId = null, topicId = null } = {}) {
+  add({ text, origin = 'typed', projectId = null, topicId = null, sourceApp = '' } = {}) {
     const t = String(text || '').trim().slice(0, 2000);
     if (!t) throw err('An idea needs some text.');
     if (!ORIGINS.includes(origin)) throw err(`origin must be one of ${ORIGINS.join(', ')}`);
     this.checkLinks({ projectId, topicId });
     const id = newId(), at = this.now();
-    this.db.prepare('INSERT INTO ideas (id, text, origin, project_id, topic_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, t, origin, projectId || null, topicId || null, at, at);
+    this.db.prepare('INSERT INTO ideas (id, text, origin, project_id, topic_id, source_app, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, t, origin, projectId || null, topicId || null, String(sourceApp || '').slice(0, 200), at, at);
     return this.get(id);
   }
 

@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { postWebhook } = require('../integrations/webhook');
+const { upsertBlock } = require('./digest');
 const { audit, needsSecondYes, argsHash } = require('../access/guards');
 
 const newId = () => `ac_${crypto.randomBytes(6).toString('hex')}`;
@@ -170,6 +171,27 @@ HANDLERS['obsidian.note'] = {
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, args.description, { flag: 'wx' });  // 'wx': refuses to overwrite a file that is there
     return { path: abs };
+  },
+};
+
+// the morning digest in today's daily note (src/brain/digest.js): only the block between the markers is written; the rest of the note is never changed
+HANDLERS['obsidian.daily'] = {
+  label: 'Obsidian daily note',
+  ready: ({ settings }) => !!settings.get('obsidian').vaultPath,
+  build({ path: rel, text } = {}) {
+    const p = String(rel || '').trim();
+    if (!p || !/\.md$/i.test(p)) throw err('Name the daily note (a Markdown file in the vault).');
+    const body = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    if (!body) throw err('The digest is empty.');
+    if (body.length > 50_000) throw err('The digest is too long.');
+    return { title: `Write today's digest into the Obsidian note ${p}: “${body.replace(/\s+/g, ' ').slice(0, 80)}”`, args: { path: p, text: body } };   // nothing leaves this computer: no outbound
+  },
+  async run(args, { integrations }) {
+    const abs = integrations.obsidian().resolve(args.path);   // confined to the vault, symlinks followed
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const old = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
+    fs.writeFileSync(abs, upsertBlock(old, args.text));
+    return { path: args.path, created: old == null };
   },
 };
 
