@@ -33,14 +33,17 @@ const PULL = ['Download a model', 'ollama pull llama3.2'];
 
 // The AI server is only "ready" when something answers at its address and it has a model to use: the default address
 // (a local Ollama) is filled in whether or not Ollama is installed.
-function aiItem(platform, { baseUrl = '', model = '', reachable = false, models = [] } = {}) {
+function aiItem(platform, { baseUrl = '', model = '', reachable = false, models = [], builtin = null } = {}) {
+  // One click on the built-in model instead of installing Ollama (ADR 0010): only where it can run and is not downloaded yet
+  const action = builtin?.supported && !builtin.installed ? { kind: 'install-text-model', id: builtin.id, label: `Download the built-in AI (${Math.round(builtin.sizeMB / 100) / 10} GB)` } : null;
+  const withAction = (fix) => (action ? { ...fix, action } : fix);
   const why = 'Writes the summary, key points and action items, answers questions, and powers the live assistant. Any OpenAI-compatible server, local or hosted.';
-  if (!baseUrl) return item('ai', 'recommended', 'missing', 'AI server', why, { text: 'Add an AI server (for example Ollama, LM Studio or an API key).', settings: 'ai' });
+  if (!baseUrl) return item('ai', 'recommended', 'missing', 'AI server', why, withAction({ text: 'Add an AI server (for example Ollama, LM Studio or an API key).', settings: 'ai' }));
   if (!reachable) {
-    return item('ai', 'recommended', 'missing', 'AI server', why, {
-      text: `Nothing answers at ${baseUrl}. If you use Ollama, install it, start it and download a model, or point Settings → AI at another server.`,
+    return item('ai', 'recommended', 'missing', 'AI server', why, withAction({
+      text: `Nothing answers at ${baseUrl}. ${action ? 'Use the button below to download the built-in AI, or if' : 'If'} you use Ollama, install it, start it and download a model, or point Settings → AI at another server.`,
       commands: [...(OLLAMA[platform] || []), PULL], settings: 'ai',
-    });
+    }));
   }
   if (!model && !models.length) {
     return item('ai', 'recommended', 'missing', 'AI server', why, { text: 'The server answers but has no models.', commands: [PULL], settings: 'ai' });

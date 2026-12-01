@@ -99,6 +99,10 @@ const DEFAULTS = {
     ideaSaveApp: false,         // keep the title of the window an idea was said over with the idea (off: it is not even asked)
   },
   ideaResurfacePerDay: 3,       // old ideas brought back at most this many times a day on Your day and project pages (0 = never); src/brain/ideas.js
+  textAi: {                     // the built-in text AI (src/llm/builtin, ADR 0010)
+    keepReady: 'recent',        // when the program is in memory: 'always', 'recent' (started at the first use, stopped after 10 minutes idle), 'never' (stopped about 30 s after use)
+    model: 'auto',              // 'auto' (the recommended one that is installed) or the id of an installed model
+  },
   userName: '',
   userEmail: '',
   myDomains: '',                // comma-separated company domains; attendees outside them make a meeting "external"
@@ -234,6 +238,10 @@ function validate(key, value) {
       merged.ideaSaveApp = merged.ideaSaveApp === true;
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+    }
+    if (key === 'textAi') {   // corrected, not refused, as for dictation
+      if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
+      if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
     }
     if (key === 'slack') {   // corrected, not refused: the emoji is a Slack name ("bulb"); ":bulb:" and the emoji itself are accepted
       const e = String(merged.ideaEmoji ?? '').trim().replace(/^:|:$/g, '').toLowerCase();

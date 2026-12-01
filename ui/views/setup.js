@@ -15,6 +15,7 @@ function itemHtml(i) {
     <div class="grow">
       <div class="row"><b>${esc(t(i.title))}</b>${i.why ? tip(esc(t(i.why))) : ''}<span class="badge ${cls}">${t(label)}</span></div>
       ${bad && i.fix?.text ? `<div class="small su-fix">${esc(t(i.fix.text))}</div>` : ''}
+      ${bad && i.fix?.action ? `<button class="btn sm primary mt-s" data-su-action="${esc(i.fix.action.kind)}" data-id="${esc(i.fix.action.id)}">${icon('download', 'sm')} ${t(i.fix.action.label)}</button><div class="progress mt-s" hidden><i data-su-progress="${esc(i.fix.action.id)}" style="width:0%"></i></div>` : ''}
       ${bad && i.fix?.settings ? `<a class="btn sm mt-s" href="#/settings/${i.fix.settings}" data-close-setup>${t('Open settings')}</a>` : ''}
       ${bad ? cmds : ''}
     </div>
@@ -40,6 +41,20 @@ export async function openSetup() {
         const c = e.target.closest('[data-copy]');
         if (c) { navigator.clipboard.writeText(c.dataset.copy).then(() => done(t('Copied')), fail); return; }
         if (e.target.closest('[data-close-setup]')) { d.close(); return; }
+        const act = e.target.closest('[data-su-action]');
+        if (act) {   // one click: download the built-in text AI (the program and the model), with its progress shown here
+          act.disabled = true;
+          const bar = d.querySelector(`[data-su-progress="${act.dataset.id}"]`); bar?.parentElement.removeAttribute('hidden');
+          const on = (ev) => {
+            const { type, data } = ev.detail;
+            if (type === 'model.progress' && data.id === act.dataset.id && bar) bar.style.width = `${Math.round(data.progress * 100)}%`;
+            if (type === 'model.installed' && data.id === act.dataset.id) { window.removeEventListener('wb:event', on); document.querySelector('[data-su-again]')?.click(); }
+            if (type === 'model.error' && data.id === act.dataset.id) { window.removeEventListener('wb:event', on); act.disabled = false; fail(new Error(data.message)); }
+          };
+          window.addEventListener('wb:event', on);
+          try { await api('POST', `/api/textai/${act.dataset.id}/install`); } catch (err) { window.removeEventListener('wb:event', on); act.disabled = false; fail(err); }
+          return;
+        }
         if (e.target.closest('[data-su-again]')) {
           try { r = await api('GET', '/api/setup'); d.querySelector('#su-body').innerHTML = bodyHtml(r); S.state = await api('GET', '/api/state'); } catch (err) { fail(err); }
         }

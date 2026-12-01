@@ -18,6 +18,7 @@ src/recording/          recording manager (channels, timeline, echo removal, spe
 src/speakers/           online voice clustering, cluster merging, voice profiles, after-recording refinement (pitch + timbre, refine.js)
 src/audio/features.js   acoustic voice features: pitch, MFCC timbre, brightness
 src/llm/                OpenAI-compatible streaming client, prompts, map-reduce summary, retrieval for chat, structured insights
+src/llm/builtin/        the built-in text AI (ADR 0010): catalog, resumable installer, llama.cpp server process (start on use, stop when idle)
 src/knowledge/          tags, action items, snippets, topics + correlation graph, glossary, people, analytics, unified search,
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader
