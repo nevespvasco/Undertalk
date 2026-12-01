@@ -162,6 +162,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
   r('POST', '/api/outbound/:id/approve', async ({ params, body }) => app.actions.approve(params.id, { confirmRisky: body?.confirmRisky === true }));
   r('POST', '/api/outbound/:id/reject', async ({ params }) => app.actions.reject(params.id));
+  r('POST', '/api/outbound/:id/undo', async ({ params }) => app.actions.undo(params.id));   // propose the opposite of what ran (it still waits for approval)
   r('POST', '/api/outbound/:id/resolve', async ({ params, body }) => app.actions.resolveInterrupted(params.id, { done: body?.done === true }));   // an interrupted one, after the person checked
   r('POST', '/api/inbox/supersede/:old/:new/:decision', async ({ params }) => (params.decision === 'confirm' ? app.supersession.confirm(params.old, params.new) : params.decision === 'reject' ? app.supersession.reject(params.old, params.new) : (() => { throw new HttpError(400, 'decision must be confirm or reject'); })()));
   r('POST', '/api/inbox/noreply/:id/dismiss', async ({ params }) => { app.inbox.dismissNoReply(params.id); return { ok: true }; });
@@ -183,7 +184,12 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/tasks/:key/:action', async ({ params }) => {
     const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss' }[params.action];
     if (!fn) throw new HttpError(404, 'unknown action');
-    return app.tasks[fn](params.key);
+    // Where the source's own grant lists the edit, ticking (or reopening) also PROPOSES it there: nothing is written until it is approved in the
+    // Inbox. If it cannot be proposed (the note changed since it was read) the tick here still stands and the answer says why.
+    const wb = fn === 'done' || fn === 'reopen' ? app.tasks.writeBack(params.key, fn === 'done') : null;
+    const task = app.tasks[fn](params.key, ...(fn === 'reopen' && wb ? [{ viaSource: true }] : []));
+    if (!wb) return task;
+    try { const p = app.actions.propose(wb.kind, wb.input); return { ...task, writeBack: { actionId: p.id, title: p.title } }; } catch (e) { return { ...task, writeBack: { error: e.message } }; }
   });
   r('GET', '/api/commitments', async () => app.assertions.open());
   r('PATCH', '/api/assertions/:id', async ({ params, body }) => app.assertions.edit(params.id, object(body)));

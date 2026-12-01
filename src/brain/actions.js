@@ -20,7 +20,8 @@ class Actions {
   // handlers: { kind: { label, build(input, deps) -> { title, args }, run(args, deps) -> result } }
   // allowed(kind, args) -> false when the source's grant no longer allows this action (src/access/grants.js); checked when proposing
   // AND again when running, so narrowing a grant stops a proposal that is still waiting.
-  // onRun({ kind, args, ok, error }): told after every run (the access log)
+  // onRun({ kind, args, ok, error, result, detail }): told after every run (the access log). detail is the handler's own words for it
+  // (h.logDetail(args, result)): where and what kind of change, never the content.
   constructor({ db, bus = null, handlers = {}, deps = {}, now = () => Date.now(), allowed = null, expireMs = EXPIRE_MS, onRun = null }) { Object.assign(this, { db, bus, handlers, deps, now, allowed, expireMs, onRun }); }
 
   get(id) { return row(this.db.prepare('SELECT * FROM actions WHERE id = ?').get(id)); }
@@ -76,7 +77,9 @@ class Actions {
     try {
       const result = await h.run(a.args, this.deps);
       this.db.prepare("UPDATE actions SET state = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
-      try { this.onRun?.({ kind: a.kind, args: a.args, ok: true }); } catch { /* the log never breaks an action */ }
+      let detail = '';
+      try { detail = h.logDetail?.(a.args, result) || ''; } catch { /* a description never breaks an action */ }
+      try { this.onRun?.({ kind: a.kind, args: a.args, ok: true, result, detail }); } catch { /* the log never breaks an action */ }
     } catch (e) {
       this.db.prepare("UPDATE actions SET state = 'failed', error = ? WHERE id = ?").run(String(e.message).slice(0, 500), id);
       try { this.onRun?.({ kind: a.kind, args: a.args, ok: false, error: e.message }); } catch { /* idem */ }
@@ -102,6 +105,18 @@ class Actions {
     this.db.prepare("UPDATE actions SET state = ?, error = ? WHERE id = ? AND state = 'interrupted'").run(done ? 'done' : 'failed', done ? null : 'interrupted; not done (checked by you)', id);
     this.bus?.publish('actions.changed', { id });
     return this.get(id);
+  }
+
+  // Propose the opposite of an action that ran and changed something outside the app (a handler with `reverse(args, result)` -> input).
+  // It is a proposal like any other: shown with its exact change, run only when approved. An undo itself has no undo (propose it again).
+  undo(id) {
+    const a = this.get(id);
+    if (!a) throw err('not found', 404);
+    if (a.state !== 'done') throw err(`there is nothing to undo: this action is ${a.state}`, 409);
+    if (a.origin === 'undo') throw err('an undo cannot be undone; propose the change again', 409);
+    const input = this.handlers[a.kind]?.reverse?.(a.args, a.result);
+    if (!input) throw err('this action cannot be undone, or it changed nothing', 409);
+    return this.propose(a.kind, input, { origin: 'undo' });
   }
 
   reject(id) {
