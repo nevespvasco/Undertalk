@@ -21,7 +21,7 @@ accepts and can undo (`src/graph/entities.js`).
   documents are not references.
 - **Uncertain pairs are proposals.** Different sources, same owner, dates within 3 days (or one missing), at least 60% of the words alike.
   They go to the Inbox with both texts and are merged only when accepted (`task_links`, `accepted`).
-- **Split is remembered.** `task_links` (migration **v41**) stores only two task keys and `accepted` or `rejected`. Splitting writes
+- **Split is remembered.** `task_links` (migration **v44**) stores only two task keys and `accepted` or `rejected`. Splitting writes
   `rejected` for the pair, which also overrides a certain link and keeps the pair from being proposed again.
 - **Done.** Any member (or the linked issue) done makes the row done and names it; members that disagree set `conflict`. A tick acts on
   the first member only, so nothing is written to the other source (writing back is #97).
@@ -32,7 +32,7 @@ accepts and can undo (`src/graph/entities.js`).
 
 - One definition of "a task" for the app, the Day and MCP; they all get one row for one task.
 - A second source's task shows as a line under the row, not a row of its own, until it is split.
-- The next migration must use a number above v41 (open PRs #136, #137 and #139 also claim v39 to v41: whoever merges second renumbers).
+- The next migration must use a number above v44 (v41 is reserved by #136, v43 by #139: whoever merges second renumbers).
 - GitHub and Linear issues are not task sources yet; an issue is only ever "also in" a task that points at it.
 
 ## Rejected alternatives

@@ -1,6 +1,6 @@
 # Spec: The same task from two sources shows once
 
-- Status: implemented and tested; stacked on `specs/ask-suggestions` (migration v41 follows v40 there); not checked against a real Linear or GitHub account (see the PR)
+- Status: implemented and tested; stacked on `specs/ask-suggestions` (migration v44, after v40 there and the numbers reserved by other PRs); not checked against a real Linear or GitHub account (see the PR)
 - Owner: —
 - Related: issue #96 (part of #71), `src/brain/task-links.js`, `src/brain/tasks.js`, `docs/adr/0003-task-list.md`, `docs/adr/0013-task-dedup.md`
 
@@ -20,7 +20,7 @@ again, and nothing is deleted from any source.
 - [x] Done state: when one member (or the linked issue) says done, the merged row is done and names which source (`done.source`, `done.sourceLabel`); `merged.conflict` is true when members disagree, and the row says so. Unmerge shows each one's own state. A tick acts on the first member only.
 - [x] Group, filters and search look at every member: a filter by source or words finds the merged row from any of its sources.
 - [x] Privacy: for any audience other than the app's own screen (MCP, a remote AI) a member that is not shareable is not part of the row and is not named; "also in" is only for the app's own screen.
-- [x] Only keys and a verdict are stored (`task_links`, migration v41): no word of a task. A pair whose task is not there any more waits, harmlessly.
+- [x] Only keys and a verdict are stored (`task_links`, migration v44): no word of a task. A pair whose task is not there any more waits, harmlessly.
 - [x] en + pt strings.
 - [ ] Checked against a real Linear or GitHub account (needs those accounts).
 - Error behaviour: unknown task keys are 404; a bad decision is 400; unmerging a task that is not merged is 409; a missing `task_links` table (older database) means no links.
@@ -39,4 +39,4 @@ again, and nothing is deleted from any source.
 
 ## Plan
 
-1. `test/task-links.test.js` first, then `src/brain/task-links.js`, `Tasks.merged / proposals / link / reject / unmerge`, migration v41, Inbox card, routes, UI.
+1. `test/task-links.test.js` first, then `src/brain/task-links.js`, `Tasks.merged / proposals / link / reject / unmerge`, migration v44, Inbox card, routes, UI.

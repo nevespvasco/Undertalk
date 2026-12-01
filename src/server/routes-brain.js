@@ -250,7 +250,8 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/inbox/project-suggestion/:id/accept', async ({ params, body }) => { const b = object(body); return app.projectSuggestions.accept(params.id, { name: b.name, keywords: Array.isArray(b.keywords) ? b.keywords.map(String) : String(b.keywords || '').split(/[,\n]+/).map((k) => k.trim()).filter(Boolean) }); });
   r('POST', '/api/inbox/project-suggestion/:id/dismiss', async ({ params }) => { app.projectSuggestions.dismiss(params.id); return { ok: true }; });
   // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
-  r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit }));
+  r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit })
+    .map((i) => (i.personId ? { ...i, personName: app.knowledge.entities.summary(i.personId)?.name || '' } : i)));   // who wrote what an idea was taken from
   r('POST', '/api/ideas', async ({ body }) => app.ideas.add(object(body)));
   r('PATCH', '/api/ideas/:id', async ({ params, body }) => app.ideas.update(params.id, object(body)));
   r('POST', '/api/ideas/:id/promote', async ({ params, body }) => app.ideas.promote(params.id, object(body)));

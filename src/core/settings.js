@@ -139,7 +139,7 @@ const DEFAULTS = {
   linear: { apiKey: '', teamId: '', teamName: '' },
   obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false },
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
-  slack: { token: '', userToken: '' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
   digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
@@ -232,6 +232,11 @@ function validate(key, value) {
       merged.ideaSaveApp = merged.ideaSaveApp === true;
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+    }
+    if (key === 'slack') {   // corrected, not refused: the emoji is a Slack name ("bulb"); ":bulb:" and the emoji itself are accepted
+      const e = String(merged.ideaEmoji ?? '').trim().replace(/^:|:$/g, '').toLowerCase();
+      merged.ideaEmoji = e === '\u{1F4A1}' ? 'bulb' : /^[a-z0-9_+-]{1,60}$/.test(e) ? e : 'bulb';
+      merged.ideaReactions = merged.ideaReactions === true;
     }
     if (key === 'digest') {
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(merged.time)) throw new Error('digest.time must be a time like 08:30');

@@ -29,7 +29,7 @@ about something private, and a DM is kept on this computer by default.
 
 ## Consequences
 
-- A new, small table pair; the next migration must use a number above v40 (open PRs #136, #137 and #139 also claim v39 to v41: whoever merges second
+- A new, small table pair; the next migration must use a number above v40 (v41 is reserved by #136, v43 by #139: whoever merges second
   renumbers, see the PR).
 - Tasks made from an ask carry `meta.asker`, `meta.quote` and a link to the item (read from the table; `Tasks.list` does one extra query).
 - Suggestions are not served over MCP (manual tasks are not `shareable`), and are not part of the day's narration (only a count in
