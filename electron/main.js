@@ -344,6 +344,9 @@ function wireEvents() {
     else if (e.type === 'digest.ready') {
       const c = e.data.counts, n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
       notify('Your day', `${n(c.meetings, 'meeting', 'meetings')}, ${n(c.waiting + c.owed + c.review, 'thing waiting', 'things waiting')} on you`, () => win?.webContents.executeJavaScript(`location.hash = '#/'`).catch(() => {}));   // counts only, never a title or a line
+    } else if (e.type === 'digest.wrap-ready') {
+      const c = e.data.counts;   // counts only
+      notify('Wrap up the day', `${c.done} done, ${c.open} still open, ${c.promised} promised today`, () => win?.webContents.executeJavaScript(`location.hash = '#/wrapup'`).catch(() => {}));
     } else if (e.type === 'dictation.state') updatePill(e.data.state);
     else if (e.type === 'dictation.partial') pillCall(`pill.text(${JSON.stringify(String(e.data.text || '').slice(-400))})`);
     else if (e.type === 'dictation.result' && e.data.paste && !e.data.paste.ok && e.data.text) notify('Dictation copied', e.data.paste.reason || 'The text is on your clipboard.');

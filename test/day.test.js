@@ -219,3 +219,57 @@ test('API: /api/day answers with the sections; narration is off by default and P
   const nar = await get('/api/day/narrate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(nar.narrative, null);
 });
+
+// ---- the evening: Wrap up the day ----
+
+test('wrap up: done today, promised today, still open, decisions, and meetings with no summary; empty sections are left out', async (t) => {
+  const app = await boot(t);
+  assert.equal((await app.days.wrapUp()).empty, true);
+  const n = meeting(app, 'Pricing');
+  app.assertions.add({ kind: 'commitment', text: 'Send the sheet', owner: 'Ana', to: 'Rui', noteId: n.id, dueAt: at(23), origin: 'user' });
+  app.assertions.add({ kind: 'commitment', text: 'Book the room', owner: 'Ana', noteId: n.id, dueAt: at(23), origin: 'user' });
+  app.assertions.add({ kind: 'decision', text: 'Ship in January', noteId: n.id, origin: 'user' });
+  for (const a of app.assertions.list({})) app.assertions.decide(a.id, 'accept');
+  const sheet = app.assertions.list({ kind: 'commitment' }).find((a) => a.text === 'Send the sheet');
+  app.assertions.decide(sheet.id, 'done');
+  app.notes.update(n.id, { status: 'done' });
+  const w = await app.days.wrapUp();
+  const text = (id) => byId(w, id)?.lines.map((l) => l.text);
+  assert.deepEqual(text('done'), ['Send the sheet']);
+  assert.deepEqual(text('promised'), ['Book the room']);
+  assert.deepEqual(text('open'), ['Book the room'], 'still open from today');
+  assert.deepEqual(text('decisions'), ['Ship in January']);
+  assert.deepEqual(text('noSummary'), ['Pricing']);
+  assert.equal(byId(w, 'open').lines[0].move.assertionId, app.assertions.list({ kind: 'commitment' }).find((a) => a.text === 'Book the room').id);
+  app.notes.update(n.id, { summary: 'We priced it.' });
+  assert.equal(byId(await app.days.wrapUp(), 'noSummary'), undefined);
+});
+
+test('move to tomorrow only makes or moves a reminder: the promise is not edited', async (t) => {
+  const app = await boot(t);
+  const n = meeting(app, 'Pricing');
+  const a = app.assertions.add({ kind: 'commitment', text: 'Book the room', owner: 'Ana', noteId: n.id, dueAt: at(18), origin: 'user' }).item;
+  app.assertions.decide(a.id, 'accept');
+  const before = app.assertions.get(a.id);
+  const r = app.days.moveToTomorrow({ assertionId: a.id, text: a.text });
+  const tomorrow9 = new Date(); tomorrow9.setDate(tomorrow9.getDate() + 1); tomorrow9.setHours(9, 0, 0, 0);
+  assert.equal(r.dueAt, tomorrow9.getTime());
+  const again = app.days.moveToTomorrow({ assertionId: a.id, text: a.text });
+  assert.equal(again.id, r.id, 'the same reminder is moved, not a second one made');
+  assert.deepEqual(app.assertions.get(a.id), before, 'the promise itself is untouched');
+  assert.throws(() => app.days.moveToTomorrow({ text: '' }), /dueAt|nothing/);
+});
+
+test('wrap-up over HTTP: GET builds it, POST move sets the reminder and refuses an unknown promise', async (t) => {
+  const app = await boot(t);
+  const srv = createServer(app, { uiDir: path.join(ROOT, 'ui') });
+  const { port, token } = await srv.listen(0);
+  t.after(() => srv.close());
+  const base = `http://127.0.0.1:${port}`, H = { Cookie: `wb_token=${token}` };
+  const w = await (await fetch(`${base}/api/day/wrap`, { headers: H })).json();
+  assert.equal(w.empty, true);
+  const bad = await fetch(`${base}/api/day/wrap/move`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ assertionId: 'nope' }) });
+  assert.equal(bad.status, 404);
+  const none = await fetch(`${base}/api/day/wrap/move`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(none.status, 400);
+});

@@ -19,13 +19,13 @@ function minutesOf(time) {
 
 // Is today's digest due? Once per day: after the set time, on a day that counts, and not yet done today. A laptop that slept through the
 // time (or an app that was closed) runs it once when it wakes; a second look the same day finds `lastDay` already set and does nothing.
-function isDue(cfg, now) {
-  if (!cfg?.enabled) return false;
-  const at = minutesOf(cfg.time);
+function isDue(cfg, now, { evening = false } = {}) {
+  if (!(evening ? cfg?.wrap : cfg?.enabled)) return false;
+  const at = minutesOf(evening ? cfg.wrapTime : cfg.time);
   if (at == null) return false;
   const d = new Date(now);
   if (cfg.weekdaysOnly && (d.getDay() === 0 || d.getDay() === 6)) return false;
-  if (cfg.lastDay === dayKey(now)) return false;
+  if ((evening ? cfg.lastWrapDay : cfg.lastDay) === dayKey(now)) return false;
   return d.getHours() * 60 + d.getMinutes() >= at;
 }
 
@@ -98,6 +98,21 @@ class Digest {
     } finally { this.busy = false; }
   }
 
+  // The evening counterpart: a counts-only notification that today can be wrapped up. Nothing is written anywhere.
+  async tickWrap() {
+    if (this.busyWrap || !isDue(this.config(), this.now(), { evening: true })) return null;
+    this.busyWrap = true;
+    try {
+      this.settings.update({ digest: { lastWrapDay: dayKey(this.now()) } });
+      const w = await this.days.wrapUp();
+      const n = (id) => w.sections.find((x) => x.id === id)?.lines.length || 0;
+      const c = { done: n('done'), open: n('open'), promised: n('promised') };
+      if (w.empty) return { counts: c };
+      this.bus?.publish('digest.wrap-ready', { counts: c, at: this.now() });
+      return { counts: c };
+    } finally { this.busyWrap = false; }
+  }
+
   // Build today's day and hand it on. Also what "Send me the digest now" calls.
   async run() {
     const cfg = this.config();
@@ -114,7 +129,7 @@ class Digest {
 
   start(everyMs = 60_000) {
     if (this.timer) return;
-    const go = () => { this.tick().catch(() => {}); };
+    const go = () => { this.tick().catch(() => {}); this.tickWrap().catch(() => {}); };
     go();
     this.timer = setInterval(go, everyMs);
     this.timer.unref?.();

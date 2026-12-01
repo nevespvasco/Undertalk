@@ -17,6 +17,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
 | Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Morning digest | Your day brought to the person at a set time (`src/brain/digest.js`): a counts-only notification, plus optional *proposed* copies to the Obsidian daily note and a Slack message to themselves, each approved in the Inbox (ADR 0007). |
+| Wrap up the day | The evening view (`Days.wrapUp`, `src/brain/day.js`): done, promised today, still open (can move to tomorrow as a reminder only), decisions, meetings with no summary. Optional counts-only notification. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
 ## Speech and speakers

@@ -29,6 +29,7 @@ import * as inbox from './views/inbox.js';
 import * as promises from './views/promises.js';
 import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
+import * as wrapup from './views/wrapup.js';
 import * as projects from './views/projects.js';
 import * as rules from './views/rules.js';
 import { openBrief } from './brief.js';
@@ -60,7 +61,7 @@ function setDrawer(open) {
 
 // ---------- routing ----------
 const ROUTES = {
-  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, projects, project: projects, rules,
+  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, wrapup, projects, project: projects, rules,
 };
 // Each page gets a signal that aborts when the next one starts, and alive(): a slow page that comes back after the user has
 // moved on must not draw over the new one (views check alive() after their awaits; route() drops what a stale one throws).
