@@ -9,6 +9,7 @@
 //   all:      every repository the token sees (/user/repos, up to 200; archived ones skipped unless config.includeArchived), same rules
 // The "never read" list is applied before anything is stored: authors (senders), labels, and words in the title, body or a comment.
 const { request, nextLink } = require('./http');
+const { learnGithub } = require('./identities');
 const { levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, neverMatcher, listOf } = require('./chat');
 
 const BASE = 'https://api.github.com';
@@ -76,7 +77,7 @@ function issueItem(repo, it, comments = [], { metadataOnly = false } = {}) {
   };
 }
 
-async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now = () => Date.now() }) {
+async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, entities = null, now = () => Date.now() }) {
   const token = settings.get('github').token;
   if (!token) throw Object.assign(new Error('Add a GitHub token first.'), { permanent: true });
   const blocked = blockedReason(source, now());
@@ -90,6 +91,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   let repos = source.config.repos || [];
   if (level === 'all') repos = [...new Set([...repos, ...await listRepos({ base, h, fetchImpl, sleep, includeArchived: !!source.config.includeArchived })])];
   let seenIssues = 0;
+  const logins = new Set();                                              // authors and assignees of what was stored: their accounts attach to the people they are
   try {
     for (const repo of repos) {
       let url = `${base}/repos/${repo}/issues?state=all&sort=updated&direction=asc&per_page=100${cursors[repo] ? `&since=${encodeURIComponent(cursors[repo])}` : ''}`;
@@ -100,6 +102,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
           if (seenIssues++ >= MAX_ISSUES_PER_RUN) break;
           if (it.updated_at > newest) newest = it.updated_at;
           if (!issueAllowed(it, { never, filter })) { if (items.tombstone(source.id, `${repo}#${it.number}`)) out.removed++; continue; }
+          for (const l of [it.user?.login, ...(it.assignees || []).map((a) => a.login)]) if (l) logins.add(l);
           let comments = [];
           if (!metadataOnly && it.comments > 0) {
             let cu = `${it.comments_url}?per_page=100`;
@@ -116,6 +119,7 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   } finally {
     items.updateSource(source.id, { config: cursorPatch(cursors, level) });      // what was read stays read, even when a rate limit stopped the run
   }
+  if (entities && logins.size) await learnGithub({ entities, logins, base, headers: h, fetchImpl, sleep }).catch(() => {});   // never a reason to fail the run
   return out;
 }
 

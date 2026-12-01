@@ -131,6 +131,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
 
   // ---- people: merge proposals, merge, undo ----
+  // "These accounts are me": the user's own Slack and GitHub accounts, found from the tokens; the user confirms which are theirs
+  r('GET', '/api/me/accounts', async () => ({ ...(await app.myAccounts.detect()), saved: app.settings.get('myAccounts').accounts }));
+  r('POST', '/api/me/accounts', async ({ body }) => app.myAccounts.confirm(Array.isArray(object(body).accounts) ? object(body).accounts.map(String) : []));
   r('GET', '/api/people/proposals', async () => app.entities.proposals());
   r('POST', '/api/people/proposals/:id/:decision', async ({ params }) => app.entities.decide(Number(params.id), params.decision));
   r('POST', '/api/entities/:id/merge', async ({ params, body }) => app.entities.merge(params.id, String(object(body).into || '')));
