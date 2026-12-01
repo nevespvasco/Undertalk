@@ -11,8 +11,9 @@ Differences and what is left:
   The API returns `labelKind` and `displayNo` per speaker and segment, not a `shown` flag.
 - C: no new fixtures for `eval/naming.js` yet (a written set of dialogues scored for precision is still to do). Names the evidence check refuses are not stored, only the ones the user turns down.
 - E: a line is skipped when it has no letters, not by language detection (no new dependency); the model returns a line already in the target language unchanged.
-  Glossary terms are not passed to the translation prompt. Live translation uses only the first language chosen. Titles are not translated (only the summary).
-  "Write notes in" is a setting, and the API takes a `language` per run, but the meeting page has no per-run choice. One request to the AI at a time covers lines, jobs and summaries.
+  Glossary terms are not passed to the translation prompt. Live translation uses only the first language chosen.
+  Notes language per meeting: the note page has a "Write the notes in" choice next to Enhance / Regenerate (*Meeting's language*, the chosen languages, any other), kept per meeting in the browser's local storage (not in the database: no migration); the API takes `language` per run (`'meeting'` = the meeting's own language).
+  Titles: translated on demand into `note_translations` (`field = 'title'`, stale by `src_hash` when the title changes) and shown under the title while a translation is on screen; exports that carry a translation use it. One request to the AI at a time covers lines, jobs, titles and summaries.
   The widget shows the live translation only (its layout is another change).
 
 Where the speaker ideas come from: [wquguru/cicada](https://github.com/wquguru/cicada) at `8450cb9`. Its

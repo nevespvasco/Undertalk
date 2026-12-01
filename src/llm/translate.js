@@ -5,7 +5,7 @@
 // the translation of what it used to say. Nothing here sits in the way of recording: the work is queued, one request at a time,
 // and a slow or missing AI only makes the translation late.
 const crypto = require('node:crypto');
-const { translateMessages, translateSummaryMessages } = require('./prompts');
+const { translateMessages, translateSummaryMessages, translateTitleMessages } = require('./prompts');
 const { isLanguage } = require('./languages');
 const { extractJson } = require('./insights');
 
@@ -159,6 +159,26 @@ class Translator {
     const fail = (status, message) => Object.assign(new Error(message), { status });
     if (!this.options().enabled) throw fail(409, 'Translation is turned off. Turn it on in Settings → Translation.');
     if (!isLanguage(lang)) throw fail(400, `Unknown language "${lang}".`);
+  // The title of a note in another language, stored like the summary's (field 'title') and stale once the title changes. -> { lang, text } or null
+  titleTranslation(noteId, lang) {
+    const note = this.notes.get(noteId);
+    const row = this.db.prepare("SELECT text, src_hash AS hash FROM note_translations WHERE note_id = ? AND lang = ? AND field = 'title'").get(noteId, lang);
+    return note?.title?.trim() && row && row.hash === hashText(note.title) ? { lang, text: row.text } : null;
+  }
+
+  async translateTitle(noteId, lang, { signal } = {}) {
+    const note = this.notes.get(noteId);
+    if (!note?.title?.trim() || !this.shareable(noteId)) return null;
+    const fresh = this.titleTranslation(noteId, lang);
+    if (fresh) return fresh;
+    const reply = await this.oneAtATime(() => this.llm.complete(translateTitleMessages({ language: lang, text: note.title }), { task: 'translation', temperature: 0.1, maxTokens: 80, signal }));
+    const text = reply.split('\n').map((l) => l.trim()).find(Boolean)?.replace(/^["'“”]+|["'“”]+$/g, '').slice(0, 200) || '';
+    if (!text) throw new Error('The model returned an empty translation.');
+    this.db.prepare(`INSERT INTO note_translations(note_id, lang, field, text, src_hash, created_at) VALUES(?, ?, 'title', ?, ?, ?)
+      ON CONFLICT(note_id, lang, field) DO UPDATE SET text = excluded.text, src_hash = excluded.src_hash, created_at = excluded.created_at`).run(noteId, lang, text, hashText(note.title), Date.now());
+    return { lang, text };
+  }
+
     if (!this.settings.get('llm').baseUrl) throw fail(409, 'No AI server is set up. Add one in Settings → AI.');
   }
 
@@ -246,4 +266,4 @@ class Translator {
   }
 }
 
-module.exports = { Translator, translateMessages, translateSummaryMessages, parseTranslations, needsTranslation, hashText };
+module.exports = { Translator, translateMessages, translateSummaryMessages, translateTitleMessages, parseTranslations, needsTranslation, hashText };
