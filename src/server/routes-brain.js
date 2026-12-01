@@ -202,6 +202,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
+  // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
+  r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  r('POST', '/api/day/narrate', async ({ res }) => {
+    if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
+    const day = await app.days.build({ events: await todaysEvents() });
+    try { return { narrative: await app.days.narrate(day, app.scheduler.client('chat'), { signal: gone(res) }) }; } catch { return { narrative: null }; }
+  });
   r('GET', '/api/review', async ({ query }) => app.reviews.build(Math.max(0, Math.min(52, Number(query.weeks) || 0))));
 
   // ---- the app lock: a lock screen (not encryption at rest, see src/core/lock.js) ----

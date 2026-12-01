@@ -1089,3 +1089,14 @@ a.cite:hover { background: var(--primary); color: var(--primary-ink); }
 @media (prefers-reduced-motion: reduce) { .found { animation: none; box-shadow: 0 0 0 2px var(--accent); } }
 .data-where .li { align-items: center; gap: 12px; }
 .data-where .li > .ic { color: var(--muted); flex: none; }
+
+/* Your day (Today) */
+.your-day .day-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 24px; }
+.your-day h3 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+.your-day ul.day-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.your-day li { font-size: 14px; overflow-wrap: anywhere; }
+.your-day .day-project > b { font-size: 13px; }
+.your-day .day-project ul.day-list { margin: 2px 0 6px 10px; }
+@media (max-width: 640px) { .your-day .day-grid { grid-template-columns: 1fr; } }
+.your-day li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border: 0; background: none; padding: 0; }
+.your-day li.day-project { display: block; }
