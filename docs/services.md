@@ -24,7 +24,7 @@ Folders & vaults → **Connect a service**. What each source may read, who may s
 
 **Scanned PDFs** are read by OCR where `pdftoppm` and `tesseract` are installed (setting `ocrLanguages`, default `por+eng`); otherwise they are kept as PDFs with no text and the note says what to install.
 
-**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server has no tool that writes.
+**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server writes nothing itself: a program you switched on can only leave a *proposal* for the Inbox (`docs/mcp.md`, ADR 0017), which you approve or reject like any other.
 
 ## What has and has not been tested
 

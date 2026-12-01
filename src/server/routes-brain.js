@@ -160,6 +160,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (assertion && assertion.state !== 'accepted') throw new HttpError(409, 'only a promise you accepted can be sent anywhere');
     return app.actions.propose(String(b.kind || ''), { assertion, note: assertion?.noteId ? app.notes.get(assertion.noteId) : null, webhookId: b.webhookId }, { assertionId: assertion?.id || null });
   });
+  // MCP clients that may propose into the Inbox (off for every client until switched on here; docs/adr/0017-mcp-proposals.md)
+  r('GET', '/api/mcp/proposers', async () => ({ clients: app.settings.get('mcpProposers'), waiting: app.db.prepare("SELECT origin, COUNT(*) AS n FROM actions WHERE state = 'pending' AND origin LIKE 'mcp:%' GROUP BY origin").all().map((x) => ({ client: x.origin.slice(4), n: x.n })) }));
+  r('POST', '/api/mcp/reject-all', async ({ body }) => ({ rejected: app.actions.rejectOrigin(app.mcpProposals.origin(object(body).client)) }));
   r('POST', '/api/outbound/:id/approve', async ({ params, body }) => app.actions.approve(params.id, { confirmRisky: body?.confirmRisky === true }));
   r('POST', '/api/outbound/:id/reject', async ({ params }) => app.actions.reject(params.id));
   r('POST', '/api/outbound/:id/undo', async ({ params }) => app.actions.undo(params.id));   // propose the opposite of what ran (it still waits for approval)

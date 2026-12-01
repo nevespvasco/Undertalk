@@ -116,6 +116,7 @@ const DEFAULTS = {
   askLiveSearch: true,          // when the copy kept here has little to say, Ask also searches the services that allow it (Gmail...), with the question's own words (src/search/live.js)
   redactRemote: true,           // to an AI server that is not on this computer, swap e-mail addresses, phone numbers, IBAN/card numbers, keys, codes and secret links for placeholders (src/access/redact.js)
   rerank: false,                 // let the AI server order the excerpts for a question by how well each answers it (one extra request per question)
+  mcpProposers: [],             // names of MCP clients (as they introduce themselves) that may PROPOSE tasks, reminders and actions into the Inbox; none by default (docs/adr/0017-mcp-proposals.md)
   projectStatus: false,          // a project page may show an AI status paragraph that restates only its numbered facts (off by default; src/brain/project-page.js)
   dayNarration: false,           // "Your day" on Today: an AI phrases the day's numbered facts in a few lines (off by default; only what may reach the server is given, src/brain/day.js)
   autoAssertions: true,          // after a meeting, look for decisions and commitments (each one a suggestion with its quote; nothing is accepted by itself)
@@ -314,6 +315,10 @@ function validate(key, value) {
         smtp: { host: text(a?.smtp?.host).toLowerCase(), port: Number(a?.smtp?.port) || 587, security: ['tls', 'starttls', 'none'].includes(a?.smtp?.security) ? a.smtp.security : 'starttls' },
       };
     });
+  }
+  if (key === 'mcpProposers') {
+    if (!Array.isArray(value)) throw new Error('mcpProposers must be a list of client names');
+    return [...new Set(value.map((n) => String(n ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
   }
   if (key === 'webhooks') {
     if (!Array.isArray(value)) throw new Error('webhooks must be a list');

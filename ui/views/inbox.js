@@ -35,7 +35,7 @@ const card = (c) => {
       : a.threads ? `${a.add?.length ? `${t('Add')}: ${a.add.join(', ')}${a.create ? ` ${t('(creates the label if it is missing)')}` : ''}\n` : ''}${a.remove?.length ? `${t('Remove')}: ${a.remove.join(', ')}\n` : ''}\n${a.threads.slice(0, 30).map((x) => `• ${x.title}`).join('\n')}${a.threads.length > 30 ? `\n${t('… {n} more', { n: a.threads.length - 30 })}` : ''}`
       : `${a.title || ''}${a.description ? `\n\n${a.description}` : a.text ? `\n\n${a.text}` : a.payload ? `\n\n${JSON.stringify(a.payload, null, 2)}` : ''}`;
     const verbOk = c.kind.startsWith('vault.') || c.kind === 'notion.projectNote' ? t('Approve and change the note') : c.kind === 'gmail.send' ? t('Approve and send') : c.kind === 'gmail.draft' ? t('Approve and save the draft') : t('Approve and do it');
-    return `<div class="card inbox-card" data-id="${c.id}" data-type="action"><div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${a.preview ? t('nothing has been changed') : t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
+    return `<div class="card inbox-card" data-id="${c.id}" data-type="action">${c.origin?.startsWith('mcp:') ? `<div class="banner warn small" style="margin:0 0 6px">${icon('alert')}<div class="grow">${t('Proposed by {name}, a program connected over MCP.', { name: c.origin.slice(4) })} <button class="btn sm ghost" data-do="reject-client" data-client="${esc(c.origin.slice(4))}">${t('Reject all from {name}', { name: c.origin.slice(4) })}</button></div></div>` : ''}<div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${a.preview ? t('nothing has been changed') : t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
       <div class="strong" style="margin:4px 0">${esc(c.title)}</div>
       ${(c.flags || []).length ? `<div class="banner ${c.needsSecondYes ? 'danger' : 'warn'} small" style="margin:6px 0" role="alert">${icon('alert')}<div class="grow">${c.flags.map((f) => `<div>${esc(f.text)}</div>`).join('')}</div></div>` : ''}
       <pre class="small" style="white-space:pre-wrap;margin:6px 0;padding:8px 10px;background:var(--sunken);border:1px solid var(--line);border-radius:10px">${esc(shown)}</pre>
@@ -115,6 +115,7 @@ export async function render(main, { alive = () => true, signal = S.route.signal
       }
       else if (what === 'review-ok') await api('POST', `/api/inbox/access-review/${id}/dismiss`);
       else if (what === 'followup') { await composeMail({ itemId: id, title: t('Follow up'), body: '' }); }
+      else if (what === 'reject-client') { const r = await api('POST', '/api/mcp/reject-all', { client: el.querySelector('[data-do="reject-client"]').dataset.client }); done(t('{n} rejected', { n: r.rejected })); }
       else if (what === 'reject-action') await api('POST', `/api/outbound/${id}/reject`);
       else if (what === 'resolve-done' || what === 'resolve-not') await api('POST', `/api/outbound/${id}/resolve`, { done: what === 'resolve-done' });
       else if (what === 'sup-yes' || what === 'sup-no') { const [o, n] = id.split(':'); await api('POST', `/api/inbox/supersede/${o}/${n}/${what === 'sup-yes' ? 'confirm' : 'reject'}`); }

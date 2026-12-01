@@ -34,7 +34,7 @@ class Actions {
     return n;
   }
   recent(limit = 20) { return this.db.prepare("SELECT * FROM actions WHERE state <> 'pending' ORDER BY decided_at DESC LIMIT ?").all(limit).map(row); }
-  kinds() { return Object.entries(this.handlers).map(([kind, h]) => ({ kind, label: h.label, ready: h.ready ? !!h.ready(this.deps) : true })); }
+  kinds() { return Object.entries(this.handlers).filter(([, h]) => !h.local).map(([kind, h]) => ({ kind, label: h.label, ready: h.ready ? !!h.ready(this.deps) : true })); }
 
   // Make a proposal. It changes nothing anywhere.
   // provenance: the source ids the proposal's text was made from. A handler's build() may return { outbound: { recipients, urls, text }, context:
@@ -117,6 +117,13 @@ class Actions {
     const input = this.handlers[a.kind]?.reverse?.(a.args, a.result);
     if (!input) throw err('this action cannot be undone, or it changed nothing', 409);
     return this.propose(a.kind, input, { origin: 'undo' });
+  }
+
+  // Everything one MCP client proposed that still waits: rejected at once ("reject all from <client>"). -> how many
+  rejectOrigin(origin) {
+    const n = this.db.prepare("UPDATE actions SET state = 'rejected', decided_at = ? WHERE state = 'pending' AND origin = ?").run(this.now(), String(origin)).changes;
+    if (n) this.bus?.publish('actions.changed', {});
+    return n;
   }
 
   reject(id) {
