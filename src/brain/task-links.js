@@ -7,7 +7,7 @@
 //             so nothing is stored for it; a split is stored as a "rejected" pair.
 //   proposed  alike words + the same owner + close dates, from different sources. Only ever PROPOSED (Inbox, both texts side by side);
 //             accepting stores an "accepted" pair, rejecting a "rejected" one.
-// task_links holds only task keys and a verdict, never a word of a task (migration v40).
+// task_links holds only task keys and a verdict, never a word of a task (migration v41).
 
 const DAY = 86_400_000;
 const CLOSE_DAYS = 3;          // two dates further apart than this are not the same task

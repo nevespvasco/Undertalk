@@ -936,7 +936,7 @@ const MIGRATIONS = [
     PRIMARY KEY (item_id, msg_key)
   );
   `,
-  // v40: the same task from two sources shows once (src/brain/task-links.js, docs/adr/0013-task-dedup.md). The task list is a view, so a merge
+  // v41: the same task from two sources shows once (src/brain/task-links.js, docs/adr/0013-task-dedup.md). The task list is a view, so a merge
   // changes nothing in a task: this table only holds the person's verdicts on a pair of task keys (a < b): 'accepted' (these are one task)
   // and 'rejected' (these are not, or were split again). Links found by shared issue references are not stored; only a split of one is.
   // No word of a task is kept here.
