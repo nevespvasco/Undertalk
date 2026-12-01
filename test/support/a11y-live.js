@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { SignalHub } = require('../../src/meet/hub');
 const { A11ySource, helperSpec } = require('../../src/meet/a11y-source');
+const { waitForDisplay } = require('./xvfb');
 
 const { WB_BROWSER, WB_FLAG = '1', WB_RUN_MS = '7000', WB_ROOT } = process.env;
 const display = `:${100 + (process.pid % 100)}`;
@@ -33,7 +34,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${web.address().port}/`;
   run('Xvfb', [display, '-screen', '0', '1280x800x24']);
-  await sleep(1000);
+  await waitForDisplay(display);
   process.env.DISPLAY = display;
   const launcher = ['/usr/libexec/at-spi-bus-launcher', '/usr/lib/at-spi2-core/at-spi-bus-launcher'].find((p) => fs.existsSync(p));
   run(launcher, ['--launch-immediately']);
