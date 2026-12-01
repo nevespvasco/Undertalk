@@ -6,11 +6,14 @@ Folders & vaults → **Connect a service**. What each source may read, who may s
 |---|---|---|---|
 | **GitHub** | A personal access token with read access to the repositories | Issues and pull requests with their comments, one item each | Only what changed since the last run (`since`); every 15 min |
 | **Slack** | The token of **your own** Slack app (`channels:history`, `channels:read`, `users:read`, and `groups:history` for private channels) | Channels you list, one item per channel per day, replies included | An app of your own is not under the limits Slack put on shared apps. A short `Retry-After` is waited out; a long one stops the run until the next |
+| **Slack, for me** | A Slack **user** token (`xoxp-`) you add yourself (never the app's token): `im:history`, `mpim:history`, `im:read`, `mpim:read`, `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read` | Only the DMs and group DMs you tick, and @mentions of you in the channels your Slack source already reads | Off until you add it. Starts at *only who and when*, private, on this computer, not on MCP. Un-ticking or revoking deletes what was kept. Never-read list applies first. [ADR 0003](adr/0003-slack-dms.md) |
 | **Discord** | Your own bot token (the same as the voice feature), View Channel + Read Message History, Message Content intent on | Channels you list, one item per channel per day | Your own server only. Personal accounts and unofficial clients are never used |
 | **Gmail** | Google sign-in from *Add a mailbox* (the permissions follow the access you choose: `gmail.metadata`, `gmail.readonly`, plus `gmail.compose` / `gmail.modify` for drafts, send, labels); several mailboxes are fine | Threads matching your search and the source's grant (labels any-of, never-read list); at the metadata level only who/when/subject | Incremental by `historyId` with every change type (added, deleted, labels), so Trash/Spam/archive propagate; a long history or first listing continues across runs without skipping; a stale history (404) starts again and tombstones what left the window |
 | **Notion / Linear** | The keys already in Integrations | Pages and issues you **already imported**, read again every 6 h | Nothing new is pulled in by itself |
 
 **What the e-mail connector adds to the Inbox:** a thread where you wrote last, asked something, and nobody answered for 3 to 30 days ("No reply yet"). Nothing is sent: it can be opened, turned into a reminder, or dismissed.
+
+**What Slack, for me adds to the Inbox:** a message addressed to you (a DM you ticked, or a mention) that you have not answered within the window you set (48 h by default). It is a flag on the day's item (`awaitingReply`), recomputed over the last 7 days, and works at *only who and when*. Nothing is sent.
 
 **Discord data package.** Import the ZIP Discord sends when you request your data (Folders & vaults): the messages you wrote, one item per channel per day, private by default.
 
