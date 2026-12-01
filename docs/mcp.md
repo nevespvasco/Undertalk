@@ -4,7 +4,7 @@ Other tools (Claude Code, Claude Desktop, Cursor, a launcher) can ask your brain
 
 ## Before you add it
 
-1. **A copy of the source code.** The server is `scripts/mcp-server.js`, which the installers (`.AppImage`, `.deb`, `.dmg`, `.exe`) do not include. Clone the repository at the version you have installed, for example `git clone --branch v0.12.1 https://github.com/nevespvasco/Undertalk.git`, and use that folder as `/path/to/undertalk` below. Word search needs nothing else; run `npm ci` in it too if you want search by meaning (it loads `sqlite-vec`).
+1. **A copy of the source code.** The server is `scripts/mcp-server.js`, which the installers (`.AppImage`, `.deb`, `.dmg`, `.exe`) do not include. Clone the repository at the version you have installed (Settings → *Version* in the app; the tag is that number with a `v`), for example `git clone --branch v0.12.1 https://github.com/nevespvasco/Undertalk.git`, and use that folder as `/path/to/undertalk` below. Word search needs nothing else; run `npm ci` in it too if you want search by meaning (it loads `sqlite-vec`).
 2. **Node.js 24 or newer** on the `PATH` the MCP client starts programs with (`node --version`). Claude Desktop may not see a `node` installed through nvm: then give the full path to `node` as the command.
 3. **Undertalk opened once on this version**, so that the database is up to date.
 4. **Your data folder.** Without `--data`, the server reads the headless server's folder (`$UNDERTALK_DATA`, else `~/.local/share/undertalk`), **not the desktop app's**. For the desktop app, pass its folder with `--data`:
@@ -25,13 +25,13 @@ Claude Code:
 claude mcp add undertalk -- node /path/to/undertalk/scripts/mcp-server.js --data ~/.config/Undertalk
 ```
 
-Claude Desktop (`claude_desktop_config.json`; add the `undertalk` entry next to any servers already there, then restart Claude Desktop):
+Claude Desktop (`claude_desktop_config.json`, opened from Claude Desktop's Settings → Developer → *Edit Config*; add the `undertalk` entry next to any servers already there, then restart Claude Desktop):
 
 ```json
 { "mcpServers": { "undertalk": { "command": "node", "args": ["/path/to/undertalk/scripts/mcp-server.js", "--data", "/home/you/.config/Undertalk"] } } }
 ```
 
-Use full paths in the JSON (no `~`). Ask it something ("what did I promise Ana?") to check it works.
+Use full paths in the JSON (no `~`; `which node` gives the full path to use as `command` when Claude Desktop cannot find `node`). To check it works, ask about a meeting you know is there ("what did we decide in the planning meeting?").
 
 ## What it serves
 
