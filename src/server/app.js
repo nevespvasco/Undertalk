@@ -76,6 +76,7 @@ const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
 const { ProjectSuggestions } = require('../brain/project-suggestions');
 const { ProjectPages } = require('../brain/project-page');
+const { Ideas } = require('../brain/ideas');
 const { Rules } = require('../brain/rules');
 const { AppLock } = require('../core/lock');
 const ocrTools = require('../importers/ocr');
@@ -315,6 +316,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
   const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes });
+  const ideas = new Ideas({ db: conn, projects, knowledge });
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
   const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });
@@ -471,7 +473,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
