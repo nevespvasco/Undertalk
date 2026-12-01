@@ -20,6 +20,16 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/sources', async () => app.sources.view());
   // the services that can be connected (GitHub, Slack, Discord, Gmail, Notion and Linear polling) and whether each has its token or sign-in
   r('GET', '/api/services', async () => Object.values(app.sources.services).map((v) => ({ kind: v.kind, ready: !!v.ready(app.sources.ctx), everyMin: Math.round(v.every / 60000) })));
+  // Notion databases the integration can see, and one database's properties (for mapping them): read-only
+  r('GET', '/api/notion/databases', async ({ query }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    return app.integrations.notion().databases(query.q || '');
+  });
+  r('GET', '/api/notion/databases/:id', async ({ params }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    const db = await app.integrations.notion().database(params.id);
+    return { id: db.id, title: require('../integrations/notion').titleOf(db), properties: Object.entries(db.properties || {}).map(([name, p]) => ({ name, type: p.type, ...(p.status ? { options: p.status.options?.map((o) => o.name) } : p.select ? { options: p.select.options?.map((o) => o.name) } : {}) })) };
+  });
   r('POST', '/api/sources', async ({ body }) => {
     const { service } = object(body);
     const grant = body.grant && typeof body.grant === 'object' ? object(body.grant) : {};   // the access sheet's answers (src/access/grants.js)
@@ -162,6 +172,19 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const note = b.noteId ? app.notes.get(b.noteId) : null;
     return app.assertions.add({ kind: b.kind, text: b.text, noteId: note ? note.id : null, owner: b.owner || '', to: b.to || '', dueText: b.dueText || '', dueAt: b.dueAt || resolveDue(b.dueText || '', Date.now()), origin: 'user' }).item;
   });
+  // the one task list (src/brain/tasks.js). A key is `source:ref`, so it is URL-encoded in the path.
+  r('GET', '/api/tasks', async ({ query }) => {
+    const inProject = query.project ? (app.projects.noteIds(String(query.project)) || new Set()) : null;   // an unknown project has nothing
+    const tasks = app.tasks.list({ status: ['open', 'done', 'all'].includes(query.status) ? query.status : 'open', source: query.source || undefined, group: query.group || undefined, owner: query.owner || undefined, query: query.q || undefined, inProject: inProject && ((t) => !!t.noteId && inProject.has(t.noteId)) });
+    return { tasks, sources: app.tasks.sources(), projects: app.projects.rows().map((p) => ({ id: p.id, name: p.name })) };
+  });
+  r('POST', '/api/tasks', async ({ body }) => { const b = object(body); return app.tasks.add({ text: b.text, dueAt: b.dueAt ?? null }); });
+  r('POST', '/api/tasks/:key/snooze', async ({ params, body }) => app.tasks.snooze(params.key, object(body).until));
+  r('POST', '/api/tasks/:key/:action', async ({ params }) => {
+    const fn = { done: 'done', reopen: 'reopen', dismiss: 'dismiss', undismiss: 'undismiss' }[params.action];
+    if (!fn) throw new HttpError(404, 'unknown action');
+    return app.tasks[fn](params.key);
+  });
   r('GET', '/api/commitments', async () => app.assertions.open());
   r('PATCH', '/api/assertions/:id', async ({ params, body }) => app.assertions.edit(params.id, object(body)));
   r('POST', '/api/assertions/:id/supersede', async ({ params, body }) => app.assertions.supersede(params.id, String(object(body).by || '')));
@@ -202,9 +225,26 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/projects', async ({ body }) => app.projects.create(object(body)));
   r('GET', '/api/projects/:id', async ({ params }) => app.projects.page(params.id));
   r('PATCH', '/api/projects/:id', async ({ params, body }) => app.projects.update(params.id, object(body)));
+  r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
+  r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
+  r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
+  r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit }));
+  r('POST', '/api/ideas', async ({ body }) => app.ideas.add(object(body)));
+  r('PATCH', '/api/ideas/:id', async ({ params, body }) => app.ideas.update(params.id, object(body)));
+  r('POST', '/api/ideas/:id/promote', async ({ params, body }) => app.ideas.promote(params.id, object(body)));
+  r('DELETE', '/api/ideas/:id', async ({ params }) => { if (!app.ideas.remove(params.id)) throw new HttpError(404, 'idea not found'); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
+  // "Your day" (src/brain/day.js): the facts at once; the optional AI phrasing separately, so the page never waits for a model
+  const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); try { return (await app.calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; } catch { return []; } };
+  r('GET', '/api/day', async () => app.days.build({ events: await todaysEvents() }));
+  r('POST', '/api/day/narrate', async ({ res }) => {
+    if (!app.settings.get('dayNarration') || !app.ai.configured()) return { narrative: null };
+    const day = await app.days.build({ events: await todaysEvents() });
+    try { return { narrative: await app.days.narrate(day, app.scheduler.client('chat'), { signal: gone(res) }) }; } catch { return { narrative: null }; }
+  });
   r('GET', '/api/review', async ({ query }) => app.reviews.build(Math.max(0, Math.min(52, Number(query.weeks) || 0))));
 
   // ---- the app lock: a lock screen (not encryption at rest, see src/core/lock.js) ----

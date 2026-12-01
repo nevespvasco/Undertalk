@@ -27,6 +27,8 @@ Hesitations (uh, um, mm-hmm…) and punctuation are dropped on both sides. The J
 | `ami-IS1009a` | AMI meeting IS1009a, headset mix (CC BY 4.0) | system | 4 | 14 min, real overlap, reference words from the manual annotations |
 | `libri-call` | Built from LibriSpeech dev-clean (CC BY 4.0) | mic + system | 1 + 3 | 5.6 min, 37 same-channel turn changes with less than 0.6 s of pause, some overlap |
 
+A European Portuguese set (`pt-pt-*`, not committed, not yet recorded) has its own page, `eval/ptpt/README.md`: `node eval/prepare.js --local-set <folder>`, `node eval/run.js --set pt-pt`, `node eval/ptpt.js`. Every run also prints the share of overlapped words and how many of them were lost or given to the wrong speaker.
+
 More AMI meetings: `node eval/prepare.js --ami IS1009a,ES2004a,TS3003a`. The AMI mirror is sometimes unavailable (HTTP 503).
 
 ## Configurations (`run.js`)
@@ -221,7 +223,20 @@ have not been measured yet; fill this table from a few recordings per platform:
 | libri-call | diarize+refine | 24.9 | 57.1 | 61.3 | 3 / 4 |
 
 - **Only a line of 2 s or more can start a speaker while recording** (`NEW_SPEAKER_MIN_SEC`, `SpeakerTracker.assign`). A shorter line that matches nobody stays unlabelled, keeps its voice print, and is placed after Stop (`Speakers.placeUnlabelled`, or the diarization/refine passes). These recordings are cut into long utterances, so the harness cannot show the effect: it exists to keep a cough or a "yeah" from making a "Speaker 5" in the live view. The scores above only say it did no harm.
-- **Not measured:** the live view itself (how often a speaker is shown that is later folded away), the display rule (`src/speakers/display.js`: five substantive lines, two voices), and names from the conversation (`src/speakers/transcript-names.js`). Both AMI and libri-call have almost nobody saying names, so naming needs a small set of written dialogues (introductions, "Thanks, George", a name in an advert, a name of somebody absent) scored for precision first: a wrong name costs more than none. That set, as a `transcript` source in `eval/naming.js`, is still to do.
+- **Not measured:** the live view itself (how often a speaker is shown that is later folded away), the display rule (`src/speakers/display.js`: five substantive lines, two voices), and names from the conversation (`src/speakers/transcript-names.js`). Both AMI and libri-call have almost nobody saying names, so naming needs a small set of written dialogues (introductions, "Thanks, George", a name in an advert, a name of somebody absent) scored for precision first: a wrong name costs more than none. That set now exists: see "Names from the transcript" below.
+
+## Names from the transcript (written dialogues)
+
+```bash
+node eval/naming.js --source transcript [--only intro-en,absent-en] [--json]
+node eval/naming.js --source transcript --llm http://127.0.0.1:11434/v1 --model <name> [--key <key>]   # a real model instead of the scripted replies
+```
+
+`eval/naming-transcripts.json` holds 11 short written calls (English and Portuguese): self-introductions, "Rui, can you take it" next to Rui's own line, a voice thanking someone (who must not get that name), a name of somebody absent, an advert and a song, two people called Alex, a prompt-injection line, and a call where nobody says a name. Each fixture has the real name per voice (`null` when nothing may be named) and a scripted model `reply`. By default the scripted replies are used, so the run is deterministic and needs no network: the replies are written to be tempting, and what is measured is `buildTranscript` + `parseNames` (the evidence checks), not a model. With `--llm` the same dialogues go to the configured server through the real prompt.
+
+Score: precision = right / (right + wrong), recall = right / (right + missed), and Cicada's right − 2 × wrong. A voice left unnamed when the dialogue names nobody is not counted.
+
+Scripted replies, first run: **6 right, 4 wrong, 1 missed, precision 60 %, recall 86 %, score −2.** The four wrong names had one cause: the evidence line was a line of **another voice** (an advert on a "?" line, "Miguel said…" beside a neighbour, "call S1 Admin") within two lines of the voice being named, and nothing asked whether that line *calls the name out*. Fix: `calledOrIntroduced` in `src/speakers/transcript-names.js` now also needs the name to be introduced by the voice itself, or said *to* somebody on a line of another voice ("Rui, can you…", "thanks, Rui"; refusal reason `not-called`). After it: **6 right, 0 wrong, 1 missed, precision 100 %, recall 86 %, score +6.** The missed one is the second Alex (the name goes to the voice with more lines, by design). Cost: a name that another voice only mentions in passing ("the news said Jerome Powell…") no longer names the neighbouring voice, which the old check allowed. The sample is 11 written dialogues, so recall on real calls is not known. `test/eval-naming.test.js` pins these numbers. Results from a real model: not run here.
 
 ## Meeting assistant (2026-11-25)
 

@@ -14,7 +14,9 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Today / Ask / Library / Setup | The four main doors in the UI (`ui/nav.js`). |
 | Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
+| Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
 | Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
+| Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
 
 ## Speech and speakers
@@ -38,6 +40,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Entity / Identity | A person (or similar) plus how we recognise them (email, voice, Discord id, name). |
 | Assertion | A decision, commitment, task, fact or idea derived from content. |
 | Promise / commitment | Something someone said they would do; may need user acceptance. |
+| Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
 | Provenance | Where a derived row came from (item, span, quote, actor, model). |
 | Edge | Typed link between entities and items (attended, mentions, …). |
 | Glossary (in-app) | Terms extracted or saved for a person/project — not this file. |

@@ -65,13 +65,16 @@ const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
+const { Tasks, promiseAdapter, obsidianAdapter } = require('../brain/tasks');
 const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
 const { Inbox } = require('../brain/inbox');
 const { Reviews } = require('../brain/review');
+const { Days } = require('../brain/day');
 const { Supersession } = require('../brain/supersede');
 const { Projects } = require('../brain/projects');
+const { Ideas } = require('../brain/ideas');
 const { Rules } = require('../brain/rules');
 const { AppLock } = require('../core/lock');
 const ocrTools = require('../importers/ocr');
@@ -254,7 +257,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // OCR for scanned PDFs, only where pdftoppm and tesseract are installed (checked once, the first time a PDF has no text)
   let ocrReady = null;
   const ocr = async (buf) => { ocrReady ??= (connectorOptions.ocrExec ? { available: true } : await ocrTools.available()); if (!ocrReady.available) throw new Error(ocrReady.reason); return ocrTools.ocrPdf(buf, { lang: settings.get('ocrLanguages'), exec: connectorOptions.ocrExec }); };
-  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, linear: pollSvc.linear }, ctx: connectorCtx });
+  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
   const tick = () => new Promise((r) => setImmediate(r));
 
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
@@ -274,6 +277,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // mail older than a year is searched by words only: embedding a whole mailbox would take hours and most of it is never asked about
   const oldMail = (kind, id) => { if (kind !== 'item') return false; const it = items.item(id); return !!it && it.kind === 'email' && it.occurredAt < Date.now() - 365 * 86_400_000; };
   ai.index = chunkIndex; ai.mayShare = mayShare; translator.mayShare = mayShare;
+  translator.terms = (id) => termsForNote({ notes, speakers, knowledge, settings, briefings, fixes: dictationFixes }, id);   // names and glossary terms are kept as written
   // Live search (src/search/live.js): one adapter per service; those that need a token are only asked when they are connected.
   const liveSearch = new LiveSearch({ db: conn, items, accessLog, ctx: Object.defineProperties({ items }, Object.getOwnPropertyDescriptors(connectorCtx)) });   // (keeps connectorCtx's lazy getters lazy)
   liveSearch.register(require('../search/adapters/gmail'));
@@ -309,6 +313,10 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
   const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
   const projects = new Projects({ db: conn, notes, items, assertions });
+  const ideas = new Ideas({ db: conn, projects, knowledge });
+  // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
+  // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
+  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });
   // Ask AI reaches the whole workspace, not only meetings (src/llm/workspace.js)
   ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar, dictations: dictationHistory };
   const supersession = new Supersession({ db: conn, assertions });
@@ -336,6 +344,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, access: accessCenter });
+  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
@@ -462,7 +471,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, reminders, briefs, inbox, actions, reviews, supersession, projects, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
