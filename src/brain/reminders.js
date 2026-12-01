@@ -33,6 +33,20 @@ class Reminders {
     return this.create({ text, dueAt: at, assertionId: a.id });
   }
 
+  // Move what is open to another time (the evening's "move to tomorrow"): an open reminder of this promise or this id is moved, else one is made.
+  defer({ assertionId = null, reminderId = null, text = '', dueAt }) {
+    if (!Number.isFinite(dueAt)) throw Object.assign(new Error('dueAt is required'), { status: 400 });
+    const row = reminderId ? this.get(reminderId) : assertionId ? this.db.prepare("SELECT id FROM reminders WHERE assertion_id = ? AND state = 'open'").get(assertionId) : null;
+    const id = row?.id;
+    if (id) {
+      this.db.prepare("UPDATE reminders SET due_at = ?, fired_at = NULL, state = 'open' WHERE id = ?").run(dueAt, id);
+      this.bus?.publish('reminders.changed', { id });
+      return this.get(id);
+    }
+    if (!String(text).trim()) throw Object.assign(new Error('nothing to move'), { status: 400 });
+    return this.create({ text, dueAt, assertionId });
+  }
+
   closeFor(assertionId) { this.db.prepare("UPDATE reminders SET state = 'done' WHERE assertion_id = ? AND state = 'open'").run(assertionId); }
 
   setState(id, state) {
