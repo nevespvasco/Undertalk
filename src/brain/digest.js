@@ -4,7 +4,7 @@
 //   2. optionally a copy in today's Obsidian daily note, between marker comments (the rest of the note is never touched)
 //   3. optionally a Slack message to yourself
 // 2 and 3 write outside the app, so each is off by default and is only ever PROPOSED as an action (src/brain/actions.js): the person reads
-// exactly what would be written or sent and approves it, every time (docs/adr/0007-morning-digest.md). Nothing here runs it.
+// exactly what would be written or sent and approves it, every time (docs/adr/0008-morning-digest.md). Nothing here runs it.
 
 const MARK_OPEN = '<!-- undertalk:day -->';
 const MARK_CLOSE = '<!-- /undertalk:day -->';

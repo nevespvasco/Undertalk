@@ -1,4 +1,4 @@
-# ADR 0007 — Morning digest: approve each time, counts in the notification
+# ADR 0008 — Morning digest: approve each time, counts in the notification
 
 - Status: accepted (2026-12-01)
 - Issue: #92

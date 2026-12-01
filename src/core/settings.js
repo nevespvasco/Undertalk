@@ -139,6 +139,7 @@ const DEFAULTS = {
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
   digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
+  myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
     enabled: true,              // use what the meeting window shows (who is speaking, who is on the call) to name the voices on the call
@@ -160,7 +161,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'translation', 'assistant', 'teleprompter']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'] };
 const MASK = '********';

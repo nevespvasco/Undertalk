@@ -113,6 +113,13 @@ class BrainReader {
     return { youOwe: all.filter((a) => me && fold(a.owner || '') === me), owedToYou: all.filter((a) => !(me && fold(a.owner || '') === me)) };
   }
 
+  // Slack and GitHub accounts come from the source of that kind: shown only when a source of that kind may be served over MCP.
+  // (Discord accounts come from meetings and are as shared as the meeting.)
+  accountFilter() {
+    const shared = new Set(this.items.sources().filter((s) => can(s, 'mcp')).map((s) => s.kind));
+    return (account) => { const platform = String(account).split(':')[0]; return !['slack', 'github'].includes(platform) || shared.has(platform); };
+  }
+
   person({ name }) {
     const key = fold(name);
     const shared = this.noteFilter();
@@ -121,10 +128,11 @@ class BrainReader {
     if (!seenIn(row)) row = this.people(name, shared).length ? this.db.prepare('SELECT e.* FROM entities e WHERE e.merged_into IS NULL AND e.name LIKE ?').all(`%${name}%`).find(seenIn) : null;
     if (!row) throw new Error('Nobody by that name.');   // also somebody met only in meetings that are not shared
     const idents = this.db.prepare('SELECT kind, value FROM entity_identities WHERE entity_id = ?').all(row.id);
+    const visible = this.accountFilter();
     const meetings = this.db.prepare(`SELECT n.id, n.title, n.created_at AS at FROM mentions m JOIN notes n ON n.id = m.note_id WHERE m.entity_id = ? GROUP BY n.id ORDER BY n.created_at DESC`).all(row.id).filter((n) => shared(n.id)).slice(0, 8).map((n) => ({ id: n.id, title: n.title, when: new Date(n.at).toISOString().slice(0, 10) }));
     const mine = new Set(this.db.prepare('SELECT note_id FROM mentions WHERE entity_id = ?').all(row.id).map((r) => r.note_id).filter(shared));
     const promises = this.accepted('commitment', 500, shared).filter((a) => fold(a.owner || '') === fold(row.name) || (a.to && fold(a.to) === fold(row.name)));
-    return { name: row.name, emails: idents.filter((i) => i.kind === 'email').map((i) => i.value), accounts: idents.filter((i) => i.kind === 'account').map((i) => i.value), alsoKnownAs: idents.filter((i) => i.kind === 'name').map((i) => i.value), recentMeetings: meetings, openPromises: promises, meetingsCount: mine.size };
+    return { name: row.name, emails: idents.filter((i) => i.kind === 'email').map((i) => i.value), accounts: idents.filter((i) => i.kind === 'account' && visible(i.value)).map((i) => i.value), alsoKnownAs: idents.filter((i) => i.kind === 'name').map((i) => i.value), recentMeetings: meetings, openPromises: promises, meetingsCount: mine.size };
   }
 
   async call(name, args = {}) {
