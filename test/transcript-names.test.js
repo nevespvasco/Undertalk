@@ -59,7 +59,7 @@ test('parseNames: unknown line, a line with no voice, a missing line, the user, 
   const b = build();
   const bad = parseNames(reply([
     { speaker: 'S1', name: 'Maria', evidence: 'L99' },
-    { speaker: 'S2', name: 'Carla', evidence: 'L7' },        // L7 has no voice id of its own, but S2 talks at L6, one line away
+    { speaker: 'S2', name: 'Carla', evidence: 'L7' },        // L7 has no voice id of its own: a name there is nobody's (an advert, a clip), even with S2 talking beside it
     { speaker: 'S1', name: 'Tiago', evidence: 'L2' },        // the user's own name
     { speaker: 'S1', name: 'Speaker 3', evidence: 'L2' },
     { speaker: 'S1', name: 'S2', evidence: 'L2' },
@@ -68,8 +68,8 @@ test('parseNames: unknown line, a line with no voice, a missing line, the user, 
     { speaker: 'ME', name: 'Zed', evidence: 'L1' },
     { speaker: 'S9', name: 'Nobody', evidence: 'L2' },
   ]), b);
-  assert.deepEqual(bad.found.map((f) => f.name), ['Carla'], 'only the one that stands: S2 speaks at L6, one line from L7');
-  assert.equal(bad.found[0].line, 7);
+  assert.deepEqual(bad.found, [], 'nothing stands');
+  assert.deepEqual(bad.refuted.filter((r) => r.name === 'Carla').map((r) => r.reason), ['not-called'], 'S2 speaks at L6, one line from L7, but L7 is no voice and does not call Carla out');
   assert.ok(!bad.found.some((f) => ['Tiago', 'Speaker 3', 'S2', 'Admin', 'Zed', 'Nobody'].includes(f.name)));
 });
 
@@ -89,7 +89,7 @@ test('parseNames refuses a name nobody said near the line: an example copied by 
 test('parseNames: the name may be spelt a little differently from the transcript (accents, one letter by ear), not a different name', () => {
   const rows = [
     { speaker: 'me', speakerId: 'm1', text: 'Obrigado Jose, e agora a Ana' },                        // L1
-    { speaker: 'them', speakerId: 's1', text: 'Sim, o Jerome Powel disse isso ontem' },               // L2
+    { speaker: 'them', speakerId: 's1', text: 'Sim, Jerome Powel, disse isso ontem' },               // L2
     { speaker: 'them', speakerId: 's2', text: 'Eu sou da equipa de vendas' },                        // L3
   ];
   const b = build(rows);
