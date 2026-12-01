@@ -9,7 +9,7 @@ const { grantColumns, grantOf } = require('../access/grants');
 
 const NATIVE = 'native';                                   // the recorder and the app's own meetings
 const MAX_TEXT = 400_000;                                  // derived text kept per item (pointer mode keeps the text for search, not the file)
-const KINDS = ['native', 'folder', 'obsidian', 'notion', 'linear', 'github', 'slack', 'discord', 'gmail', 'mbox', 'outlook', 'imap'];
+const KINDS = ['native', 'folder', 'obsidian', 'notion', 'notion-db', 'linear', 'github', 'slack', 'discord', 'gmail', 'mbox', 'outlook', 'imap'];
 
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 32);
@@ -228,6 +228,11 @@ class ItemStore {
     const rowid = this.db.prepare('SELECT rowid FROM items WHERE id = ?').get(cur.id).rowid;
     if (kind !== 'meeting') this.index(rowid, title, clipped);
     return { action: revived ? 'revived' : 'updated', item: this.item(cur.id) };
+  }
+
+  // the live items of a source that are on the user (meta.onMe is not empty): what is waiting on them in GitHub
+  onMeItems(sourceId) {
+    return this.db.prepare("SELECT * FROM items WHERE source_id = ? AND deleted_at IS NULL AND meta LIKE '%\"onMe\":[\"%'").all(sourceId).map(itemRow);
   }
 
   // the file's modified time and size, remembered so the next scan can skip it when they have not changed
