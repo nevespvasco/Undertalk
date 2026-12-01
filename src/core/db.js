@@ -847,6 +847,21 @@ const MIGRATIONS = [
   ALTER TABLE ai_runs ADD COLUMN task TEXT NOT NULL DEFAULT '';
   ALTER TABLE ai_runs ADD COLUMN code TEXT NOT NULL DEFAULT '';
   `,
+  // v37: project bindings (docs/adr/0004-project-sources.md). A binding is only a POINTER: this project, that source, and a selector inside
+  // it (a Slack channel id, a repository owner/name, a folder path, a Notion page id, a Linear team key). It reads nothing and grants
+  // nothing; removing the project or the source removes the pointer and nothing else.
+  `
+  CREATE TABLE project_bindings (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('slack', 'repo', 'folder', 'notion', 'linear')),
+    selector TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    UNIQUE (project_id, source_id, selector)
+  );
+  CREATE INDEX project_bindings_source ON project_bindings(source_id);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after
