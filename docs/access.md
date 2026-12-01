@@ -100,6 +100,11 @@ the file waits for you. Only the checkbox changes (plus `✅ date` if you use th
 the same bytes, and it is skipped, with the reason, if the note changed since Undertalk read it. Reopening the task proposes the
 reverse. Not covered: closing the GitHub or Linear issue behind a task.
 
+**Post a meeting to Slack.** A Slack source can be allowed to "Post a meeting summary to a channel". On a meeting with a summary,
+"Post to Slack…" (channel prefilled from the project's Slack binding) puts the exact message in the Inbox; approving it posts it with
+your own Slack app's bot. It never contains the transcript, and a meeting kept only on this computer is never posted, even if you approve.
+A project can ask for this proposal after each meeting is enhanced; it still waits for you.
+
 ## Other services
 
 The same five choices apply to Slack, GitHub, Discord, Notion, Linear, folders and vaults, the calendar (*everything* or *only when
