@@ -235,11 +235,20 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
       ...m.docs.filter((d) => d.occurredAt >= since).map((d) => ({ kind: 'note', id: d.id, title: d.title || '', text: `${d.title || ''}\n${d.preview || ''}`, uri: d.uri || `#/documents/${d.id}` })),
     ];
     return app.ideas.resurface({ activity, scope: { projectId: p.id } });
+    });
+  r('GET', '/api/projects/:id/overview', async ({ params }) => app.projectPages.overview(params.id));
+  r('POST', '/api/projects/:id/visit', async ({ params }) => app.projectPages.markVisit(params.id));
+  r('POST', '/api/projects/:id/status', async ({ params, res }) => {
+    if (!app.projects.get(params.id)) throw new HttpError(404, 'not found');
+    if (!app.settings.get('projectStatus') || !app.ai.configured()) return { status: null };
+    try { return { status: await app.projectPages.status(params.id, app.scheduler.client('chat'), { signal: gone(res) }) }; } catch { return { status: null }; }
   });
   r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  r('POST', '/api/inbox/project-suggestion/:id/accept', async ({ params, body }) => { const b = object(body); return app.projectSuggestions.accept(params.id, { name: b.name, keywords: Array.isArray(b.keywords) ? b.keywords.map(String) : String(b.keywords || '').split(/[,\n]+/).map((k) => k.trim()).filter(Boolean) }); });
+  r('POST', '/api/inbox/project-suggestion/:id/dismiss', async ({ params }) => { app.projectSuggestions.dismiss(params.id); return { ok: true }; });
   // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
   r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit })
     .map((i) => (i.personId ? { ...i, personName: app.knowledge.entities.summary(i.personId)?.name || '' } : i)));   // who wrote what an idea was taken from

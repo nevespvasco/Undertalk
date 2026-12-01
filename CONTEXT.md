@@ -17,6 +17,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
 | Briefing | Project or client material (PDF, Word, Markdown) the live assistant may use while recording. |
 | Your day | The facts-only morning digest at the top of Today (`src/brain/day.js`): meetings, what waits on you, what is owed, project changes, items to review. Optional AI narration cites numbered facts only. |
+| Project page | The living page of a project: what changed since your last visit, what is open, people, timeline by source, optional AI status from its facts (`src/brain/project-page.js`). |
+| Project suggestion | A project the Inbox proposes from structure that already exists (vault folders, project notes, Notion project rows, active repositories); accept, edit or dismiss (`src/brain/project-suggestions.js`). |
 | Morning digest | Your day brought to the person at a set time (`src/brain/digest.js`): a counts-only notification, plus optional *proposed* copies to the Obsidian daily note and a Slack message to themselves, each approved in the Inbox (ADR 0007). |
 | Wrap up the day | The evening view (`Days.wrapUp`, `src/brain/day.js`): done, promised today, still open (can move to tomorrow as a reminder only), decisions, meetings with no summary. Optional counts-only notification. |
 | Prompter | On-screen speaking aid driven by notes / briefings. |
