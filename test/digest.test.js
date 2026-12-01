@@ -14,7 +14,7 @@ const { tmpDir } = require('./helpers');
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 const MON = (h, m = 0) => at(2026, 11, 30, h, m);   // a Monday
 const SAT = (h) => at(2026, 11, 28, h);
-const cfg = (o = {}) => ({ enabled: true, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', ...o });
+const cfg = (o = {}) => ({ enabled: true, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '', ...o });
 
 const DAY = {
   date: MON(0), empty: false, sections: [
@@ -141,4 +141,21 @@ test('slack.post to your own member id goes to that id with the app token (simul
   await h.run(b.args, { settings: { get: () => ({ token: 'xoxb-1' }) }, fetchImpl });
   assert.equal(calls[0].body.channel, 'U012ABCDE');
   assert.equal(calls[0].auth, 'Bearer xoxb-1');
+});
+
+test('the wrap-up notification: off by default, once a day after its own time, counts only', async () => {
+  assert.equal(isDue(cfg(), MON(18), { evening: true }), false, 'off until switched on');
+  assert.equal(isDue(cfg({ wrap: true, wrapTime: '17:30' }), MON(17, 29), { evening: true }), false);
+  assert.equal(isDue(cfg({ wrap: true, wrapTime: '17:30' }), MON(19), { evening: true }), true);
+  assert.equal(isDue(cfg({ wrap: true, wrapTime: '17:30', lastWrapDay: '2026-11-30' }), MON(19), { evening: true }), false);
+  let saved = {};
+  const bus = { events: [], publish(type, data) { this.events.push({ type, data }); } };
+  const W = { empty: false, sections: [{ id: 'done', lines: [{ text: 'Secret thing' }] }, { id: 'open', lines: [{ text: 'x' }, { text: 'y' }] }] };
+  const d = new Digest({ days: { wrapUp: async () => W }, settings: { get: () => cfg({ wrap: true, ...saved }), update: (p) => Object.assign(saved, p.digest) }, bus, now: () => MON(19) });
+  await Promise.all([d.tickWrap(), d.tickWrap()]);
+  await d.tickWrap();
+  const ev = bus.events.filter((e) => e.type === 'digest.wrap-ready');
+  assert.equal(ev.length, 1);
+  assert.deepEqual(ev[0].data.counts, { done: 1, open: 2, promised: 0 });
+  assert.ok(!JSON.stringify(ev).includes('Secret'));
 });
