@@ -8,6 +8,7 @@ const { postWebhook } = require('./webhook');
 const { isLanguage } = require('../llm/languages');
 const { toMarkdown } = require('../knowledge/meeting');
 const { can } = require('../access/grants');
+const { ideaToMarkdown, noteName, searchWords } = require('./ideas-export');
 
 const err = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
 
@@ -102,6 +103,69 @@ class Integrations {
       return { target, status: r.status };
     }
     throw err('unknown target');
+  }
+
+  // ---- ideas to the vault (docs/adr/0009-ideas-to-obsidian.md) ----
+  // Writing into the vault is an outside-the-app write: off until switched on, only into the folder the person chose, and each idea only
+  // where its source allows (`can(source, 'export')`: an idea from a private Slack source stays here until that source allows export).
+  ideasVault() {
+    const c = this.settings.get('obsidian');
+    if (!c.vaultPath) throw err('Choose your Obsidian vault folder in Integrations first.', 412, 'not-configured');
+    if (!c.ideasExport) throw err('Exporting ideas to Obsidian is off. Switch it on in Integrations → Obsidian.', 403, 'off');
+    if (!c.ideasFolder) throw err('Choose the folder for ideas in your vault first (Integrations → Obsidian).', 412, 'no-folder');
+    return { vault: this.obsidian(), folder: c.ideasFolder, auto: !!c.ideasAuto };
+  }
+
+  // Why this idea may not be written now, or null.
+  ideaRefusal(idea) {
+    if (!idea.sourceRef && !idea.sourceId) return null;                              // your own words: typed, spoken
+    const src = idea.sourceId && this.app.items?.source(idea.sourceId);
+    if (!src) return 'its source is gone';
+    if (!can(src, 'export')) return 'it comes from a source you keep on this computer (change what it allows in Access)';
+    if (!this.app.ideas.visible(idea)) return 'its source no longer allows reading it';
+    return null;
+  }
+
+  // The links an idea carries into the vault: its project, topic, author, earlier ideas in its group and earlier meetings with the same words.
+  ideaContext(idea, index) {
+    const { app } = this;
+    const ctx = { fileOf: (g) => (index.get(g.id) ? require('node:path').basename(index.get(g.id)).replace(/\.md$/i, '') : noteName(g)) };
+    if (idea.projectId) ctx.project = app.projects.get(idea.projectId)?.name;
+    if (idea.topicId) ctx.topic = app.db.prepare('SELECT name FROM topics WHERE id = ?').get(idea.topicId)?.name;
+    if (idea.personId) ctx.person = app.knowledge.entities.summary(idea.personId)?.name;
+    if (idea.groupId) ctx.group = (app.ideas.group(idea.groupId)?.ideas || []).filter((g) => g.id !== idea.id && g.createdAt < idea.createdAt && !this.ideaRefusal(g));
+    const q = searchWords(idea.text);
+    ctx.meetings = !q ? [] : app.notes.search(q, 8, { any: true }).map((h) => h.note)
+      .filter((n) => (n.startedAt || n.createdAt) < idea.createdAt)
+      .filter((n) => { const s = app.items?.sourceOfNote?.(n.id); return !s || can(s, 'export', { item: app.items.forNote?.(n.id) }); })
+      .slice(0, 5).map((n) => ({ title: n.title || 'Untitled', startedAt: n.startedAt || n.createdAt }));
+    return ctx;
+  }
+
+  // Write these ideas ({ ids } or { all: true } for every open and promoted one) as notes, updating the ones written before.
+  // auto: only your own words are written without being asked; the rest waits for you to export it.
+  exportIdeas({ ids = null, all = false, auto = false } = {}) {
+    const { vault, folder } = this.ideasVault();
+    const list = all ? this.app.ideas.list({ limit: 1000 }) : [].concat(ids || []).map((id) => this.app.ideas.must(id));
+    const root = vault.root(), dir = vault.resolve(folder, root);
+    const index = vault.ideaIndex(dir);
+    const out = { exported: [], skipped: [] };
+    for (const idea of list) {
+      const why = this.ideaRefusal(idea) || (auto && (idea.sourceRef || !['typed', 'voice'].includes(idea.origin)) ? 'it is not in your own words: export it yourself' : null);
+      if (why) { out.skipped.push({ id: idea.id, reason: why }); continue; }
+      const r = vault.writeIdea(idea, ideaToMarkdown(idea, this.ideaContext(idea, index)), { folder, index });
+      out.exported.push({ id: idea.id, relPath: r.relPath, url: r.uri });
+    }
+    if (!auto && !all && ids && out.skipped.length && !out.exported.length && [].concat(ids).length === 1) throw err(`This idea was not written to Obsidian: ${out.skipped[0].reason}.`, 403, 'local-only');
+    return out;
+  }
+
+  // "Keep up to date": one idea changed. Same switches and the same grants as exportIdeas; quiet when it is off (this runs for every change).
+  async autoExportIdea(id) {
+    const c = this.settings.get('obsidian');
+    if (!c.vaultPath || !c.ideasExport || !c.ideasFolder || !c.ideasAuto) return null;
+    if (!this.app.ideas.get(id)) return null;
+    try { return this.exportIdeas({ ids: [id], auto: true }); } catch (e) { this.app.bus.publish('export.failed', { target: 'obsidian', message: e.message }); return null; }
   }
 
   // Background exports configured as automatic (after a meeting is enhanced).

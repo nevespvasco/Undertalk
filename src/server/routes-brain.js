@@ -247,6 +247,8 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // groups of alike ideas: suggested (never forced), accepted, split or dismissed; and old ideas brought back (docs/adr/0008-idea-groups.md)
   r('GET', '/api/ideas/groups', async () => ({ suggestions: await app.ideas.suggestions(), groups: app.ideas.groups() }));
   r('POST', '/api/ideas/groups', async ({ body }) => app.ideas.accept(object(body)));
+  // ideas into the Obsidian vault: off until switched on, one note per idea, updated in place (docs/adr/0009-ideas-to-obsidian.md)
+  r('POST', '/api/ideas/export', async ({ body }) => { const b = object(body); return app.integrations.exportIdeas(b.all === true ? { all: true } : { ids: Array.isArray(b.ids) ? b.ids : [] }); });
   r('POST', '/api/ideas/groups/dismiss', async ({ body }) => app.ideas.dismiss(object(body)));
   r('PATCH', '/api/ideas/groups/:id', async ({ params, body }) => app.ideas.renameGroup(params.id, object(body).title));
   r('POST', '/api/ideas/:id/split', async ({ params }) => app.ideas.split(params.id));
