@@ -200,6 +200,12 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/projects/:id', async ({ params }) => app.projects.page(params.id));
   r('PATCH', '/api/projects/:id', async ({ params, body }) => app.projects.update(params.id, object(body)));
   r('DELETE', '/api/projects/:id', async ({ params }) => { if (!app.projects.remove(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
+  // ---- ideas (src/brain/ideas.js): the person's own list, local only ----
+  r('GET', '/api/ideas', async ({ query }) => app.ideas.list({ status: query.status || undefined, projectId: query.project || undefined, topicId: query.topic || undefined, limit: query.limit }));
+  r('POST', '/api/ideas', async ({ body }) => app.ideas.add(object(body)));
+  r('PATCH', '/api/ideas/:id', async ({ params, body }) => app.ideas.update(params.id, object(body)));
+  r('POST', '/api/ideas/:id/promote', async ({ params, body }) => app.ideas.promote(params.id, object(body)));
+  r('DELETE', '/api/ideas/:id', async ({ params }) => { if (!app.ideas.remove(params.id)) throw new HttpError(404, 'idea not found'); return { ok: true }; });
   r('POST', '/api/inbox/idle/:id/dismiss', async ({ params }) => { const p = app.projects.page(params.id); app.inbox.dismissIdle(params.id, p.lastAt); return { ok: true }; });
 
   r('GET', '/api/review', async ({ query }) => app.reviews.build(Math.max(0, Math.min(52, Number(query.weeks) || 0))));
