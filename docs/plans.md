@@ -9,7 +9,7 @@ Checked against the eval: AMI and libri-call are unchanged (see `eval/README.md`
 Differences and what is left:
 - B: numbers never move while recording even when a voice is named late: the order voices were numbered in is kept per recording (`bus.live`, `displayFor`).
   The API returns `labelKind` and `displayNo` per speaker and segment, not a `shown` flag.
-- C: no new fixtures for `eval/naming.js` yet (a written set of dialogues scored for precision is still to do). Names the evidence check refuses are not stored, only the ones the user turns down.
+- C: 11 written dialogues (`eval/naming-transcripts.json`, scored by `node eval/naming.js --source transcript`) measure the precision; the first run found four wrong names, now refused by the `not-called` check (see `eval/README.md`). Names the evidence check refuses are not stored, only the ones the user turns down.
 - E: a line is skipped when it has no letters, not by language detection (no new dependency); the model returns a line already in the target language unchanged.
   Glossary terms are not passed to the translation prompt. Live translation uses only the first language chosen. Titles are not translated (only the summary).
   "Write notes in" is a setting, and the API takes a `language` per run, but the meeting page has no per-run choice. One request to the AI at a time covers lines, jobs and summaries.
