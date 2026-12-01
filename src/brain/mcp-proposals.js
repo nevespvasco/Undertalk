@@ -1,5 +1,5 @@
 'use strict';
-// Proposals from MCP clients (docs/adr/0013-mcp-proposals.md). The MCP server leaves request files (src/mcp/queue.js); this picks them up
+// Proposals from MCP clients (docs/adr/0017-mcp-proposals.md). The MCP server leaves request files (src/mcp/queue.js); this picks them up
 // while the app runs and checks each one AGAIN, as if it came from nobody: is the client switched on, is it within its rate, does what it
 // points at pass the MCP grants. What passes becomes an ordinary proposal in the Inbox (Actions.propose, so the handler's build() validates
 // the arguments exactly as for one made in the app), marked origin "mcp:<client>". Nothing here runs anything: that needs the user's approval.

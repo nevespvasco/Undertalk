@@ -125,7 +125,7 @@ class FolderConnector {
       ...common, kind: 'note', title: String(data.title || heading || base).slice(0, 300), text: body, hash: sha(buf),
       occurredAt: Number.isFinite(dated) ? dated : common.occurredAt,
       uri: this.source.kind === 'obsidian' ? `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(rel.replace(/\.(md|markdown)$/i, ''))}` : '',
-      meta: { ...common.meta, reader: READER, tags, links, ...(tasks.length ? { tasks } : {}), ...(daily ? { daily } : {}) },
+      meta: { ...common.meta, reader: READER, tags, links, ...(data.type ? { fmType: String(data.type).slice(0, 40) } : {}), ...(tasks.length ? { tasks } : {}), ...(daily ? { daily } : {}) },
     };
   }
 

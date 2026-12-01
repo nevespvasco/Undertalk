@@ -14,13 +14,14 @@ Folders & vaults → **Connect a service**. What each source may read, who may s
 
 **What the e-mail connector adds to the Inbox:** a thread where you wrote last, asked something, and nobody answered for 3 to 30 days ("No reply yet"). Nothing is sent: it can be opened, turned into a reminder, or dismissed.
 
+**Project suggestions.** The Inbox offers, calmly (no notification, at most five at a time), projects found in what is already kept: a top-level vault folder with at least 3 notes, a note whose front matter says `type: project` (for notes read after this feature; older ones need a re-read) or that is tagged `#project`, the open rows of a Notion database set as *Projects*, and a repository with at least 3 items in the last 90 days. The same name found twice (folder `Atlas`, repository `acme/atlas`) is one suggestion with both bindings. Accepting creates the project and its bindings (only the name and words can be edited); dismissing is remembered. Sources set to read nothing, paused or expired suggest nothing. Linear teams and recurring calendar events are not used yet.
 **What Slack, for me adds to the Inbox:** a message addressed to you (a DM you ticked, or a mention) that you have not answered within the window you set (48 h by default). It is a flag on the day's item (`awaitingReply`), recomputed over the last 7 days, and works at *only who and when*. Nothing is sent.
 
 **Discord data package.** Import the ZIP Discord sends when you request your data (Folders & vaults): the messages you wrote, one item per channel per day, private by default.
 
 **Scanned PDFs** are read by OCR where `pdftoppm` and `tesseract` are installed (setting `ocrLanguages`, default `por+eng`); otherwise they are kept as PDFs with no text and the note says what to install.
 
-**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server writes nothing itself: a program you switched on can only leave a *proposal* for the Inbox (`docs/mcp.md`, ADR 0013), which you approve or reject like any other.
+**Approved actions.** An action that reaches outside (a Linear issue, a webhook you set up in Integrations, or a note written into your Obsidian vault, each made from a promise you accepted) is *proposed* and waits in the Inbox with its exact text. It runs only when you approve it, with exactly what you saw. Nothing the AI reads (an e-mail, a transcript) can run one; the MCP server writes nothing itself: a program you switched on can only leave a *proposal* for the Inbox (`docs/mcp.md`, ADR 0017), which you approve or reject like any other.
 
 ## What has and has not been tested
 

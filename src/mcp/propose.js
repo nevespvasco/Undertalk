@@ -1,5 +1,5 @@
 'use strict';
-// MCP tools that PROPOSE (docs/adr/0013-mcp-proposals.md). They are absent unless the user switched the connected client on (setting
+// MCP tools that PROPOSE (docs/adr/0017-mcp-proposals.md). They are absent unless the user switched the connected client on (setting
 // `mcpProposers`, by the name the client gave when it connected). A call checks the shape and what it points at against the MCP grants,
 // then leaves a request file for the app (src/mcp/queue.js). It runs nothing and writes nothing to the database: the app turns the
 // request into an Inbox proposal "proposed by <client>", which does something only when the user approves it.

@@ -95,6 +95,8 @@ const DEFAULTS = {
     model: 'auto',              // the speech model for dictation: 'auto' (the adviser's pick, see src/asr/choice.js) or the id of an installed one
     keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
+    ideaHotkey: '',             // a second shortcut: what is said is saved to Ideas instead of typed. Empty = off (specs/idea-voice-capture)
+    ideaSaveApp: false,         // keep the title of the window an idea was said over with the idea (off: it is not even asked)
   },
   userName: '',
   userEmail: '',
@@ -113,7 +115,7 @@ const DEFAULTS = {
   askLiveSearch: true,          // when the copy kept here has little to say, Ask also searches the services that allow it (Gmail...), with the question's own words (src/search/live.js)
   redactRemote: true,           // to an AI server that is not on this computer, swap e-mail addresses, phone numbers, IBAN/card numbers, keys, codes and secret links for placeholders (src/access/redact.js)
   rerank: false,                 // let the AI server order the excerpts for a question by how well each answers it (one extra request per question)
-  mcpProposers: [],             // names of MCP clients (as they introduce themselves) that may PROPOSE tasks, reminders and actions into the Inbox; none by default (docs/adr/0013-mcp-proposals.md)
+  mcpProposers: [],             // names of MCP clients (as they introduce themselves) that may PROPOSE tasks, reminders and actions into the Inbox; none by default (docs/adr/0017-mcp-proposals.md)
   dayNarration: false,           // "Your day" on Today: an AI phrases the day's numbered facts in a few lines (off by default; only what may reach the server is given, src/brain/day.js)
   autoAssertions: true,          // after a meeting, look for decisions and commitments (each one a suggestion with its quote; nothing is accepted by itself)
   autoRemote: false,             // what runs by itself after a meeting (enhanced notes when autoSummarize, topics/terms/action items, decisions and commitments) also goes to an AI server that is NOT on this computer; off = only to a server on this computer (what the person starts by hand is not affected; names have their own speakerNamesFromTranscript)
@@ -224,6 +226,9 @@ function validate(key, value) {
       if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
       if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
       delete merged.live;   // the earlier on/off form of `typing`
+      if (typeof merged.ideaHotkey !== 'string' || merged.ideaHotkey.length > 80) merged.ideaHotkey = '';   // corrected, not refused (as above)
+      merged.ideaHotkey = merged.ideaHotkey.trim();
+      merged.ideaSaveApp = merged.ideaSaveApp === true;
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
     }

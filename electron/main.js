@@ -73,7 +73,6 @@ let prompterHidden = null;  // the recording (note id) whose teleprompter the us
 let prompterGrab = null;    // its bounds when the current drag or resize began
 let prompterSaveTimer = null;
 let quitting = false;
-let registeredHotkey = null;
 let assistantKeys = [];      // accelerators registered for the meeting assistant
 let assistantKeysFailed = ''; // what was last reported as unavailable (settings change often: say it once)
 let origin = '';
@@ -349,6 +348,7 @@ function wireEvents() {
       notify('Wrap up the day', `${c.done} done, ${c.open} still open, ${c.promised} promised today`, () => win?.webContents.executeJavaScript(`location.hash = '#/wrapup'`).catch(() => {}));
     } else if (e.type === 'dictation.state') updatePill(e.data.state);
     else if (e.type === 'dictation.partial') pillCall(`pill.text(${JSON.stringify(String(e.data.text || '').slice(-400))})`);
+    else if (e.type === 'dictation.idea') notify('Idea saved', String(e.data.text || '').slice(0, 200));
     else if (e.type === 'dictation.result' && e.data.paste && !e.data.paste.ok && e.data.text) notify('Dictation copied', e.data.paste.reason || 'The text is on your clipboard.');
     else if (e.type === 'settings') { registerHotkey().catch((err) => notify('Dictation', err.message)); registerAssistantKeys(); updateFloat(); applyPrompter(); if (e.data.keys?.includes('dictation')) prepareDictation(); }
     else if (e.type === 'recording.started' || e.type === 'recording.finalizing') { updateFloat(); applyPrompter(); }
@@ -365,42 +365,53 @@ async function toggleDictation() {
 // "hold" mode (Linux X11): the shortcut is still registered so that the focused app never receives the key, but it does nothing
 // itself; the key being down and let go comes from the platform's key listener (src/dictation/hold.js). Anywhere that cannot
 // tell, or in "toggle" mode, one press starts and the next stops.
-let hold = null;          // { listener, controller }
-let hotkeySignature = '';
-let hotkeyRun = 0;
-function stopHold() { hold?.listener.stop(); hold?.controller.reset(); hold = null; }
+// Two keys use this: the dictation key (types the words) and the idea key (saves them to Ideas, specs/idea-voice-capture). Each has its
+// own slot: what is registered, what is held, and the settings it was made from.
+const keySlots = {
+  dictation: { registered: null, hold: null, signature: '', run: 0, label: 'Dictation' },
+  idea: { registered: null, hold: null, signature: '', run: 0, label: 'Idea by voice' },
+};
+function stopHold(slot) { slot.hold?.listener.stop(); slot.hold?.controller.reset(); slot.hold = null; }
+const stopAllHolds = () => Object.values(keySlots).forEach(stopHold);
 
-async function registerHotkey() {
-  const cfg = core.settings.get('dictation');
-  const signature = cfg.enabled && cfg.hotkey ? `${cfg.hotkey}|${cfg.mode}` : '';
-  if (signature === hotkeySignature) return;   // an unrelated setting changed
-  hotkeySignature = signature;
-  const run = ++hotkeyRun;
-  if (registeredHotkey) { globalShortcut.unregister(registeredHotkey); registeredHotkey = null; }
-  stopHold();
+// accelerator: the shortcut ('' = off); mode: 'hold' | 'toggle'; driver: what the key starts and stops ({ start, stop, toggle, cancel, state })
+async function registerKey(slot, { accelerator, mode, driver }) {
+  const signature = accelerator ? `${accelerator}|${mode}` : '';
+  if (signature === slot.signature) return;   // an unrelated setting changed
+  slot.signature = signature;
+  const run = ++slot.run;
+  if (slot.registered) { globalShortcut.unregister(slot.registered); slot.registered = null; }
+  stopHold(slot);
   if (!signature) return;
   // Linux X11: the shortcut belongs to the key helper in both modes (hold to talk, or press to start and press to stop). A
   // global shortcut registered by Electron keeps the whole keyboard for as long as the key is down, so text typed for the
   // person meanwhile (Ctrl+V) never reached their window; the helper takes the key and gives the keyboard straight back.
   if (core.platform.keys) {
-    const keysyms = toKeysyms(cfg.hotkey);
+    const keysyms = toKeysyms(accelerator);
     const names = keysyms ? [keysyms.key, ...keysyms.mods.flat(), 'Escape'] : [];
     const codes = keysyms ? await core.platform.keys.codes(names) : null;
-    if (run !== hotkeyRun) return;   // the settings changed again while the helper answered
+    if (run !== slot.run) return;   // the settings changed again while the helper answered
     if (codes && codes.every((c) => c > 0)) {
       const mods = []; let at = 1;
       for (const g of keysyms.mods) { mods.push(codes.slice(at, at + g.length)); at += g.length; }
-      const controller = new HoldController({ dictation: core.dictation, mode: cfg.mode === 'hold' ? 'hold' : 'toggle', codes: { key: [codes[0]], mods, cancel: [codes.at(-1)] }, onError: (e) => notify('Dictation', e.message) });
-      hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev), { grab: { code: codes[0], mask: modMask(keysyms) } }) };
+      const controller = new HoldController({ dictation: driver, mode: mode === 'hold' ? 'hold' : 'toggle', codes: { key: [codes[0]], mods, cancel: [codes.at(-1)] }, onError: (e) => notify(slot.label, e.message) });
+      slot.hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev), { grab: { code: codes[0], mask: modMask(keysyms) } }) };
       return;
     }
-    if (cfg.mode === 'hold') notify('Dictation', `Hold-to-talk cannot use ${cfg.hotkey}; press once to start and again to stop.`);
+    if (mode === 'hold') notify(slot.label, `Hold-to-talk cannot use ${accelerator}; press once to start and again to stop.`);
   }
-  const onPress = toggleDictation;
   try {
-    if (globalShortcut.register(cfg.hotkey, onPress)) registeredHotkey = cfg.hotkey;
-    else { stopHold(); notify('Dictation', `Could not register ${cfg.hotkey}. Another app (or this desktop session) may own it.`); }
-  } catch (e) { stopHold(); notify('Dictation', `Invalid shortcut ${cfg.hotkey}`); }
+    if (globalShortcut.register(accelerator, () => driver.toggle().catch((e) => notify(slot.label, e.message)))) slot.registered = accelerator;
+    else { stopHold(slot); notify(slot.label, `Could not register ${accelerator}. Another app (or this desktop session) may own it.`); }
+  } catch (e) { stopHold(slot); notify(slot.label, `Invalid shortcut ${accelerator}`); }
+}
+
+async function registerHotkey() {
+  const cfg = core.settings.get('dictation');
+  await registerKey(keySlots.dictation, { accelerator: cfg.enabled && cfg.hotkey ? cfg.hotkey : '', mode: cfg.mode, driver: core.dictation });
+  // the idea key: off until a shortcut is set, and never the same as the dictation key
+  const idea = cfg.enabled && cfg.ideaHotkey && cfg.ideaHotkey !== cfg.hotkey ? cfg.ideaHotkey : '';
+  await registerKey(keySlots.idea, { accelerator: idea, mode: cfg.mode, driver: core.dictation.as('idea') });
 }
 
 // ---- meeting assistant: global shortcuts (src/assistant/hotkeys.js plans them; only while the assistant is switched on) ----
@@ -758,7 +769,7 @@ async function smoke() {
 
 async function shutdown() {
   globalShortcut.unregisterAll();
-  stopHold();
+  stopAllHolds();
   hideFloat();
   hidePrompter();
   // quick: the note is finished before the database closes; the long speaker pass is left to a job at the next start

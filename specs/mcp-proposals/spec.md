@@ -2,7 +2,7 @@
 
 - Status: in progress (Inbox card and Access panel not yet checked in a running Electron app)
 - Owner: —
-- Related: issue #109 (part of #74), `docs/adr/0013-mcp-proposals.md` (defaults need a human decision), `src/mcp/propose.js`, `src/mcp/queue.js`, `src/brain/mcp-proposals.js`, `src/brain/actions-local.js`, `docs/mcp.md`
+- Related: issue #109 (part of #74), `docs/adr/0017-mcp-proposals.md` (defaults need a human decision), `src/mcp/propose.js`, `src/mcp/queue.js`, `src/brain/mcp-proposals.js`, `src/brain/actions-local.js`, `docs/mcp.md`
 
 ## Goal
 
@@ -28,7 +28,7 @@ A program connected over MCP can suggest a task, a reminder or an action. The su
 
 ## Constraints
 
-- Privacy / access: ADR 0013; no new path out, no run without approval.
+- Privacy / access: ADR 0017; no new path out, no run without approval.
 - Platforms: file modes 0600/0700 are POSIX; on Windows they are ignored (not tried there).
 - Performance / size: 16 KB per request, 50 waiting.
 

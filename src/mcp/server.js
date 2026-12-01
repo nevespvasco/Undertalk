@@ -1,7 +1,7 @@
 'use strict';
 // A Model Context Protocol server over stdio (newline-delimited JSON-RPC 2.0), READ-ONLY: other tools (Claude Code, Claude Desktop,
 // Cursor, a launcher) can ask your brain a question. It opens the database read-only, so it can never change anything (the only thing
-// it can leave behind is a proposal file for a client the user switched on, which the app shows in the Inbox: docs/adr/0013), and it never
+// it can leave behind is a proposal file for a client the user switched on, which the app shows in the Inbox: docs/adr/0017), and it never
 // shows anything from a source marked private: whoever is on the other end may be a remote model. Only what is accepted counts:
 // commitments and decisions you did not accept are not shared.
 const { DatabaseSync } = require('node:sqlite');
