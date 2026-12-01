@@ -91,7 +91,7 @@ async function channelsOf(ctx, { memberOnly = false } = {}) {
   return memberOnly ? known.filter((c) => c.is_member !== false) : known;
 }
 
-async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now = () => Date.now() }) {
+async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now = () => Date.now(), app = null }) {
   const token = settings.get('slack').token;
   if (!token) throw Object.assign(new Error('Add a Slack token first.'), { permanent: true });
   const blocked = blockedReason(source, now());
@@ -146,6 +146,9 @@ async function sync({ source, items, settings, fetchImpl, bases = {}, sleep, now
   } finally {
     items.updateSource(source.id, { config: cursorPatch(cursors, level) });      // what was read stays read, even when a rate limit stopped the run
   }
+  // messages you reacted to with the idea emoji become ideas (off by default; its own read, never breaks the channel sync)
+  const ideas = await require('./slack-ideas').capture({ source, settings, ideas: app?.ideas, entities: app?.knowledge?.entities, fetchImpl, bases, sleep, now });
+  if (ideas) out.ideas = ideas;
   return out;
 }
 

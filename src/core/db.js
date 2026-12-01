@@ -904,6 +904,21 @@ const MIGRATIONS = [
   `
   ALTER TABLE ideas ADD COLUMN source_app TEXT NOT NULL DEFAULT '';
   `,
+  // v40: where an idea came from (docs/adr/0007-ideas-from-slack.md). source_ref is the stable key of the thing it was taken from
+  // (slack:<source>:<channel>:<ts>), unique so that reading the same reaction twice is one idea; source_uri opens it, source_label names
+  // it (#channel), source_context is the thread parent, source_state is '' or 'reaction-removed'. person_id is whoever wrote it.
+  // Deleting the source or the person never deletes the idea.
+  `
+  ALTER TABLE ideas ADD COLUMN source_id TEXT REFERENCES sources(id) ON DELETE SET NULL;
+  ALTER TABLE ideas ADD COLUMN source_ref TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_uri TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_label TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_context TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN source_state TEXT NOT NULL DEFAULT '';
+  ALTER TABLE ideas ADD COLUMN person_id TEXT REFERENCES entities(id) ON DELETE SET NULL;
+  CREATE UNIQUE INDEX ideas_source_ref ON ideas(source_ref) WHERE source_ref <> '';
+  CREATE INDEX ideas_source ON ideas(source_id);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

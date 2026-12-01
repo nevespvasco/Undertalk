@@ -16,8 +16,8 @@ const personKey = (name) => kp.fold(String(name || '').trim()).replace(/\s+/g, '
 const PLACEHOLDER = /^(speaker|orador|room speaker|them|me|unknown)( \d+)?$/;
 const isPlaceholder = (key) => !key || PLACEHOLDER.test(key);
 const normEmail = (e) => String(e || '').trim().toLowerCase();
-// a platform account: 'discord:123456' (platform id, a colon, the account's id on it); anything else is no account
-const normAccount = (a) => { const m = /^([a-z0-9-]{1,24}):([\w.@-]{1,120})$/i.exec(String(a || '').trim()); return m ? `${m[1].toLowerCase()}:${m[2]}` : ''; };
+// a platform account: 'discord:123456' (platform id, a colon, the account's id on it; Slack's is slack:<team>:<user>); anything else is no account
+const normAccount = (a) => { const m = /^([a-z0-9-]{1,24}):([\w.@:-]{1,120})$/i.exec(String(a || '').trim()); return m ? `${m[1].toLowerCase()}:${m[2]}` : ''; };
 const newId = () => `ent_${crypto.randomBytes(6).toString('hex')}`;
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
