@@ -11,7 +11,9 @@ const newId = () => `id_${crypto.randomBytes(6).toString('hex')}`;
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
 const row = (r) => r && ({
   id: r.id, text: r.text, origin: r.origin, status: r.status, projectId: r.project_id, topicId: r.topic_id,
-  promotedKind: r.promoted_kind, promotedTo: r.promoted_to, sourceApp: r.source_app || '', createdAt: r.created_at, updatedAt: r.updated_at,
+  promotedKind: r.promoted_kind, promotedTo: r.promoted_to, sourceApp: r.source_app || '',
+  sourceId: r.source_id || null, sourceRef: r.source_ref || '', sourceUri: r.source_uri || '', sourceLabel: r.source_label || '', sourceContext: r.source_context || '',
+  sourceState: r.source_state || '', personId: r.person_id || null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 class Ideas {
@@ -41,6 +43,30 @@ class Ideas {
       .run(id, t, origin, projectId || null, topicId || null, String(sourceApp || '').slice(0, 200), at, at);
     return this.get(id);
   }
+
+  // An idea taken from somewhere else (a Slack message you reacted to). `ref` is the stable key of what it was taken from: asking
+  // again for the same one returns the idea that exists (and, if it was marked "reaction removed", clears the mark) instead of a new one.
+  addFromSource({ text, origin, ref, sourceId = null, uri = '', label = '', context = '', personId = null } = {}) {
+    const t = String(text || '').trim().slice(0, 2000);
+    if (!t) throw err('An idea needs some text.');
+    if (!ORIGINS.includes(origin)) throw err(`origin must be one of ${ORIGINS.join(', ')}`);
+    if (!ref) throw err('A source idea needs the key of what it came from.');
+    const had = this.db.prepare('SELECT id, source_state FROM ideas WHERE source_ref = ?').get(ref);
+    if (had) {
+      if (had.source_state) this.db.prepare("UPDATE ideas SET source_state = '', updated_at = ? WHERE id = ?").run(this.now(), had.id);
+      return { idea: this.get(had.id), created: false };
+    }
+    const id = newId(), at = this.now();
+    this.db.prepare(`INSERT INTO ideas (id, text, origin, source_id, source_ref, source_uri, source_label, source_context, person_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, t, origin, sourceId, ref, String(uri).slice(0, 500), String(label).slice(0, 120), String(context).slice(0, 400), personId, at, at);
+    return { idea: this.get(id), created: true };
+  }
+
+  // The ideas taken from one source that are still marked as backed by their source (not "reaction removed").
+  fromSource(sourceId) { return this.db.prepare("SELECT * FROM ideas WHERE source_id = ? AND source_ref <> '' AND source_state = ''").all(sourceId).map(row); }
+
+  // The source no longer backs the idea (the reaction was removed). The idea itself, its text and its links stay.
+  markSource(id, state) { this.db.prepare('UPDATE ideas SET source_state = ?, updated_at = ? WHERE id = ?').run(String(state || '').slice(0, 40), this.now(), id); return this.get(id); }
 
   checkLinks({ projectId, topicId }) {
     if (projectId && !this.projects.get(projectId)) throw err('That project does not exist.');
