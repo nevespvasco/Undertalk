@@ -1,8 +1,8 @@
 'use strict';
-// What the built-in text AI is made of (ADR 0007): the `llama-server` program from llama.cpp (MIT) and one GGUF model. Both are
+// What the built-in text AI is made of (ADR 0010): the `llama-server` program from llama.cpp (MIT) and one GGUF model. Both are
 // downloaded on request, checked against the SHA-256 pinned here, and stored under the app's data folder. Pure data.
 //
-// Only Linux x64 was exercised when this was written (ADR 0007, "Not measured"): the macOS and Windows entries are the
+// Only Linux x64 was exercised when this was written (ADR 0010, "Not measured"): the macOS and Windows entries are the
 // official release archives of the same build, pinned by digest, and are untested on those systems.
 
 const BUILD = 'b12900';
@@ -23,7 +23,7 @@ const runtimeFor = (platform = process.platform, arch = process.arch) => {
   return r ? { ...r, build: BUILD, url: `${REL}/${r.file}` } : null;
 };
 
-// ramMB: resident memory with the default context (16,384 tokens), measured in the spike (ADR 0007), rounded up.
+// ramMB: resident memory with the default context (16,384 tokens), measured in the spike (ADR 0010), rounded up.
 const HF = 'https://huggingface.co/bartowski';
 const TEXT_MODELS = [
   {

@@ -438,7 +438,7 @@ function createRoutes(app) {
   add('POST', '/api/models/:id/cancel', async ({ params }) => { app.models.cancel(params.id); return { ok: true }; });
   add('DELETE', '/api/models/:id', async ({ params }) => { app.models.remove(params.id); return { ok: true }; });
 
-  // the built-in text AI (src/llm/builtin, ADR 0007): the catalog next to the speech models, download, removal, speed
+  // the built-in text AI (src/llm/builtin, ADR 0010): the catalog next to the speech models, download, removal, speed
   add('GET', '/api/textai', async () => ({ models: app.textModels.list(), runtime: app.textRuntime.status(), supported: app.textModels.supported(), freeMemMB: Math.round(os.freemem() / 1048576) }));
   add('POST', '/api/textai/:id/install', async ({ params }) => {
     if (!app.textModels.entry(params.id)) throw new HttpError(404, 'unknown model');

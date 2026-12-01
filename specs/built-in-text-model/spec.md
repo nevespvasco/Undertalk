@@ -2,7 +2,7 @@
 
 - Status: in progress (#80 done; the "Built-in" provider is #81)
 - Owner: —
-- Related: issues #79, #80, #81 (part of #67), `docs/adr/0007-built-in-text-model.md`
+- Related: issues #79, #80, #81 (part of #67), `docs/adr/0010-built-in-text-model.md`
 
 ## Goal
 
