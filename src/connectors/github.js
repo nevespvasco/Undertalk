@@ -72,7 +72,7 @@ function issueItem(repo, it, comments = [], { metadataOnly = false } = {}) {
   return {
     externalId: `${repo}#${it.number}`, kind: 'issue', title: `${isPr ? 'PR' : 'Issue'} #${it.number} ${it.title}`, text, uri: it.html_url || '',
     occurredAt: ghTime(it.updated_at) || ghTime(it.created_at), metaInHash: true,
-    meta: { repo, number: it.number, state: it.state, pr: isPr, author: it.user?.login || '', labels: (it.labels || []).map((l) => l.name || l).slice(0, 10), assignees: (it.assignees || []).map((a) => a.login), updatedAt: it.updated_at, ...(metadataOnly ? { metadataOnly: true } : {}) },
+    meta: { repo, number: it.number, state: it.state, pr: isPr, ...(isPr && it.pull_request?.merged_at ? { merged: true } : {}), author: it.user?.login || '', labels: (it.labels || []).map((l) => l.name || l).slice(0, 10), assignees: (it.assignees || []).map((a) => a.login), updatedAt: it.updated_at, ...(metadataOnly ? { metadataOnly: true } : {}) },
   };
 }
 
