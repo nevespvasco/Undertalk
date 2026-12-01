@@ -22,7 +22,7 @@ src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSO
 src/brain/               what the app does with what it knows; `actions*.js` are the proposals that reach outside (approved one by one), `writes.js` / `vault-write.js` the shared write helpers (docs/adr/0011-writes-outside-the-app.md)
 src/integrations/       Notion, Linear, Obsidian, webhooks, and the service that sends meetings out / brings them in
 src/meetings/           iCalendar parser (RRULE/TZ/overrides), Google Calendar (OAuth loopback + PKCE), meeting detector
-src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations)
+src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations); a second key saves what is said to Ideas instead of typing it (`Dictation.as('idea')`, docs/adr/0006-idea-voice-capture.md)
 src/platform/           per-OS adapters (table below)
 ui/                     the interface (vanilla ES modules, no build step): app shell, views/, ⌘K palette, i18n (en, pt);
                         navigation = four doors (Today, Ask, Library, Setup) in ui/nav.js, each page behind exactly one
