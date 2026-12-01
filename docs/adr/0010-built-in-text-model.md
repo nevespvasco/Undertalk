@@ -1,4 +1,4 @@
-# ADR 0007 — Built-in text model: llama.cpp sidecar + Qwen3-4B-Instruct-2507
+# ADR 0010 — Built-in text model: llama.cpp sidecar + Qwen3-4B-Instruct-2507
 
 - Status: accepted (2026-12-01)
 - Issue: #79 (spike). Built by #80 (download and run) and #81 (the "Built-in" provider). Part of #67.

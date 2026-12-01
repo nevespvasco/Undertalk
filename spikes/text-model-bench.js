@@ -1,5 +1,5 @@
 'use strict';
-// Throwaway spike for ADR 0007 (#79): time and eyeball candidate GGUF models behind llama-server.
+// Throwaway spike for ADR 0010 (#79): time and eyeball candidate GGUF models behind llama-server.
 // usage: node spikes/text-model-bench.js <llama-server> <model.gguf> [ctx=16384] [threads]
 // Writes the model's answers to stdout as markdown, plus a JSON line of numbers. Nothing here ships.
 const { spawn } = require('node:child_process');
