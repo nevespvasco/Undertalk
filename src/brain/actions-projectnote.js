@@ -1,5 +1,5 @@
 'use strict';
-// Keep a project note up to date, in an Obsidian vault or on a Notion page (docs/adr/0008-writes-outside-the-app.md, issue #103).
+// Keep a project note up to date, in an Obsidian vault or on a Notion page (docs/adr/0011-writes-outside-the-app.md, issue #103).
 // Two actions, same rules as src/brain/actions.js: proposed with the exact change, run only when approved, off unless the source's grant
 // lists the kind AND the project has a note target (Projects.setNote). Only a marked block is managed: between
 // `<!-- undertalk:project -->` and `<!-- /undertalk:project -->` in Markdown, or one callout block on the Notion page. The rest is never touched.

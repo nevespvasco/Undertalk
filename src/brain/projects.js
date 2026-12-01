@@ -85,7 +85,7 @@ class Projects {
     return { docIds: [...docs.keys()], meetingIds: [...meetingIds] };
   }
 
-  // ---- the project note (docs/adr/0008-writes-outside-the-app.md): where Undertalk may keep ONE marked block up to date, if you approve each
+  // ---- the project note (docs/adr/0011-writes-outside-the-app.md): where Undertalk may keep ONE marked block up to date, if you approve each
   // update. No row = off. Choosing a place changes nothing anywhere; the source's grant and each approval decide what is ever written. ----
   note(projectId) {
     const r = this.db.prepare('SELECT * FROM project_notes WHERE project_id = ?').get(projectId);

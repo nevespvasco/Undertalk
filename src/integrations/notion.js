@@ -288,6 +288,17 @@ class NotionClient {
     return (res?.results || []).map((r) => ({ id: r.id, kind: r.object, title: titleOf(r), url: r.url, lastEdited: r.last_edited_time }));
   }
 
+  // Databases the integration can see (read-only), for the picker of a database source.
+  async databases(query = '') {
+    const res = await this.request('POST', '/search', { query: String(query || ''), filter: { property: 'object', value: 'database' }, page_size: 25 });
+    return (res?.results || []).map((r) => ({ id: r.id, title: titleOf(r), url: r.url, lastEdited: r.last_edited_time }));
+  }
+
+  database(id) { return this.request('GET', `/databases/${id}`); }
+
+  // One page of rows (POST /databases/:id/query). body: { filter, sorts, start_cursor, page_size }
+  queryDatabase(id, body = {}) { return this.request('POST', `/databases/${id}/query`, body); }
+
   async createPage({ parentId, parentKind = 'page', title, markdown, icon } = {}) {
     if (!parentId) throw new NotionError('Pick a Notion page or database to export into.', { code: 'no-parent' });
     const name = plainRich(String(title || '').trim() || 'Untitled');

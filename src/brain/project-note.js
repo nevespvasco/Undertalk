@@ -1,5 +1,5 @@
 'use strict';
-// The managed block of a project note (docs/adr/0008-writes-outside-the-app.md). Undertalk owns the text between two markers and
+// The managed block of a project note (docs/adr/0011-writes-outside-the-app.md). Undertalk owns the text between two markers and
 // nothing else: the rest of the note, byte for byte, is the person's. Pure functions, no files and no network here.
 const START = '<!-- undertalk:project -->';
 const END = '<!-- /undertalk:project -->';

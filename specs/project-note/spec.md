@@ -2,7 +2,7 @@
 
 - Status: done
 - Owner: —
-- Related: [ADR 0008](../../docs/adr/0008-writes-outside-the-app.md), [ADR 0004](../../docs/adr/0004-project-sources.md), issue #103, `docs/access.md`
+- Related: [ADR 0011](../../docs/adr/0011-writes-outside-the-app.md), [ADR 0004](../../docs/adr/0004-project-sources.md), issue #103, `docs/access.md`
 
 ## Goal
 
@@ -11,7 +11,7 @@ with the project's meetings, decisions, open promises and people, and every upda
 
 ## Done when
 
-- [x] ADR 0008 covers writing to the vault and to Notion; defaults: off per project and per source, one approval per update, no standing "keep updated" rule.
+- [x] ADR 0011 covers writing to the vault and to Notion; defaults: off per project and per source, one approval per update, no standing "keep updated" rule.
 - [x] No target chosen = off. A target is chosen on the project page (`PUT /api/projects/:id/note`); the source's grant must also list `vault.projectNote` / `notion.projectNote` (access sheet).
 - [x] Only the block between `<!-- undertalk:project -->` and `<!-- /undertalk:project -->` changes in Markdown; byte-for-byte tests with CRLF, a byte-order mark, no trailing newline, text after the block; damaged or duplicated markers are refused.
 - [x] Notion: one callout block titled "Undertalk · name" is managed; the rest of the page is untouched (tested against a fake Notion).
@@ -25,7 +25,7 @@ with the project's meetings, decisions, open promises and people, and every upda
 
 ## Out of scope
 
-- A schedule or "keep updated" rule that approves by itself (rejected in ADR 0008).
+- A schedule or "keep updated" rule that approves by itself (rejected in ADR 0011).
 - Reading the note back, or AI wording; two-way sync.
 - A refresh when the remote Notion block was deleted by hand: stop and choose the page again.
 

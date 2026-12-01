@@ -899,7 +899,7 @@ const MIGRATIONS = [
   CREATE INDEX ideas_project ON ideas(project_id);
   CREATE INDEX ideas_topic ON ideas(topic_id);
   `,
-  // v39: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0008-writes-outside-the-app.md). No row = off, which
+  // v39: where a project's note is kept up to date (src/brain/project-note.js, docs/adr/0011-writes-outside-the-app.md). No row = off, which
   // is the default. target says Obsidian (path: a vault-relative .md file) or Notion (path: a page id). block_id and last_sig are what
   // the last approved write left: the Notion callout we manage, a hash of what it says and the lines it said (facts the app already holds, kept so
   // the next proposal can show what changes and an undo can put it back without asking Notion).

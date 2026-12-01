@@ -40,7 +40,7 @@ const bindingsPanel = (p, sources) => {
     : `<div class="small muted mt-s">${t('Connect a source first (Slack, GitHub, a folder, Notion or Linear).')}</div>`}</section>`;
 };
 
-// Keep one marked block of a note up to date (docs/adr/0008-writes-outside-the-app.md). Off until a place is chosen; each update waits in the Inbox.
+// Keep one marked block of a note up to date (docs/adr/0011-writes-outside-the-app.md). Off until a place is chosen; each update waits in the Inbox.
 const NOTE_KINDS = { obsidian: 'obsidian', folder: 'obsidian', notion: 'notion' };
 const notePanel = (note, sources) => {
   const opts = sources.filter((s) => NOTE_KINDS[s.kind]);

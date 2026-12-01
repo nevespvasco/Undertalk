@@ -92,7 +92,7 @@ Inbox's “No reply yet”, a thread), “Email the recap…” on a meeting, an
 **one** action for all the threads it finds, never one card each. Slack, GitHub, Discord, Notion and Linear have their own actions
 (post, comment, open an issue, create a page) under the same approval.
 
-**Writes to your own files and channels (ADR 0008).** Some actions change something outside the app that was not made by it. They are
+**Writes to your own files and channels (ADR 0011).** Some actions change something outside the app that was not made by it. They are
 off for every source until you tick them in that source's access sheet, each single one waits in the Inbox with the exact change shown
 (for a vault, the old line and the new one), none can be made automatic, and each is written to the access log (where, never the words).
 Today: **Tick a task in a note** (Obsidian vault or folder): when you tick a task on the Tasks page, a proposal to tick the same line in

@@ -1,5 +1,5 @@
 'use strict';
-// Keep a project note up to date in Obsidian or Notion (specs/project-note/spec.md, docs/adr/0008-writes-outside-the-app.md): a marked
+// Keep a project note up to date in Obsidian or Notion (specs/project-note/spec.md, docs/adr/0011-writes-outside-the-app.md): a marked
 // block only, proposed with the exact change, off by default per project and per source, nothing private to Notion. Notion is a fake.
 const test = require('node:test');
 const assert = require('node:assert/strict');

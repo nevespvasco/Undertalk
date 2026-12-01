@@ -20,6 +20,16 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/sources', async () => app.sources.view());
   // the services that can be connected (GitHub, Slack, Discord, Gmail, Notion and Linear polling) and whether each has its token or sign-in
   r('GET', '/api/services', async () => Object.values(app.sources.services).map((v) => ({ kind: v.kind, ready: !!v.ready(app.sources.ctx), everyMin: Math.round(v.every / 60000) })));
+  // Notion databases the integration can see, and one database's properties (for mapping them): read-only
+  r('GET', '/api/notion/databases', async ({ query }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    return app.integrations.notion().databases(query.q || '');
+  });
+  r('GET', '/api/notion/databases/:id', async ({ params }) => {
+    if (!app.sources.ctx.settings.get('notion').token) throw new HttpError(412, 'Connect Notion first.');
+    const db = await app.integrations.notion().database(params.id);
+    return { id: db.id, title: require('../integrations/notion').titleOf(db), properties: Object.entries(db.properties || {}).map(([name, p]) => ({ name, type: p.type, ...(p.status ? { options: p.status.options?.map((o) => o.name) } : p.select ? { options: p.select.options?.map((o) => o.name) } : {}) })) };
+  });
   r('POST', '/api/sources', async ({ body }) => {
     const { service } = object(body);
     const grant = body.grant && typeof body.grant === 'object' ? object(body.grant) : {};   // the access sheet's answers (src/access/grants.js)
@@ -131,6 +141,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
 
   // ---- people: merge proposals, merge, undo ----
+  // "These accounts are me": the user's own Slack and GitHub accounts, found from the tokens; the user confirms which are theirs
+  r('GET', '/api/me/accounts', async () => ({ ...(await app.myAccounts.detect()), saved: app.settings.get('myAccounts').accounts }));
+  r('POST', '/api/me/accounts', async ({ body }) => app.myAccounts.confirm(Array.isArray(object(body).accounts) ? object(body).accounts.map(String) : []));
   r('GET', '/api/people/proposals', async () => app.entities.proposals());
   r('POST', '/api/people/proposals/:id/:decision', async ({ params }) => app.entities.decide(Number(params.id), params.decision));
   r('POST', '/api/entities/:id/merge', async ({ params, body }) => app.entities.merge(params.id, String(object(body).into || '')));
@@ -221,7 +234,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('GET', '/api/projects/:id/bindings', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return app.projects.bindings(params.id); });
   r('POST', '/api/projects/:id/bindings', async ({ params, body }) => app.projects.bind(params.id, object(body)));
   r('DELETE', '/api/projects/:id/bindings/:bid', async ({ params }) => { if (!app.projects.unbind(params.id, params.bid)) throw new HttpError(404, 'not found'); return { ok: true }; });
-  // where the project's note is kept up to date (off until set); the update itself is a proposal in the Inbox (docs/adr/0008-writes-outside-the-app.md)
+  // where the project's note is kept up to date (off until set); the update itself is a proposal in the Inbox (docs/adr/0011-writes-outside-the-app.md)
   r('GET', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); const n = app.projects.note(params.id); return n && { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
   r('PUT', '/api/projects/:id/note', async ({ params, body }) => { const n = app.projects.setNote(params.id, object(body)); return { projectId: n.projectId, target: n.target, sourceId: n.sourceId, path: n.path }; });
   r('DELETE', '/api/projects/:id/note', async ({ params }) => { if (!app.projects.clearNote(params.id)) throw new HttpError(404, 'not found'); return { ok: true }; });
