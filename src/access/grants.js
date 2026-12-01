@@ -10,6 +10,7 @@
 // treats it as local), 'any' (a server the person chose; it is redacted first where the caller supports it).
 // An item may override its source's ai_reach (items.ai_reach) to keep one thread local while it stays searchable.
 const { isThisComputer } = require('../core/policy');
+const { WRITE_KINDS } = require('../brain/writes');
 
 const READ_LEVELS = ['none', 'metadata', 'part', 'all'];
 const AI_REACH = ['local', 'ask', 'any'];
@@ -80,7 +81,7 @@ function grantColumns(patch = {}) {
   if ('filter' in patch) { if (!patch.filter || typeof patch.filter !== 'object' || Array.isArray(patch.filter)) bad('filter must be an object'); out.filter = JSON.stringify(patch.filter); }
   const kinds = (v, name) => { if (!Array.isArray(v) || v.some((k) => typeof k !== 'string' || !/^[a-z]+\.[a-zA-Z]+$/.test(k))) bad(`${name} must be a list of action kinds`); return JSON.stringify([...new Set(v)].slice(0, 20)); };
   if ('actions' in patch) out.actions = kinds(patch.actions, 'actions');
-  if ('autoActions' in patch) out.auto_actions = kinds(patch.autoActions, 'autoActions');
+  if ('autoActions' in patch) { const auto = JSON.parse(kinds(patch.autoActions, 'autoActions')); const w = auto.find((k) => WRITE_KINDS.has(k)); if (w) bad(`${w} changes something outside Undertalk, so it is never automatic: each one waits for your approval`); out.auto_actions = JSON.stringify(auto); }
   if ('liveSearch' in patch) out.live_search = patch.liveSearch ? 1 : 0;
   if ('mcp' in patch) out.mcp = patch.mcp ? 1 : 0;
   if ('retentionDays' in patch) { const n = Number(patch.retentionDays); if (!Number.isInteger(n) || n < 0 || n > 3650) bad('retentionDays must be 0 to 3650'); out.retention_days = n; }

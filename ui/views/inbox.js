@@ -30,15 +30,16 @@ const card = (c) => {
   if (c.type === 'action') {
     const a = c.args || {};
     // what exactly will happen: a message (to, subject, text), a change to many threads, or the plain text the other services take
-    const shown = a.body !== undefined && a.to ? `${t('To')}: ${(a.to || []).join(', ')}${a.cc?.length ? `\n${t('Cc')}: ${a.cc.join(', ')}` : ''}\n${t('Subject')}: ${a.subject || ''}\n\n${a.body}`
+    const shown = a.preview ? a.preview
+      : a.body !== undefined && a.to ? `${t('To')}: ${(a.to || []).join(', ')}${a.cc?.length ? `\n${t('Cc')}: ${a.cc.join(', ')}` : ''}\n${t('Subject')}: ${a.subject || ''}\n\n${a.body}`
       : a.threads ? `${a.add?.length ? `${t('Add')}: ${a.add.join(', ')}${a.create ? ` ${t('(creates the label if it is missing)')}` : ''}\n` : ''}${a.remove?.length ? `${t('Remove')}: ${a.remove.join(', ')}\n` : ''}\n${a.threads.slice(0, 30).map((x) => `• ${x.title}`).join('\n')}${a.threads.length > 30 ? `\n${t('… {n} more', { n: a.threads.length - 30 })}` : ''}`
       : `${a.title || ''}${a.description ? `\n\n${a.description}` : a.text ? `\n\n${a.text}` : a.payload ? `\n\n${JSON.stringify(a.payload, null, 2)}` : ''}`;
-    const verbOk = c.kind === 'gmail.send' ? t('Approve and send') : c.kind === 'gmail.draft' ? t('Approve and save the draft') : t('Approve and do it');
-    return `<div class="card inbox-card" data-id="${c.id}" data-type="action"><div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
+    const verbOk = c.kind.startsWith('vault.') ? t('Approve and change the note') : c.kind === 'gmail.send' ? t('Approve and send') : c.kind === 'gmail.draft' ? t('Approve and save the draft') : t('Approve and do it');
+    return `<div class="card inbox-card" data-id="${c.id}" data-type="action"><div class="xsmall muted">${icon('external', 'sm')} ${t('Waiting for your approval')} · ${a.preview ? t('nothing has been changed') : t('nothing has been sent')}${c.expiresAt ? ` · ${t('expires {d}', { d: day(c.expiresAt) })}` : ''}</div>
       <div class="strong" style="margin:4px 0">${esc(c.title)}</div>
       ${(c.flags || []).length ? `<div class="banner ${c.needsSecondYes ? 'danger' : 'warn'} small" style="margin:6px 0" role="alert">${icon('alert')}<div class="grow">${c.flags.map((f) => `<div>${esc(f.text)}</div>`).join('')}</div></div>` : ''}
       <pre class="small" style="white-space:pre-wrap;margin:6px 0;padding:8px 10px;background:var(--sunken);border:1px solid var(--line);border-radius:10px">${esc(shown)}</pre>
-      <div class="xsmall muted">${t('This is exactly what will be done.')}</div>
+      <div class="xsmall muted">${a.preview ? t('This is exactly the change that will be made; the rest of the file stays as it is.') : t('This is exactly what will be done.')}</div>
       ${c.needsSecondYes ? `<label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" data-second> ${t('I have read the warnings and still want this.')}</label>` : ''}
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn sm primary" data-do="approve" ${c.needsSecondYes ? 'disabled' : ''}>${verbOk}</button><button class="btn sm ghost" data-do="reject-action">${t('Do not do it')}</button></div></div>`;
   }
