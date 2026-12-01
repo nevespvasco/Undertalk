@@ -107,6 +107,11 @@ people. It needs both that choice (off until you make it) and the source's own c
 between `<!-- undertalk:project -->` and `<!-- /undertalk:project -->` (a callout titled "Undertalk · name" in Notion) is ever changed.
 Meetings kept only on this computer are never written to Notion, even if you approve (checked again when it runs).
 
+**Post a meeting to Slack.** A Slack source can be allowed to "Post a meeting summary to a channel". On a meeting with a summary,
+"Post to Slack…" (channel prefilled from the project's Slack binding) puts the exact message in the Inbox; approving it posts it with
+your own Slack app's bot. It never contains the transcript, and a meeting kept only on this computer is never posted, even if you approve.
+A project can ask for this proposal after each meeting is enhanced; it still waits for you.
+
 ## Other services
 
 The same five choices apply to Slack, GitHub, Discord, Notion, Linear, folders and vaults, the calendar (*everything* or *only when

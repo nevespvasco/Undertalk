@@ -55,6 +55,10 @@ Every write outside the app follows the same seven rules. The code that enforces
   Notion page. Per project there is also a target (`project_notes`, no row = off) on top of the source's grant. A standing "keep it
   updated" rule was **rejected**: each refresh is its own proposal. For Notion, meetings from a source kept on this computer are left
   out and re-checked at run time.
+- `slack.postMeeting` (#110, `specs/slack-post-meeting/`): a meeting's summary, accepted decisions and accepted promises to a channel.
+  The destination is not this computer, so rule 4 is strict: a meeting from a source kept on this computer is refused at proposal
+  and at run, and nothing but what the person sees on the meeting (never the transcript) is in the text. "Auto-propose after
+  enhancing" is allowed for a project because it only makes a proposal.
 
 ## Consequences
 

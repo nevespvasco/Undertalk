@@ -608,17 +608,25 @@ async function loadRelatedMail(box) {
   const slot = box.querySelector('#rel-mail'); if (!slot) return;
   const id = N.id;
   try {
-    const [rel, ov] = await Promise.all([api('GET', `/api/notes/${id}/related`), api('GET', '/api/access').catch(() => ({ sources: [] }))]);
+    const [rel, ov, slk] = await Promise.all([api('GET', `/api/notes/${id}/related`), api('GET', '/api/access').catch(() => ({ sources: [] })), api('GET', `/api/notes/${id}/slack`).catch(() => ({ sources: [] }))]);
     if (N.id !== id) return;
     const mailer = ov.sources.find((s) => s.kind === 'gmail' && (s.actions || []).some((a) => ['gmail.draft', 'gmail.send'].includes(a)));
     const emails = (N.note.attendees || []).map((a) => a.email).filter(Boolean);
-    if (!rel.length && !(mailer && emails.length && (N.note.summary || N.note.body))) return;
+    const canSlack = slk.sources?.length && N.note.summary;
+    if (!rel.length && !canSlack && !(mailer && emails.length && (N.note.summary || N.note.body))) return;
     slot.hidden = false;
-    slot.innerHTML = `<div class="panel-head"><h3>${icon('mail')} ${t('Related mail and messages')}</h3>${mailer && emails.length && (N.note.summary || N.note.body) ? `<button class="btn xs" data-recap>${t('Email the recap…')}</button>` : ''}</div>
+    slot.innerHTML = `<div class="panel-head"><h3>${icon('mail')} ${t('Related mail and messages')}</h3>${canSlack ? `<button class="btn xs" data-slackpost>${t('Post to Slack…')}</button>` : ''}${mailer && emails.length && (N.note.summary || N.note.body) ? `<button class="btn xs" data-recap>${t('Email the recap…')}</button>` : ''}</div>
       ${rel.length ? `<div class="stack tight">${rel.map((r) => `<div class="row small" style="gap:8px;align-items:center"><a class="grow ellipsis" href="#/documents/${r.id}" title="${esc(r.why === 'attendee' ? t('Mail with someone who was in this meeting') : r.why === 'linked' ? t('You linked it') : t('Matches the meeting'))}">${icon('mail', 'sm')} ${esc(r.title)}</a><span class="xsmall muted">${fmtDate(r.at, { day: 'numeric', month: 'short' })}</span><button class="btn xs ghost" data-unlink="${r.id}" title="${t('Not related')}">${icon('x', 'sm')}</button></div>`).join('')}</div><div class="xsmall muted mt-s">${t('Only from sources that allow it.')}</div>` : ''}`;
     slot.onclick = async (e) => {
       const u = e.target.closest('[data-unlink]');
       if (u) { try { await api('PUT', `/api/notes/${id}/related/${u.dataset.unlink}`, { state: 'unlinked' }); await loadRelatedMail(box); } catch (err) { fail(err); } return; }
+      if (e.target.closest('[data-slackpost]')) {
+        const { promptDialog } = await import('../lib.js');
+        const ch = await promptDialog(t('Which Slack channel?'), slk.channel || '', { hint: t('Its name, like general. The message is shown in the Inbox first and posted only when you approve it.') });
+        if (ch == null) return;
+        try { await api('POST', `/api/notes/${id}/propose-slack`, { sourceId: slk.sources[0].id, channel: ch }); done(t('Waiting in the Inbox: approve it to post')); } catch (err) { fail(err); }
+        return;
+      }
       if (e.target.closest('[data-recap]')) {
         const { composeMail } = await import('../compose.js');
         await composeMail({ sourceId: mailer.id, to: emails, subject: `${t('Recap')}: ${N.note.title || t('our meeting')}`, body: N.note.summary || N.note.body, title: t('Email the recap'), canSuggest: false });

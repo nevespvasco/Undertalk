@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 
 // Kinds that change something outside Undertalk. Each needs the source's grant to list it (off by default) and each single write waits
 // for approval in the Inbox: they may not be listed as automatic actions, and no rule proposes them on its own to be run.
-const WRITE_KINDS = new Set(['vault.checkTask', 'vault.projectNote', 'notion.projectNote']);
+const WRITE_KINDS = new Set(['vault.checkTask', 'vault.projectNote', 'notion.projectNote', 'slack.postMeeting']);
 
 // Replace a file with `bytes`: write beside it, flush, rename over it, keep its permissions. A crash leaves the old file or the new one,
 // never half of one. The temporary name starts with a dot and ends in .tmp, so no scan or sync ever reads it as a note.

@@ -362,6 +362,22 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const to = (Array.isArray(b.to) ? b.to : []).map(String);
     return app.actions.propose(b.send ? 'gmail.send' : 'gmail.draft', { sourceId: b.sourceId, to, subject: b.subject || `Recap: ${n.title || 'our meeting'}`, body: text, typedRecipients: to });
   });
+  // post the meeting's summary to Slack: a proposal in the Inbox with the exact message (docs/adr/0011-writes-outside-the-app.md)
+  r('GET', '/api/notes/:id/slack', async ({ params }) => {
+    const n = app.notes.get(params.id);
+    if (!n) throw new HttpError(404, 'meeting not found');
+    const src = app.items.sources().filter((s) => s.kind === 'slack' && (s.actions || []).includes('slack.postMeeting'));
+    if (!src.length) return { sources: [] };
+    const s = src[0];
+    const bound = app.projects.rows().flatMap((p) => (app.projects.noteIds(p.id)?.has(n.id) ? app.projects.bindings(p.id).filter((b) => b.kind === 'slack' && b.sourceId === s.id) : []))[0];
+    return { sources: src.map((x) => ({ id: x.id, name: x.name })), channel: bound?.selector || '' };
+  });
+  r('POST', '/api/notes/:id/propose-slack', async ({ params, body }) => {
+    const b = object(body);
+    return app.actions.propose('slack.postMeeting', { noteId: params.id, sourceId: String(b.sourceId || ''), channel: b.channel ? String(b.channel) : undefined });
+  });
+  r('GET', '/api/projects/:id/slack-auto', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return { on: app.indexMemo.get(`slack-auto:${params.id}`) === '1' }; });
+  r('PUT', '/api/projects/:id/slack-auto', async ({ params, body }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); app.indexMemo.set(`slack-auto:${params.id}`, object(body).on === true ? '1' : '0'); return { on: object(body).on === true }; });
   r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)) }));
   r('GET', '/api/ai-runs', async ({ query }) => ({ summary: app.aiRuns.summary(Number(query.days) || 30), runs: app.aiRuns.list(Math.max(1, Math.min(500, Number(query.limit) || 50))) }));
 };

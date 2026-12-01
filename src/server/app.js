@@ -338,7 +338,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
   let SERVICE_HANDLERS = {};
   try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
-  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS };
+  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS, ...require('../brain/actions-slack').HANDLERS };
   // may this source's grant do this? An action made for one source (args.sourceId) needs that source to allow it; one for a service with no
   // source row (a token set up in Integrations, approved each time; webhooks) keeps working as before. The service is the handler's
   // provider, or the first part of its kind (slack.post -> slack), so every kind is checked, not only Gmail's.
@@ -349,8 +349,10 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     const own = items.sources().filter((s) => s.kind === provider);
     return !own.length || own.some((s) => can(s, `action.${kind}`));
   };
+  // small facts the app remembers about what it already did (a hash, never text): index_meta
+  const indexMemo = { get: (k) => conn.prepare('SELECT value FROM index_meta WHERE key = ?').get(k)?.value ?? null, set: (k, v) => { conn.prepare('INSERT INTO index_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(k, String(v)); } };
   const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
-    deps: { settings, items, projects, shareable: (noteId) => { const s = items.sourceOfNote(noteId); return s ? can(s, 'export') : true; }, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
+    deps: { settings, items, notes, assertions, projects, memo: indexMemo, shareable: (noteId) => { const s = items.sourceOfNote(noteId); return s ? can(s, 'export') : true; }, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
   const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });
@@ -426,6 +428,23 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
 
   // Enhanced notes → push to the tools set to receive them automatically.
   bus.subscribe((e) => { if (e.type === 'note.insights' && e.data.mode === 'llm') integrations.autoExport(e.data.id).catch(() => {}); });
+  // A project that switched on "propose posting its meetings to Slack": after a meeting is enhanced, PROPOSE the post to the channel the project
+  // is bound to (once per meeting and channel). It still waits for approval in the Inbox, and the source's grant and the meeting's privacy still apply.
+  {
+    bus.subscribe((e) => {
+      if (e.type !== 'note.insights' || e.data.mode !== 'llm') return;
+      try {
+        for (const p of projects.rows()) {
+          if (indexMemo.get(`slack-auto:${p.id}`) !== '1' || !projects.noteIds(p.id)?.has(e.data.id)) continue;
+          for (const b of projects.bindings(p.id).filter((x) => x.kind === 'slack')) {
+            const key = `slack-proposed:${e.data.id}:${b.selector}`;
+            if (indexMemo.get(key)) continue;
+            try { actions.propose('slack.postMeeting', { noteId: e.data.id, sourceId: b.sourceId, channel: b.selector }); indexMemo.set(key, '1'); } catch { /* not allowed, private, or nothing to say yet: no proposal */ }
+          }
+        }
+      } catch { /* a proposal never breaks enhancing */ }
+    });
+  }
 
   // Calendar meetings marked "capture" (or all of them) start recording by themselves when they begin.
   bus.subscribe(async (e) => {
@@ -490,7 +509,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
