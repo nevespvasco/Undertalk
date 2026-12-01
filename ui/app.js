@@ -325,6 +325,8 @@ function connectEvents() {
     'google.connected': async (d) => { S.settings = await api('GET', '/api/settings'); toast(t('Google Calendar connected ({email})', { email: d.email || '' }), { ok: true }); viewEvent('google.connected', d); },
     'google.error': (d) => fail(d.message),
     'dictation.error': (d) => fail(d.message),
+    // an idea said out loud (the second dictation key): shown with Undo, which removes it again
+    'dictation.idea': (d) => { toast(`💡 ${d.text}`, { ok: true, timeout: 8000, actions: [{ label: t('Undo'), run: () => api('DELETE', `/api/ideas/${d.id}`).then(() => toast(t('Idea removed'), { ok: true })).catch(fail) }, { label: t('Open'), run: () => go('#/ideas') }] }); },
     'dictation.result': (d) => { if (d.text) toast(`🎙 ${d.text}`, { timeout: 4000, actions: d.id ? [{ label: t('Open'), run: () => go(`#/dictations?focus=${d.id}`) }] : [] }); },
     settings: async () => { S.settings = await api('GET', '/api/settings'); applyTheme(); renderSidebar(); renderTopbar(); renderRecbar(); },
   });

@@ -47,9 +47,9 @@ const KEEP_MS = { always: 0, recent: 10 * 60 * 1000, never: 30 * 1000 };
 class Dictation extends EventEmitter {
   // chooser() -> { model, live }: the speech model dictation uses and the one the meeting's worker holds (src/asr/choice.js). Without
   // one, dictation uses the meetings' model, as before.
-  constructor({ platform, engine, models, settings, bus, history = null, fixes = null, vocabulary = null, chooser = null, now = Date.now, tailMs = TAIL_MS }) {
+  constructor({ platform, engine, models, settings, bus, history = null, fixes = null, vocabulary = null, chooser = null, ideas = null, now = Date.now, tailMs = TAIL_MS }) {
     super();
-    Object.assign(this, { platform, engine, models, settings, bus, history, fixes, vocabulary, chooser, now, tailMs });
+    Object.assign(this, { platform, engine, models, settings, bus, history, fixes, vocabulary, chooser, ideas, now, tailMs });
     this.app = '';
     this.state = 'idle';
     this.source = null;
@@ -88,25 +88,41 @@ class Dictation extends EventEmitter {
     this.engine.setIdle?.('dictation', KEEP_MS[keep] ?? KEEP_MS.recent);
   }
 
-  async toggle() {
-    if (this.state === 'listening') return this.finish();
+  async toggle({ target = 'text' } = {}) {
+    if (this.state === 'listening') return this.mine(target) ? this.finish() : { state: this.state };
     if (this.state === 'transcribing' || this.starting) return { state: this.starting ? 'starting' : this.state };
-    return this.begin();
+    return this.begin({ target });
   }
 
   // The same as toggle(), for a key held down: nothing happens when already in that state.
-  async start() { return this.state === 'idle' && !this.starting ? this.begin() : { state: this.starting ? 'starting' : this.state }; }
-  async stop() {
-    if (this.starting) { this.after = 'stop'; return { state: 'starting' }; }
-    return this.state === 'listening' ? this.finish() : { state: this.state };
+  async start({ target = 'text' } = {}) { return this.state === 'idle' && !this.starting ? this.begin({ target }) : { state: this.starting ? 'starting' : this.state }; }
+  async stop({ target = 'text' } = {}) {
+    if (this.starting) { if (this.startTarget === target) this.after = 'stop'; return { state: 'starting' }; }
+    return this.state === 'listening' && this.mine(target) ? this.finish() : { state: this.state };
   }
 
-  async begin() {
+  // Is the take that is running (or starting) one this key began? The idea key must not end a dictation, nor the other way round.
+  mine(target) { return (this.take?.target ?? this.startTarget ?? 'text') === target; }
+
+  // The same object as the Dictation itself for a second key: what it starts is saved as an idea (target 'idea') instead of typed.
+  // HoldController (hold.js) drives it exactly as it drives the dictation key.
+  as(target) {
+    const d = this;
+    return {
+      get state() { return d.mine(target) ? d.state : 'busy'; },
+      start: () => d.start({ target }), stop: () => d.stop({ target }), toggle: () => d.toggle({ target }),
+      cancel: () => { if (d.mine(target)) d.cancel(); },
+    };
+  }
+
+  async begin({ target = 'text' } = {}) {
     if (this.starting) return { state: 'starting' };
     this.starting = true;
+    this.startTarget = target;
     this.after = null;
-    try { await this.listen(); } catch (e) { this.starting = false; this.after = null; throw e; }
+    try { await this.listen({ target }); } catch (e) { this.starting = false; this.startTarget = null; this.after = null; throw e; }
     this.starting = false;
+    this.startTarget = null;
     const after = this.after;
     this.after = null;
     if (after === 'stop') return this.finish();
@@ -120,11 +136,12 @@ class Dictation extends EventEmitter {
     return cfg.live === false ? 'end' : 'phrases';   // `live` was the earlier on/off form of this setting
   }
 
-  async listen() {
+  async listen({ target = 'text' } = {}) {
     const s = this.settings.all();
     const { model, live } = this.pick(s);
     if (!model) throw new Error('No speech model is installed. Download one in Settings → Transcription.');
     const cfg = this.settings.get('dictation') || {};
+    if (target === 'idea' && !this.ideas) throw new Error('Ideas are not available.');
     this.keep(s);
     const session = ++this.session;
     // the engine loads beside the microphone; whatever is read waits for it, the audio does not
@@ -133,7 +150,7 @@ class Dictation extends EventEmitter {
     const src = this.platform.capture.mic === 'native' ? this.platform.createMicSource({ device: s.micDevice, lowLatency: true }) : new PushSource();
     this.source = src;
     const T = this.take = {
-      session, ready, cutter: new PhraseCutter(), typing: this.typingMode(cfg), canType: cfg.autoPaste !== false,
+      session, ready, target, cutter: new PhraseCutter(), typing: target === 'idea' ? 'end' : this.typingMode(cfg), canType: target !== 'idea' && cfg.autoPaste !== false,
       parts: [], raw: [], queue: Promise.resolve(), pasted: 0, method: '', clip: undefined, failed: null, error: null,
       phrase: null, reading: false, readAt: 0, readSeq: -1, readNext: 0, levelAt: 0, peak: 0,
     };
@@ -150,11 +167,13 @@ class Dictation extends EventEmitter {
     this.startedAt = this.now();
     this.ending = false;
     // which window the words go to: asked in the background, so listening starts at once (finish() waits for it a moment)
+    // (for an idea only when the person allowed it: otherwise the window is not even asked about)
     this.app = '';
-    this.appAsked = Promise.resolve().then(() => this.platform.activeWindowTitle?.()).then((t) => { this.app = String(t || ''); }, () => {});
+    const wantApp = target !== 'idea' || cfg.ideaSaveApp === true;
+    this.appAsked = wantApp ? Promise.resolve().then(() => this.platform.activeWindowTitle?.()).then((t) => { this.app = String(t || ''); }, () => {}) : Promise.resolve();
     this.timer = setTimeout(() => this.finish().catch(() => {}), MAX_MS);
     this.timer.unref?.();
-    this.set('listening', { typing: T.typing });
+    this.set('listening', { typing: T.typing, target });
     if (src instanceof PushSource) this.bus.publish('capture.request', { dictation: true, channels: ['mic'] });
   }
 
@@ -308,6 +327,17 @@ class Dictation extends EventEmitter {
     T.raw.push(raw || P.words.join(' '));
   }
 
+  // An idea take ends here: the text goes to Ideas (origin voice), never to the focused app, the clipboard or the Dictations history.
+  // The window title comes with it only when the person allowed that (dictation.ideaSaveApp). The app is told, to show it with Undo.
+  async saveIdea(T, text, cfg) {
+    if (!text) return { state: 'idle', text: '', skipped: 'nothing heard' };
+    let sourceApp = '';
+    if (cfg.ideaSaveApp === true) { await Promise.race([this.appAsked, new Promise((r) => setTimeout(r, 400).unref?.())]); sourceApp = this.app; }
+    const idea = this.ideas.add({ text, origin: 'voice', sourceApp });
+    this.bus.publish('dictation.idea', { id: idea.id, text: idea.text });
+    return { state: 'idle', text: idea.text, idea };
+  }
+
   // ---- the end ----
 
   async finish() {
@@ -335,6 +365,7 @@ class Dictation extends EventEmitter {
       const cfg = this.settings.get('dictation') || {};
       const text = T.parts.join(' ');
       const raw = T.raw.join(' ');
+      if (T.target === 'idea') return await this.saveIdea(T, text, cfg);
       let paste = null;
       if (text && T.canType && T.typing === 'end') paste = await this.platform.paste(text);
       else if (text && T.canType) paste = { ok: true, method: T.method };

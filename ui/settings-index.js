@@ -101,6 +101,8 @@ export const SETTINGS_INDEX = [
   {"sec":"dictation","title":"Paste into the focused app","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"Type the words","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"Keep what I dictate","panel":"Dictation","kind":"row"},
+  {"sec":"dictation","title":"Shortcut for ideas by voice","panel":"Dictation","kind":"row"},
+  {"sec":"dictation","title":"Remember the window an idea was said in","panel":"Dictation","kind":"row"},
   {"sec":"dictation","title":"How you speak","kind":"panel"},
   {"sec":"dictation","title":"My words and names","panel":"How you speak","kind":"field"},
   {"sec":"dictation","title":"Corrections it learned","kind":"panel"},
