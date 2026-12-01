@@ -96,6 +96,10 @@ const DEFAULTS = {
     keepReady: 'recent',        // when the speech engine is in memory: 'always' (loaded at start, never unloaded), 'recent' (loaded at the first use, unloaded after 10 minutes), 'never' (unloaded about 30 s after use)
     words: [],                  // the person's own words and names: the recognizer is steered towards them
   },
+  textAi: {                     // the built-in text AI (src/llm/builtin, ADR 0007)
+    keepReady: 'recent',        // when the program is in memory: 'always', 'recent' (started at the first use, stopped after 10 minutes idle), 'never' (stopped about 30 s after use)
+    model: 'auto',              // 'auto' (the recommended one that is installed) or the id of an installed model
+  },
   userName: '',
   userEmail: '',
   myDomains: '',                // comma-separated company domains; attendees outside them make a meeting "external"
@@ -221,6 +225,10 @@ function validate(key, value) {
       delete merged.live;   // the earlier on/off form of `typing`
       if (!Array.isArray(merged.words)) throw new Error('dictation.words must be a list of words');
       merged.words = [...new Set(merged.words.map((w) => String(w ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+    }
+    if (key === 'textAi') {   // corrected, not refused, as for dictation
+      if (!['always', 'recent', 'never'].includes(merged.keepReady)) merged.keepReady = 'recent';
+      if (typeof merged.model !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(merged.model)) merged.model = 'auto';
     }
     if (key === 'meet' && !(Number.isInteger(merged.port) && merged.port >= 1024 && merged.port <= 65000)) throw new Error('meet.port must be a port from 1024 to 65000');
     if (key === 'assistant') {

@@ -96,3 +96,21 @@ is the second line of defence when an escape is missed.
 `--appimage-extract` the AppImage) show no `--no-sandbox`; the `.deb` starts with the sandbox on Ubuntu 22.04, 24.04 and Fedora
 (`chrome://sandbox` is not available, so check `ps` for the zygote and `/proc/<renderer>/status` `NoNewPrivs`/`Seccomp: 2`);
 the AppImage starts on Ubuntu 24.04 (expected: with `--no-sandbox` added by `AppRun`) and on 22.04 (expected: sandboxed).
+
+
+## 4. The built-in text AI (llama.cpp server)
+
+ADR 0007. The program (`llama-server` from llama.cpp, MIT) and the GGUF model are **not in the installer**: they are downloaded
+from Settings → Models & performance (or the Setup check) into `<data>/models/text`, each checked against the SHA-256 pinned in
+`src/llm/builtin/catalog.js`. So `electron-builder.yml` needs no `asarUnpack` entry and no native module, and the installer does not
+grow. The binary is unpacked at run time into the data folder, made executable (`chmod 755`) and started with `spawn`.
+
+**Exercised on Linux x64 only** (a real `llama-server` b12900 and a real 1.7B model, from the UI). Not checked, and to be checked
+on real systems before anyone relies on them:
+
+- macOS (arm64 and x64): the archive is unsigned and downloaded by the app, so a quarantine attribute is not set by a browser; confirm
+  Gatekeeper lets a `spawn`ed, un-notarized binary from the data folder run, and whether the release's `libggml*.dylib` load beside it.
+- Windows (x64 and arm64): the zip is unpacked with the system `tar` (bsdtar, Windows 10+); confirm Defender/SmartScreen do not block
+  `llama-server.exe` and that the DLLs beside it are found.
+- Linux arm64: pinned but untested. Linux builds use `LD_LIBRARY_PATH` set to the program's folder for its `libggml*.so`.
+- Only CPU builds are used. The macOS arm64 build has Metal on; nothing here measured it.

@@ -11,6 +11,8 @@ const { Notes } = require('../core/notes');
 const { Settings } = require('../core/settings');
 const { Templates } = require('../core/templates');
 const { Models, recommend } = require('../asr/models');
+const { TextModels } = require('../llm/builtin/install');
+const { TextRuntime } = require('../llm/builtin/runtime');
 const { speechAdvice, modelFor } = require('../asr/choice');
 const { llmAdvice, quickFor } = require('../llm/advice');
 const { Benchmark } = require('../asr/benchmark');
@@ -85,7 +87,7 @@ const { SourceManager } = require('../connectors/manager');
 const { pdfToText } = require('../importers/pdf');
 
 const { DB_FILE, renameLegacyDb } = require('../core/data-files');
-function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipboard, version = '0.0.0', detect = false, openExternal = null, renderPdf = null, discordLibs = null, captureWindow = null, secretBox = null, policy = loadPolicy(), permissions = () => ({}) } = {}) {
+function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipboard, version = '0.0.0', detect = false, openExternal = null, renderPdf = null, discordLibs = null, captureWindow = null, secretBox = null, builtinCatalog = null, builtinRuntime = null, policy = loadPolicy(), permissions = () => ({}) } = {}) {
   if (!dataDir) throw new Error('dataDir is required');
   fs.mkdirSync(dataDir, { recursive: true });
   const bus = new Bus();
@@ -100,6 +102,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const semantic = new SemanticIndex({ db: conn, notes, embedder: new HashEmbedder() });
   semantic.enabled = () => settings.get('semanticSearch');
   const models = new Models(modelsDir || path.join(dataDir, 'models'), { bus });
+  // the built-in text AI (ADR 0007): downloaded like the speech models, started on first use, stopped when idle
+  const textModels = new TextModels(modelsDir || path.join(dataDir, 'models'), { bus, ...(builtinCatalog || {}) });
+  const textRuntime = new TextRuntime({ textModels, settings, bus, isRecording: () => !!recording.status().active || dictation.state !== 'idle', ...(builtinRuntime || {}) });
   // the store tags and judges voice prints by the model that makes them: follow what is installed (and what a download changes)
   const syncVoiceModel = () => { const vm = byVoiceModelFile(models.speakerPath()); if (vm) speakers.useModel(vm); };
   syncVoiceModel();
@@ -467,13 +472,14 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, reminders, briefs, days, inbox, actions, reviews, supersession, projects, rules, lock, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
     meeting: (id, opts) => toMeeting({ notes, knowledge, speakers, settings, translator }, id, opts),
     // What this computer still needs before recording works as it should (src/platform/setup.js); `permissions` comes from the host app
     async setup() {
+      const builtinSetupInfo = () => { const m = textModels.catalog.find((x) => x.recommended) || textModels.catalog[0]; return { supported: textModels.supported(), installed: textModels.installedIds().length > 0, id: m?.id, sizeMB: m ? m.sizeMB + (textModels.runtimeInstalled() ? 0 : textModels.runtimeEntry?.sizeMB || 0) : 0 }; };
       const probeLlm = async () => {
         const cfg = settings.get('llm');
         const out = { baseUrl: cfg.baseUrl, model: cfg.model, reachable: false, models: [] };
@@ -489,7 +495,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       return buildSetup({
         platform: plat.id, caps, perms, has: (cmd) => which(cmd, process.platform), osRelease: os.release(),
         models: { speech: !!models.resolve(settings.get('asrModel')), vad: models.vadInstalled(), speaker: models.speakerInstalled() && models.segmentationInstalled() },
-        llm: await probeLlm(),
+        llm: { ...(await probeLlm()), builtin: builtinSetupInfo() },
       });
     },
     async state() {
@@ -528,6 +534,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       discord.logout().catch(() => {});
       discordRpc.stop(); discordRpcSource.stop();
       engine.stop();
+      textRuntime.stop();
       const closeDb = () => { try { conn.close(); } catch { /* already closed */ } };
       self.settled = settings.box ? settings.flush().then(closeDb) : (closeDb(), Promise.resolve());   // a sealed write may still be queued
     },
