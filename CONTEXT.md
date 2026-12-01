@@ -56,7 +56,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
 | Private | User intent that content must not leave; enforced through grants / `can(...)`. |
 | `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
-| MCP (Undertalk server) | Read-only tools so other apps can query the brain; never private sources, never unaccepted promises. |
+| MCP (Undertalk server) | Read-only tools (search, people, promises, tasks, projects, the day) so other apps can query the brain; never private sources, never unaccepted promises. |
 
 ## Integrations (product sense)
 
