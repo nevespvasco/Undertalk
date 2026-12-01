@@ -25,7 +25,7 @@ class Ideas {
   // embed(texts) -> vectors | null: made on THIS computer or not at all (src/server/app.js); without it, or when it fails, words are compared.
   // visible(idea) -> bool: an idea taken from a source follows that source's grant: when it may no longer be read, the idea is neither
   // grouped nor brought back. perDay() -> how many old ideas may be brought back in a day (0 = none).
-  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, visible = () => true, perDay = () => 3, bus = null }) { Object.assign(this, { db, projects, knowledge, now, embed, visible, perDay, bus }); this.vecs = new Map(); }
+  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, visible = () => true, perDay = () => 3, bus = null, tasks = null }) { Object.assign(this, { db, projects, knowledge, now, embed, visible, perDay, bus, tasks }); this.vecs = new Map(); }
 
   changed(id) { this.bus?.publish('ideas.changed', { id }); }
 
@@ -101,14 +101,15 @@ class Ideas {
     return this.get(id);
   }
 
-  // to 'project': makes the project (named by the idea) and links the idea to it. to 'task': the task list is not built yet, so this only
-  // records that the idea is meant to become a task (promoted_to stays empty until that is wired).
+  // to 'project': makes the project (named by the idea) and links the idea to it. to 'task': adds a task to the task list (src/brain/tasks.js,
+  // typed by hand, so it is the person's own) and remembers its key in promoted_to; without a task list it only records the intent.
   promote(id, { to } = {}) {
     const i = this.must(id);
     if (!['task', 'project'].includes(to)) throw err('to must be task or project');
     if (i.status === 'promoted') throw err('This idea was already promoted.', 409);
     let ref = null, projectId = i.projectId;
     if (to === 'project') { ref = this.projects.create({ name: i.text.split('\n')[0].slice(0, 80) }).id; projectId = ref; }
+    if (to === 'task') { const list = typeof this.tasks === 'function' ? this.tasks() : this.tasks; if (list?.add) ref = list.add({ text: i.text.replace(/\s+/g, ' ').trim() }).key; }
     this.db.prepare("UPDATE ideas SET status = 'promoted', promoted_kind = ?, promoted_to = ?, project_id = ?, updated_at = ? WHERE id = ?")
       .run(to, ref, projectId, this.now(), id);
     this.changed(id);

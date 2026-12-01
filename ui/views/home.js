@@ -151,9 +151,9 @@ function eventCard(e, prefs, now) {
 const todoCard = (a) => `<div class="card todo ${a.done ? 'done' : ''}" data-id="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(a.text)}</div><div class="xsmall muted ellipsis">${a.owner ? esc(a.owner) + ' · ' : ''}${a.due ? esc(a.due) + ' · ' : ''}<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a></div></div></div>`;
 
 // ---- Your day: facts at the top of Today (src/brain/day.js). Every line opens its source; a section with no lines is not there. ----
-const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };
+const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', github: 'On GitHub', slack: 'Unanswered in Slack', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };
 const dayHref = (uri) => (/^https?:/i.test(uri || '') ? ` href="${esc(safeUrl(uri))}" target="_blank" rel="noopener noreferrer"` : uri ? ` href="${esc(uri)}"` : '');
-const dayTag = (l) => (l.tag === 'overdue' ? t('Overdue') : l.tag === 'today' ? t('Due today') : l.tag === 'noreply' ? t('No reply for {n} days', { n: l.days }) : l.tag === 'reminder' ? t('Reminder') : l.tag === 'meeting' ? t('Meeting') : l.tag === 'decision' ? t('Decision') : l.tag === 'note' ? t('Note') : '');
+const dayTag = (l) => (l.tag === 'overdue' ? t('Overdue') : l.tag === 'today' ? t('Due today') : l.tag === 'noreply' ? t('No reply for {n} days', { n: l.days }) : l.tag === 'review' ? t('Review asked') : l.tag === 'assigned' ? t('Assigned to you') : l.tag === 'mine-blocked' ? t('Your PR is blocked') : l.tag === 'noanswer' ? t('No answer yet') : l.tag === 'reminder' ? t('Reminder') : l.tag === 'meeting' ? t('Meeting') : l.tag === 'decision' ? t('Decision') : l.tag === 'note' ? t('Note') : '');
 function dayLine(l, id) {
   const tag = dayTag(l);
   if (id === 'review') return `<li><a${dayHref(l.source.uri)}>${icon('inbox', 'sm')} ${l.count === 1 ? t('1 suggestion to review') : t('{n} suggestions to review', { n: l.count })}</a></li>`;

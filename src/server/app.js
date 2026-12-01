@@ -69,7 +69,7 @@ const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
-const { Tasks, promiseAdapter, obsidianAdapter } = require('../brain/tasks');
+const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
@@ -348,11 +348,11 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     return !!s && can(s, 'read.body') && !neverRead(s.filter?.never, { channel: idea.sourceLabel, text: idea.text });
   };
   const ideaEmbed = async (texts) => (embedder.configured() && isThisComputer(embedder.target().baseUrl) ? embedder.embed(texts) : null);
-  const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay') });
+  const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay'), tasks: () => tasks });
   dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0018-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
-  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can })] });
+  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can }), githubAdapter({ items, can })] });
   // Asks made to me in Slack and GitHub, offered as suggested tasks with the words they rest on (src/brain/asks.js,
   // docs/adr/0012-ask-suggestions.md). Only on items the grant lets this AI server read; accepting a suggestion is what makes a task.
   const myGithubLogin = () => (settings.get('myAccounts').accounts || []).map((a) => /^github:(.+)$/i.exec(String(a))?.[1]).find(Boolean) || '';

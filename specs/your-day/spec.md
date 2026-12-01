@@ -26,7 +26,7 @@ cite those numbered facts.
 
 ## Out of scope
 
-- Slack/GitHub accounts, GitHub "on me", Obsidian tasks and the daily note (#114, #115, #116): each lands later as one more entry in `SECTIONS` with its own test.
+- Done: sections `github` (review asked, assigned, my blocked pull request) and `slack` (asks addressed to me nobody answered; title only, no message text), each one more entry in `SECTIONS`; tests in `test/links-day-ideas.test.js`. Obsidian tasks are in the task list.
 - Choosing which hour counts as the start of the working day for free time.
 
 ## Constraints

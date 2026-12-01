@@ -72,6 +72,41 @@ function waiting(ctx) {
   return out;
 }
 
+// Items of the sources the person connected, read from what the connectors already flagged. A source that is off, expired or at "never read"
+// contributes nothing. These are the person's own places (their review requests, the asks addressed to them); each line opens where it lives.
+function flagged(ctx, like, pick) {
+  if (!ctx.items?.db) return [];
+  const out = [], srcs = new Map();
+  for (const r of ctx.items.db.prepare(`SELECT id FROM items WHERE deleted_at IS NULL AND meta LIKE ?`).all(like)) {
+    const it = ctx.items.item(r.id);
+    if (!it) continue;
+    if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, ctx.items.source(it.sourceId));
+    const src = srcs.get(it.sourceId);
+    if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= ctx.now)) continue;
+    const tag = pick(it);
+    if (tag) out.push({ it, tag });
+  }
+  return out;
+}
+const itemUri = (it) => it.uri || `#/documents/${it.id}`;
+
+// GitHub: a review asked of me, an issue assigned to me, a pull request of mine that is blocked (src/connectors/github-on-me.js)
+function github(ctx) {
+  const order = ['review', 'assigned', 'mine-blocked'];
+  return flagged(ctx, '%"onMe":["%', (it) => order.find((w) => (it.meta?.onMe || []).includes(w))).map(({ it, tag }) => ({
+    text: it.title || it.externalId || '', tag, at: it.occurredAt || null, source: { kind: 'item', id: it.id, uri: itemUri(it) }, ref: { kind: 'item', id: it.id },
+    fact: `On GitHub, ${tag === 'review' ? 'a review is asked of you' : tag === 'assigned' ? 'this is assigned to you' : 'your pull request is blocked'}: ${it.title || ''}.`,
+  })).sort((a, b) => order.indexOf(a.tag) - order.indexOf(b.tag)).slice(0, 12);
+}
+
+// Slack: what was addressed to me and nobody answered (src/connectors/slack-me.js). Only the flag and the title: no message text.
+function slack(ctx) {
+  return flagged(ctx, '%"awaitingReply":true%', (it) => (it.meta?.awaitingReply ? 'noanswer' : null)).map(({ it, tag }) => ({
+    text: it.title || '', tag, at: it.occurredAt || null, source: { kind: 'item', id: it.id, uri: itemUri(it) }, ref: { kind: 'item', id: it.id },
+    fact: `In Slack, something addressed to you is still unanswered: ${it.title || ''}.`,
+  })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 12);
+}
+
 function owed(ctx) {
   return ctx.assertions.open().overdueTheirs.sort((a, b) => a.dueAt - b.dueAt).map((a) => ({
     text: a.text, owner: a.owner?.name || a.speaker || '', at: a.dueAt, ...assertionSource(a), fact: `${a.owner?.name || 'Someone'} owes you, overdue: ${a.text}.`,
@@ -131,6 +166,8 @@ async function ideasBack(ctx) {
 const SECTIONS = [
   { id: 'meetings', build: meetings },
   { id: 'waiting', build: waiting },
+  { id: 'github', build: github },
+  { id: 'slack', build: slack },
   { id: 'owed', build: owed },
   { id: 'projects', build: projects },
   { id: 'ideas', build: ideasBack },
