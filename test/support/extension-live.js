@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { SignalHub } = require('../../src/meet/hub');
 const { createIntake } = require('../../src/meet/intake');
+const { waitForDisplay } = require('./xvfb');
 
 // WB_RUN_MS is the longest it waits: it stops as soon as everything the test checks has been heard, so a slow start
 // on a busy CI runner (the browser and the extension can take several seconds to come up) does not fail the test
@@ -46,14 +47,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const web = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(page); });
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
   run('Xvfb', [display, '-screen', '0', '1280x800x24']);
-  await sleep(1000);
+  if (!await waitForDisplay(display)) throw new Error(`Xvfb did not open ${display}`);
   process.env.DISPLAY = display;
-  run(WB_BROWSER, [`--user-data-dir=${path.join(tmp, 'profile')}`, `--load-extension=${ext}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--password-store=basic', ...(process.env.CI ? ['--no-sandbox'] : []), `http://127.0.0.1:${web.address().port}/abc-defg-hij`]);
+  // The browser's stderr and exit are kept, so a run that heard nothing says why; a browser that dies early is started once more
+  let browserLog = '';
+  let launches = 0;
+  const launch = () => {
+    launches += 1;
+    const b = cp.spawn(WB_BROWSER, [`--user-data-dir=${path.join(tmp, 'profile')}`, `--load-extension=${ext}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--password-store=basic', ...(process.env.CI ? ['--no-sandbox'] : []), `http://127.0.0.1:${web.address().port}/abc-defg-hij`], { stdio: ['ignore', 'ignore', 'pipe'] });
+    b.stderr.on('data', (d) => { browserLog = (browserLog + d).slice(-1500); });
+    b.on('exit', (code, sig) => { browserLog += `\n[browser exited: ${code ?? sig}]`; b.exited = true; });
+    kids.push(b);
+    return b;
+  };
+  let browser = launch();
   const heardAll = () => heard.meeting.length > 0 && heard.roster.length > 0 && heard.speakers.length >= 4
     && heard.captions.some((c) => c.name === 'Bruno Costa' && c.text === 'good morning to you')
     && hub.status().sources.some((s) => s.id === 'extension' && s.state === 'connected');
-  for (const end = Date.now() + Number(WB_RUN_MS); Date.now() < end && !heardAll();) await sleep(250);
-  console.log(JSON.stringify({ ...heard, hub: hub.status().sources.map((s) => [s.id, s.kind, s.state]) }));
+  for (const end = Date.now() + Number(WB_RUN_MS); Date.now() < end && !heardAll();) {
+    if (browser.exited && launches < 2) browser = launch();
+    await sleep(250);
+  }
+  console.log(JSON.stringify({ ...heard, hub: hub.status().sources.map((s) => [s.id, s.kind, s.state]), launches, browser: heardAll() ? '' : browserLog.trim() }));
   await intake.close();
   web.close();
   for (const k of kids.reverse()) { try { k.kill('SIGTERM'); } catch { /* gone */ } }
