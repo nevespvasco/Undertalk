@@ -139,6 +139,7 @@ const DEFAULTS = {
   obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false },
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
   slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  myAccounts: { accounts: [], confirmed: false },   // the user's own platform accounts (slack:<team>:<user>, github:<login>), detected from the tokens and confirmed once: src/connectors/identities.js
   webhooks: [],                 // [{ id, name, url, secret, auto }]
   meet: {
     enabled: true,              // use what the meeting window shows (who is speaking, who is on the call) to name the voices on the call
@@ -160,7 +161,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'meet', 'discord', 'discordRpc', 'translation', 'assistant', 'teleprompter']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'] };
 const MASK = '********';
