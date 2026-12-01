@@ -119,7 +119,7 @@ class TextModels {
       fs.rmSync(dest, { recursive: true, force: true });
       fs.renameSync(tmp, dest);
       const final = path.join(dest, path.relative(tmp, bin));
-      if (process.platform !== 'win32') fs.chmodSync(final, 0o755);
+      if (process.platform !== 'win32') fs.chmodSync(final, 0o700);
       fs.writeFileSync(path.join(dest, '.bin'), final + '\n');
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   }
