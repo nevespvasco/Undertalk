@@ -85,6 +85,27 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
   r('POST', '/api/outlook/disconnect', async () => { await require('../connectors/outlook').authFor(app.sources.ctx).disconnect(); return { ok: true }; });
   r('GET', '/api/outlook/status', async () => { const c = app.settings.get('outlook'); return { configured: !!c.clientId, connected: !!c.refreshToken, email: c.email, needsReconnect: !!c.needsReconnect, scopes: c.scopes || [] }; });
+  // Slack: sign in for the USER token through the person's own Slack app (PKCE, no secret; ADR 0021). Adds no source and reads nothing.
+  r('POST', '/api/slack/connect', async ({ body }) => {
+    const b = object(body);
+    const slackAuth = require('../connectors/slack-auth');
+    const patch = {};
+    if (typeof b.clientId === 'string' && b.clientId.trim()) patch.clientId = b.clientId.trim();
+    if (b.oauthPort !== undefined) patch.oauthPort = Number(b.oauthPort);
+    if (Object.keys(patch).length) app.settings.update({ slack: patch });
+    if (!app.settings.get('slack').clientId) throw new HttpError(400, 'Add the client ID of your Slack app first.');
+    let scopes;
+    try { scopes = slackAuth.scopesFor(Array.isArray(b.features) ? b.features.map(String) : []); } catch (e) { throw new HttpError(400, e.message); }
+    let auth;
+    try { auth = await slackAuth.authFor(app.sources.ctx).beginAuth({ openExternal: app.openExternal || undefined, features: b.features }); } catch (e) { throw new HttpError(e.code === 'auth' ? 409 : 500, e.message); }
+    auth.done.then((r2) => app.bus.publish('slack.connected', { team: r2?.team || '', scopes: r2?.scopes || [] }), (e) => app.bus.publish('slack.error', { message: e.message }));
+    return { authUrl: auth.authUrl, redirectUri: auth.redirectUri, scopes, opened: !!app.openExternal };
+  });
+  r('POST', '/api/slack/disconnect', async () => { await require('../connectors/slack-auth').authFor(app.sources.ctx).disconnect(); return { ok: true }; });
+  r('GET', '/api/slack/status', async () => {
+    const c = app.settings.get('slack');
+    return { configured: !!c.clientId, clientId: c.clientId, connected: /^xoxp-/.test(c.userToken || ''), scopes: c.userScopes || [], port: c.oauthPort, redirectUri: `http://localhost:${c.oauthPort}/callback` };
+  });
   // IMAP: try a mailbox account (host, user, password) before adding it as a source
   r('POST', '/api/imap/test', async ({ body }) => {
     const imap = require('../connectors/imap');
