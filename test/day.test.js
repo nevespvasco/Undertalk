@@ -70,7 +70,7 @@ test('waiting on you: my promises due today or overdue, threads nobody answered,
   app.assertions.add({ kind: 'commitment', text: 'Send the sheet', owner: 'Ana', noteId: n.id, dueAt: Date.now() - 2 * DAY, origin: 'user' });
   app.assertions.add({ kind: 'commitment', text: 'Book the room', owner: 'Ana', noteId: n.id, dueAt: at(18), origin: 'user' });
   app.assertions.add({ kind: 'commitment', text: 'Next month thing', owner: 'Ana', noteId: n.id, dueAt: Date.now() + 20 * DAY, origin: 'user' });
-  app.assertions.add({ kind: 'commitment', text: 'Rui sends figures', owner: 'Rui', noteId: n.id, dueAt: Date.now() - DAY, origin: 'user' });
+  app.assertions.add({ kind: 'commitment', text: 'Rui sends figures', owner: 'Rui', noteId: n.id, dueAt: Date.now() - 3 * DAY, origin: 'user' });
   for (const a of app.assertions.list({ kind: 'commitment' })) app.assertions.decide(a.id, 'accept');
   const mail = app.items.addSource({ kind: 'gmail', name: 'Mail', mode: 'copy', config: {} });
   app.items.upsert(mail.id, { externalId: 'thread:1', kind: 'email', title: 'Contract question', uri: 'https://mail.google.com/x', text: 'Can you sign?', occurredAt: Date.now() - 5 * DAY, meta: { lastFromMe: true, lastAt: Date.now() - 5 * DAY, lastAsksSomething: true, people: ['rui@x.pt'] } });
@@ -95,7 +95,9 @@ test('waiting on you: my promises due today or overdue, threads nobody answered,
 test('owed to you: what others promised and is late', async (t) => {
   const app = await boot(t);
   const n = meeting(app, 'Pricing');
-  app.assertions.add({ kind: 'commitment', text: 'Rui sends figures', owner: 'Rui', noteId: n.id, dueAt: Date.now() - DAY, origin: 'user' });
+  // three days late, not one: a promise due yesterday gets a "Check with" reminder at 09:00 when that is under 24h ago, so before
+  // 09:00 it would show up in "waiting" too (see Reminders.forAssertion) and the test would depend on the time of day
+  app.assertions.add({ kind: 'commitment', text: 'Rui sends figures', owner: 'Rui', noteId: n.id, dueAt: Date.now() - 3 * DAY, origin: 'user' });
   app.assertions.add({ kind: 'commitment', text: 'Eva sends terms', owner: 'Eva', noteId: n.id, dueAt: Date.now() + 3 * DAY, origin: 'user' });
   for (const a of app.assertions.list({ kind: 'commitment' })) app.assertions.decide(a.id, 'accept');
   const day = await app.days.build();
