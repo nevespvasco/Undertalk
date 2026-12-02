@@ -87,3 +87,32 @@ test('brief web: an older answer without "asked" and only failures is still read
   assert.doesNotMatch(html, /Nothing turned up|Searched with/);
   assert.match(html, /Could not search the web/);
 });
+
+test('brief web: questions Wikipedia answered for the chosen service are not "could not search"; the note says so once', async () => {
+  const { webSection } = await load();
+  const html = webSection({ provider: 'duckduckgo', asked: 2, fallback: 'Wikipedia', results: [
+    { title: 'Pombal', uri: 'https://en.wikipedia.org/wiki/Pombal', snippet: 'town', who: MEETING, via: 'Wikipedia' },
+  ], errors: [{ who: MEETING, error: HELD, fallback: true }, { who: 'Ana', error: HELD, fallback: true }] }, h);
+  assert.doesNotMatch(html, /Could not search the web|Some searches did not go through/);
+  assert.equal(html.match(/holding back/g).length, 1, 'the reason once');
+  assert.match(html, /DuckDuckGo did not answer, so Wikipedia was asked instead\./);
+  assert.match(html, /data-web-retry/, 'DuckDuckGo can still be tried again');
+  assert.match(html, /Searched with Wikipedia\. Links open in your browser; nothing is kept\./, 'credit goes to who answered');
+});
+
+test('brief web: some from the chosen service, some from Wikipedia → both credited', async () => {
+  const { webSection } = await load();
+  const html = webSection({ provider: 'duckduckgo', asked: 2, fallback: 'Wikipedia', results: [
+    { title: 'Talk', uri: 'https://pombal.example/t', snippet: '', who: MEETING },
+    { title: 'Ana', uri: 'https://en.wikipedia.org/wiki/Ana', snippet: '', who: 'Ana', via: 'Wikipedia' },
+  ], errors: [{ who: 'Ana', error: HELD, fallback: true }] }, h);
+  assert.match(html, /Searched with DuckDuckGo and Wikipedia\./);
+});
+
+test('brief web: Wikipedia answered with nothing → "nothing turned up", not a failure', async () => {
+  const { webSection } = await load();
+  const html = webSection({ provider: 'duckduckgo', asked: 1, fallback: 'Wikipedia', results: [], errors: [{ who: MEETING, error: HELD, fallback: true }] }, h);
+  assert.doesNotMatch(html, /Could not search the web/);
+  assert.match(html, /Nothing turned up on the public web/);
+  assert.match(html, /Searched with Wikipedia\./);
+});

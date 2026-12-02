@@ -1,6 +1,6 @@
 # ADR 0020 — Internet research in the meeting brief, only on a click
 
-- Status: accepted
+- Status: accepted (extended by ADR 0022: SearXNG, Wikipedia and the Wikipedia fallback)
 - Spec: `specs/web-research/spec.md`
 
 ## Context

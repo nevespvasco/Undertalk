@@ -20,7 +20,7 @@ src/speakers/           online voice clustering, cluster merging, voice profiles
 src/audio/features.js   acoustic voice features: pitch, MFCC timbre, brightness
 src/llm/                OpenAI-compatible streaming client, prompts, map-reduce summary, retrieval for chat, structured insights
 src/llm/builtin/        the built-in text AI (ADR 0010): catalog, resumable installer, llama.cpp server process (start on use, stop when idle)
-src/search/             the chunk index and embedder, live search of connected services (live.js), internet research for the brief (web.js, docs/adr/0020-web-research.md)
+src/search/             the chunk index and embedder, live search of connected services (live.js), internet research for the brief (web.js, docs/adr/0020-web-research.md, docs/adr/0022-free-web-search.md)
 src/knowledge/          tags, action items, snippets, topics + correlation graph, glossary, people, analytics, unified search,
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader
@@ -31,7 +31,7 @@ src/dictation/          dictate → transcribe → corrections → paste → his
 src/platform/           per-OS adapters (table below)
 ui/                     the interface (vanilla ES modules, no build step): app shell, views/, ⌘K palette, i18n (en, pt);
                         navigation = four doors (Today, Ask, Library, Setup) in ui/nav.js, each page behind exactly one
-                        two workspaces (docs/adr/0022-insights-workspace.md): Studio = the doors; Insights = no side menu, widgets
+                        two workspaces (docs/adr/0023-insights-workspace.md): Studio = the doors; Insights = no side menu, widgets
                         (ui/insights-layout.js) around a "now" card and a search-and-ask bar (ui/views/insights.js)
 ```
 

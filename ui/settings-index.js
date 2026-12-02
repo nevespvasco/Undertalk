@@ -89,6 +89,8 @@ export const SETTINGS_INDEX = [
   {"sec":"ai","title":"Let the AI order the excerpts","panel":"Search by meaning","kind":"row"},
   {"sec":"ai","title":"Internet research","kind":"panel"},
   {"sec":"ai","title":"Brave Search API key","panel":"Internet research","kind":"field"},
+  {"sec":"ai","title":"SearXNG address","panel":"Internet research","kind":"field"},
+  {"sec":"ai","title":"When it does not answer, ask Wikipedia","panel":"Internet research","kind":"row"},
   {"sec":"translation","title":"Translation","kind":"panel"},
   {"sec":"translation","title":"Translate meetings","panel":"Translation","kind":"row"},
   {"sec":"translation","title":"Languages","panel":"Translation","kind":"row"},

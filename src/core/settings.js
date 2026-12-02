@@ -130,8 +130,10 @@ const DEFAULTS = {
   // Who answers "Research on the internet" in a meeting's brief (src/search/web.js). Nothing is asked until the button is
   // clicked: the meeting's title and the attendees' names then go to the chosen provider, never anywhere else.
   webSearch: {
-    provider: 'duckduckgo',      // duckduckgo (no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
+    provider: 'duckduckgo',      // duckduckgo (no key) | searxng (your own SearXNG, no key) | wikipedia (its official API, no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
     braveApiKey: '',             // a secret: masked in the public view, never logged
+    searxngUrl: 'http://localhost:8080',   // where your SearXNG answers (its JSON format must be on in its settings.yml)
+    wikipediaFallback: true,     // a question the chosen service did not answer is asked of Wikipedia instead (the button's hint says so)
   },
   startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list); in Insights it opens on Insights
   workspace: 'studio',          // which of the two workspaces the app shows: 'studio' (the four doors: record, set up, write) | 'insights' (search, widgets and Ask on one clean page); specs/insights-workspace
@@ -179,6 +181,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
+const WEB_SEARCH_PROVIDERS = ['duckduckgo', 'searxng', 'wikipedia', 'brave', 'llm'];
 const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch', 'insightsLayout']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'] };
@@ -245,7 +248,7 @@ function validate(key, value) {
       else if (p.builtin) { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }   // its address and key are the app's own, not the person's
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
-    if (key === 'webSearch' && !['duckduckgo', 'brave', 'llm'].includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
+    if (key === 'webSearch' && !WEB_SEARCH_PROVIDERS.includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');

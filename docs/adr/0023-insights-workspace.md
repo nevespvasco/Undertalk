@@ -1,4 +1,4 @@
-# 0022 — Insights: a second workspace in the same window
+# 0023 — Insights: a second workspace in the same window
 
 ## Context
 
