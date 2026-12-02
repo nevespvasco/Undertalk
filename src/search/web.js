@@ -36,8 +36,12 @@ const WIKI_UA = `Undertalk/${version} (https://github.com/nevespvasco/Undertalk)
 
 // A SearXNG address the person typed: http(s) only, without a trailing slash; '' when it is not one.
 const searxBase = (u) => {
-  try { const url = new URL(String(u || '').trim()); return /^https?:$/.test(url.protocol) ? url.href.replace(/\/+$/, '') : ''; }
-  catch { return ''; }
+  let url;
+  try { url = new URL(String(u || '').trim()); } catch { return ''; }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+  let base = url.href;
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  return base;
 };
 
 // "fetch failed" says nothing: name the address that could not be reached.
