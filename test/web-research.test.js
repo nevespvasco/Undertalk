@@ -97,6 +97,7 @@ test('DuckDuckGo holding back automated questions (HTTP 202) is a clear error li
   assert.equal(out.results.length, 0);
   assert.equal(out.errors.length, 1);
   assert.match(out.errors[0].error, /202|holding back/);
+  assert.equal(out.asked, 1, 'how many questions went out, so the brief can tell that none got an answer');
 });
 
 test('the same link found for the title and a person is one result; at most five questions go out', async (t) => {
