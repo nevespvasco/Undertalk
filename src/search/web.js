@@ -56,7 +56,8 @@ class WebResearch {
     return { provider: 'duckduckgo', ok: true, label: 'DuckDuckGo' };
   }
 
-  // event: { title, attendees: [{ name, email }] } -> { provider, results: [{ title, uri, snippet, who }], errors, error? }
+  // event: { title, attendees: [{ name, email }] } -> { provider, asked, results: [{ title, uri, snippet, who }], errors, error? }
+  // asked: how many questions went out, so the brief can tell "nothing found" from "none of them got an answer".
   // Never throws: a provider that fails leaves an error line and the results that did come back.
   async research(event) {
     const avail = this.available();
@@ -69,7 +70,7 @@ class WebResearch {
       const name = String(a.name || String(a.email || '').split('@')[0] || '').trim();
       if (name && !names.has(name.toLowerCase()) && names.size < MAX_PEOPLE) { names.add(name.toLowerCase()); questions.push({ q: name, who: name }); }
     }
-    const out = { provider: avail.provider, results: [], errors: [] };
+    const out = { provider: avail.provider, asked: questions.length, results: [], errors: [] };
     // the questions go out together (a click should not wait five round trips); the merge keeps the question order
     const asked = await Promise.all(questions.map(async ({ q, who }) => {
       try {
