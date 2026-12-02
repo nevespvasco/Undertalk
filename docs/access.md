@@ -64,10 +64,12 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 A meeting's brief has **Research on the internet**: the public web is asked about the meeting's title and each person
 coming, so a first meeting with strangers is not an empty page. It runs **only when you click the button** — never
 when a brief opens, never on a schedule — and the button says exactly what will be sent (the title and the names) and
-to whom. The provider is chosen in Settings → AI: DuckDuckGo (no key), Brave Search (your own key, kept as a secret;
-asked for the past month), or your AI server when it can search the web (OpenRouter, xAI, the OpenAI API). What is
+to whom. The provider is chosen in Settings → AI: DuckDuckGo (no key), SearXNG run on your own computer (no key),
+Wikipedia (no key), Brave Search (your own key, kept as a secret; asked for the past month), or your AI server when it
+can search the web (OpenRouter, xAI, the OpenAI API). When the chosen service does not answer a question, Wikipedia is
+asked instead unless you turned that off; the button's hint says so, and the brief says when it happened. What is
 found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
-that a question went out, never the words (ADR 0020).
+that a question went out, never the words (ADR 0020, ADR 0022).
 
 ## Linking mail to people and meetings
 
@@ -144,7 +146,7 @@ Zoom transcripts have their cards under Integrations.
   permission like the real one.
 - **Not tried against the real services** (Gmail, Slack, GitHub, Discord, Notion, Linear, Outlook, IMAP servers, the platforms'
   transcript APIs): that needs your own accounts. Expect a difference or two the first time; the card of a source says what the
-  service answered. The same holds for internet research: Brave, DuckDuckGo and the AI servers' search switches are tested against
+  service answered. The same holds for internet research: Brave, DuckDuckGo, SearXNG, Wikipedia and the AI servers' search switches are tested against
   simulated answers, and DuckDuckGo's html page can change shape at any time — a failure shows as a message in the brief, never a crash.
 - **Google's rules:** the Gmail permissions (`metadata`, `readonly`, `compose`, `modify`) are “restricted”. A client left in
   Google's “Testing” mode makes tokens expire after 7 days; publish it (“In production”), and without Google's security review the

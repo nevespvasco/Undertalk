@@ -3,7 +3,7 @@
 - Status: done (unit + route tests pass; the brief's web section checked in the running app (headless server, browser
   pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark)
 - Owner: —
-- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `src/brain/brief.js`, `src/search/live.js`
+- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `src/brain/brief.js`, `src/search/live.js`
 
 ## Goal
 
@@ -32,6 +32,14 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
 - [x] Results are grouped under who they are about ("About this meeting", then each person), each a row with the page's
   title, its site and a two-line snippet; the button shows "Searching the web…" while the dialog stays open
 - [x] The access log records that a question went out (`web.search`, provider and how many results), never the words
+- [x] Two more providers that need no key: **SearXNG** run by the person (address in Settings, default
+  `http://localhost:8080`, asked for JSON; a 403 says to turn JSON on in its `settings.yml`, an unreachable address says
+  so) and **Wikipedia** (official REST search, a User-Agent naming the app; pt.wikipedia first in Portuguese, then English)
+- [x] **Wikipedia when the chosen service does not answer** (on by default, a switch in Settings): each question that
+  failed is asked of Wikipedia; the brief shows a note ("DuckDuckGo did not answer, so Wikipedia was asked instead", the
+  reason once, Try again) instead of "could not search", and credits who answered ("Searched with DuckDuckGo and
+  Wikipedia"); the button's hint says Wikipedia may be asked; the fallback question is logged (`test/web-research.test.js`,
+  `test/brief-web.test.js`)
 - [x] en + pt strings
 
 ## Out of scope
@@ -47,6 +55,7 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   carry no grant; when phrased by the AI they go only where the brief's other facts may go
 - Platforms: plain `fetch` (Node ≥ 24), no new dependency
 - Performance / size: at most 5 questions per research (1 title + 4 people), one HTTP request each, sent together
+  (plus up to two Wikipedia requests for a question that falls back)
 
 ## Plan
 
