@@ -347,7 +347,7 @@ export async function render(main, { alive = () => true } = {}) {
   const mark = () => $$('.ins-hit[data-i]', hits).forEach((el, j) => { el.classList.toggle('active', j === st.active); el.setAttribute('aria-selected', String(j === st.active)); if (j === st.active) { el.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', el.id); } });
   const draw = (q) => {
     if (!q) { show(false); return; }
-    hits.innerHTML = `${st.rows.length ? `<div class="ins-hits-label">${t('Found in Undertalk')}</div>${st.rows.map(resultRow).join('')}` : `<div class="ins-hits-label">${t('No matches for these words. The AI may still know.')}</div>`}
+    hits.innerHTML = `${st.rows.length ? `<div class="ins-hits-label">${t('Found in Undertalk')}</div>${st.rows.map((r, i) => resultRow(r, i)).join('')}` : `<div class="ins-hits-label">${t('No matches for these words. The AI may still know.')}</div>`}
       <button type="button" class="ins-hit ask" data-ask="1">${icon('sparkles', 'sm')}<span class="grow"><span class="t ellipsis">${t('Ask AI')}: “${esc(q)}”</span></span><kbd>↵</kbd></button>`;
     show(true); mark();
   };
@@ -408,7 +408,7 @@ export async function render(main, { alive = () => true } = {}) {
       if (mv && wEl) { await save(moveWidget(cur, wEl.dataset.widget, mv.dataset.move)); return; }
       if (e.target.closest('[data-remove]') && wEl) { await save(removeWidget(cur, wEl.dataset.widget)); return; }
       const add = e.target.closest('[data-add]');
-      if (add) gallery(add.dataset.add, cur, save);
+      if (add) void gallery(add.dataset.add, cur, save);   // the dialog's promise settles when it closes; nobody waits for it
     } catch (err) { fail(err); }
   };
   if (editing) dragAndDrop(main, save);
