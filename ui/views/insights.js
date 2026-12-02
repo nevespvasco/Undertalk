@@ -177,6 +177,90 @@ const WIDGETS = {
     load: async (d) => (await d.get('/api/dictations?limit=5')).items || [],
     html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((x) => `<li><a class="grow" href="#/dictations?focus=${esc(x.id)}"><span class="ins-two" style="font-weight:450">${esc(x.text)}</span></a></li>`).join('')}</ul>` : none(t('Nothing dictated yet'))),
   },
+  tasks: {
+    title: 'Tasks', icon: 'list', more: ['#/tasks', 'All'], desc: 'Everything left to do, from every source; the ones due soonest first.',
+    load: async (d) => {
+      const { tasks = [] } = await d.get('/api/tasks?status=open'), now = Date.now(), NEVER = 9e15;
+      const rows = [...tasks].sort((a, b) => (a.dueAt || NEVER) - (b.dueAt || NEVER)).slice(0, 5);
+      return { rows, total: tasks.length, late: tasks.filter((x) => x.dueAt && x.dueAt < now).length };
+    },
+    html: ({ rows, total, late }) => (total ? `<div class="ins-tiles two"><a class="ins-tile" href="#/tasks"><b>${total}</b><span>${t('To do')}</span></a><a class="ins-tile" href="#/tasks"><b${late ? ' class="danger-text"' : ''}>${late}</b><span>${t('Late')}</span></a></div>
+      <ul class="ins-list">${rows.map((x) => { const isLate = x.dueAt && x.dueAt < Date.now(); return `<li>${isLate ? '<span class="ins-dot danger" aria-hidden="true"></span>' : ''}<a class="grow" href="#/tasks"><span class="ins-two">${esc(x.title)}</span></a>${x.dueAt ? `<span class="xsmall ${isLate ? 'danger-text' : 'muted'}">${esc(relDay(x.dueAt))}</span>` : ''}</li>`; }).join('')}</ul>` : none(t('Nothing left to do. Tasks come from your meetings, your sources and the ones you add.'))),
+  },
+  reminders: {
+    title: 'Reminders', icon: 'bell', more: ['#/inbox', 'Inbox'], desc: 'Reminders that are due, and the ones coming in the next two weeks.',
+    load: async (d) => { const r = await d.get('/api/reminders'); return [...(r.pending || []).map((x) => ({ ...x, due: true })), ...(r.upcoming || [])].slice(0, 5); },
+    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((r) => `<li>${icon('bell', 'sm')}<span class="grow ins-two">${esc(r.text)}</span><span class="xsmall ${r.due ? 'danger-text' : 'muted'}">${r.due ? t('due') : esc(`${relDay(r.dueAt)} ${fmtHour(r.dueAt)}`)}</span></li>`).join('')}</ul>` : none(t('No reminders in the next two weeks.'))),
+  },
+  // the next seven days, one row per day: how many meetings the calendar has and the first one's time
+  coming: {
+    title: 'Coming up', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'The meetings on your calendar in the next seven days, day by day.',
+    load: async (d) => {
+      const today = new Date(), days = Array.from({ length: 7 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).getTime());
+      const evs = (await d.events(days[0], days[6] + DAY)).filter((e) => !e.allDay && e.end > Date.now()).sort((a, b) => a.start - b.start);
+      return days.map((at) => ({ at, evs: evs.filter((e) => dayStart(new Date(e.start)) === at) }));
+    },
+    html: (days) => {
+      const total = days.reduce((a, x) => a + x.evs.length, 0), max = Math.max(1, ...days.map((x) => x.evs.length));
+      if (!total) return none(t('Nothing on your calendar in the next seven days.'));
+      return `<div class="ins-big"><b>${total}</b><span>${t('meetings in the next 7 days')}</span></div>
+        <ul class="ins-list">${days.map((x, i) => `<li><span class="ins-when">${esc(i === 0 ? t('Today') : new Date(x.at).toLocaleDateString(loc(), { weekday: 'short' }))}</span><span class="grow ellipsis xsmall muted">${x.evs.length ? esc(`${fmtHour(x.evs[0].start)} ${x.evs[0].summary || t('Untitled event')}`) : ''}</span>${bar(x.evs.length, max)}<span class="ins-num">${x.evs.length}</span></li>`).join('')}</ul>`;
+    },
+  },
+  meetingtime: {
+    title: 'Time in meetings', icon: 'clock', desc: 'Hours recorded in meetings this week, beside last week.',
+    load: async (d) => {
+      const thisWeek = weekStart(Date.now()), lastWeek = weekStart(thisWeek - DAY);
+      const sum = (from, to) => (ms) => ms.filter((m) => m.createdAt >= from && m.createdAt < to);
+      const ms = await d.meetings(), now = sum(thisWeek, Infinity)(ms), before = sum(lastWeek, thisWeek)(ms);
+      const hrs = (list) => Math.round(list.reduce((a, m) => a + (m.durationMs || 0), 0) / 360000) / 10;
+      return { now: { h: hrs(now), n: now.length }, before: { h: hrs(before), n: before.length } };
+    },
+    html: ({ now, before }) => {
+      const max = Math.max(now.h, before.h, 0.1), fmt = (h) => h.toLocaleString(loc());
+      const diff = Math.round((now.h - before.h) * 10) / 10;
+      return `<div class="ins-big"><b>${fmt(now.h)}</b><span>${t('h in meetings this week')}${before.h || now.h ? `<br>${esc(`${diff > 0 ? '+' : ''}${fmt(diff)} h`)} ${t('vs last week')}` : ''}</span></div>
+        <ul class="ins-list">${[[t('This week'), now], [t('Last week'), before]].map(([l, w]) => `<li><span class="grow" title="${esc(w.n === 1 ? t('1 meeting') : t('{n} meetings', { n: w.n }))}">${l}</span>${bar(w.h, max)}<span class="ins-num">${esc(`${fmt(w.h)} h`)}</span></li>`).join('')}</ul>`;
+    },
+  },
+  // which days of the week the meetings fall on, the last 12 weeks: one series, the busiest day marked
+  weekdays: {
+    title: 'Busiest days', icon: 'graph', desc: 'Which days of the week your meetings fall on, the last 12 weeks.',
+    load: async (d) => {
+      const from = weekStart(Date.now()) - 11 * WEEK, counts = Array(7).fill(0);
+      for (const m of await d.meetings()) if (m.createdAt >= from) counts[(new Date(m.createdAt).getDay() + 6) % 7]++;
+      return counts;
+    },
+    html: (counts) => {
+      const max = Math.max(...counts), names = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i));   // 1 Jan 2024 was a Monday
+      if (!max) return none(t('No meetings in the last 12 weeks.'));
+      const top = counts.indexOf(max), label = (i) => `${names[i].toLocaleDateString(loc(), { weekday: 'long' })}: ${counts[i] === 1 ? t('1 meeting') : t('{n} meetings', { n: counts[i] })}`;
+      return `<div class="ins-big"><b class="ins-word">${esc(names[top].toLocaleDateString(loc(), { weekday: 'short' }))}</b><span>${t('your busiest day, the last 12 weeks')}</span></div>
+        <div class="ins-cols" role="img" aria-label="${esc(counts.map((_, i) => label(i)).join('; '))}">${counts.map((n, i) => `<span class="ins-col${i === top ? ' now' : ''}" title="${esc(label(i))}"><span style="height:${n ? Math.max(8, Math.round((n / max) * 100)) : 0}%"></span></span>`).join('')}</div>
+        <div class="ins-dows">${names.map((d) => `<span>${esc(d.toLocaleDateString(loc(), { weekday: 'narrow' }))}</span>`).join('')}</div>`;
+    },
+  },
+  longest: {
+    title: 'Longest meetings', icon: 'clock', more: ['#/meetings', 'All'], desc: 'The longest meetings of the last 30 days.',
+    load: async (d) => { const from = Date.now() - 30 * DAY; return (await d.meetings()).filter((m) => m.createdAt >= from && m.durationMs > 0).sort((a, b) => b.durationMs - a.durationMs).slice(0, 5); },
+    html: (rows) => {
+      const max = Math.max(1, ...rows.map((m) => m.durationMs));
+      return rows.length ? `<ul class="ins-list">${rows.map((m) => `<li><a class="grow ellipsis" href="#/note/${esc(m.id)}">${esc(m.title || t('Untitled meeting'))}</a>${bar(m.durationMs, max)}<span class="ins-num">${esc(fmtDur(m.durationMs))}</span></li>`).join('')}</ul>` : none(t('No recorded meetings in the last 30 days.'));
+    },
+  },
+  spaces: {
+    title: 'Spaces', icon: 'folder', more: ['#/meetings', 'Meetings'], desc: 'Your spaces and how many meetings each holds.',
+    load: async (d) => (await d.get('/api/spaces')).sort((a, b) => b.notes - a.notes).slice(0, 6),
+    html: (rows) => {
+      const max = Math.max(1, ...rows.map((s) => s.notes));
+      return rows.length ? `<ul class="ins-list">${rows.map((s) => `<li>${icon('folder', 'sm')}<a class="grow ellipsis" href="#/meetings?space=${encodeURIComponent(s.id)}">${esc(s.name)}</a>${bar(s.notes, max)}<span class="ins-num">${s.notes}</span></li>`).join('')}</ul>` : none(t('No spaces yet. Group meetings into spaces in Studio.'));
+    },
+  },
+  briefings: {
+    title: 'Briefings', icon: 'doc', more: ['#/briefings', 'All'], desc: 'The background notes the AI reads before a meeting, the latest first.',
+    load: async (d) => (await d.get('/api/briefings')).slice(0, 5),
+    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((b) => `<li>${icon('doc', 'sm')}<a class="grow ellipsis" href="#/briefings">${esc(b.title || t('Untitled'))}</a><span class="xsmall muted">${esc(ago(b.updatedAt))}</span></li>`).join('')}</ul>` : none(t('No briefings yet. Add one in Studio.'))),
+  },
 };
 
 // ---------- the card in the middle: what matters now ----------

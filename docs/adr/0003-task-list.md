@@ -19,7 +19,7 @@ The owner left the choice to us. Constraints: what a private source holds must n
 
 - `src/brain/tasks.js` defines a tiny **source adapter**: `{ id, label, collect(), complete?(), reopen?() }`. `collect()` returns
   tasks with a stable `ref`; the key of a task is `source:ref` (for a line of a file, `taskRef(path, line)` hashes the path and the
-  words, not the line number). Adapters: **promises** (accepted or done commitments that are mine) and **obsidian** (checkbox lines in `items.meta.tasks`, read live, never copied). **github** (`meta.onMe`: a review asked, assigned to me, my blocked pull request) is a third adapter, read live and done here only. Reminders and action items can follow the same way.
+  words, not the line number). Adapters: **promises** (accepted or done commitments that are mine) and **obsidian** (checkbox lines in `items.meta.tasks`, read live, never copied). **github** (`meta.onMe`: a review asked, assigned to me, my blocked pull request) is a third adapter, read live and done here only. **action** (a meeting's action items, mine or nobody's) is a fourth: the words stay in `action_items`, ticking one is `Knowledge.updateAction`, so the Action items page, the meeting and this list agree; one from a meeting follows that meeting's source, as a promise does. Reminders can follow the same way.
 - Migration **v36** adds one table, `tasks(key, source, text, due_at, state, until_at, …)`. It holds (a) tasks typed by hand
   (`source = 'manual'`, the only rows with `text`) and (b) per-task state for any source: `done` (here), `snoozed` (until a time),
   `dismissed`. For a task from a source `text` stays NULL: **source text is never copied**.

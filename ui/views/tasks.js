@@ -4,7 +4,7 @@ import { api, t, esc, icon, fail, done, empty, fmtDate, tip } from '../lib.js';
 import { dueChip, todayIso, dueClick, setDue } from '../task-chips.js';
 
 const GROUPS = [['today', 'Today'], ['week', 'This week'], ['later', 'Later'], ['none', 'No date']];
-const SOURCE = { manual: 'Added by you', promise: 'Promises', obsidian: 'Obsidian', github: 'GitHub' };
+const SOURCE = { manual: 'Added by you', promise: 'Promises', action: 'Action items', obsidian: 'Obsidian', github: 'GitHub' };
 const f = { status: 'open', source: '', project: '', group: '', owner: '' };   // kept between redraws
 const day = (ms) => fmtDate(ms, { day: 'numeric', month: 'short' });
 const sourceName = (s, list) => (list.find((x) => x.id === s)?.label ? t(SOURCE[s] || list.find((x) => x.id === s).label) : s);

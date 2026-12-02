@@ -32,7 +32,7 @@ export const DOORS = [
   {
     id: 'ask', label: 'Ask', icon: 'sparkles', href: '#/chat',
     hint: 'Ask about anything: meetings, documents, messages, tasks, people, projects. Every answer links to where it came from.',
-    sections: [{ links: [L('#/chat', 'Ask AI', 'sparkles', ['chat']), L('#/insights', 'Insights', 'graph', ['insights'], { title: 'Search, widgets and Ask on one clean page' })], note: 'To ask about one meeting only, open it and use its Chat tab.' }],
+    sections: [{ links: [L('#/chat', 'Ask AI', 'sparkles', ['chat'])], note: 'To ask about one meeting only, open it and use its Chat tab.' }],
   },
   {
     id: 'library', label: 'Library', icon: 'layers', href: '#/meetings',

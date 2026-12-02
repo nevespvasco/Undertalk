@@ -186,3 +186,48 @@ test('Obsidian adapter: a vault\'s checkbox tasks are listed live, stay private,
   st.setGrant(src.id, { readLevel: 'none' });
   assert.deepEqual(tasks.list({ status: 'all' }), [], 'a source that is switched off contributes nothing');
 });
+
+// ---- meeting action items as a source (docs/adr/0003-task-list.md) ----
+test('action items: the ones that are mine (or nobody\'s) are tasks; ticking closes the action item too', async (t) => {
+  const dataDir = tmpDir('wb-tasks-actions-');
+  const app = createApp({ dataDir, platform: fakePlatform(), version: 'test' });
+  t.after(() => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  await app.ready; await app.runner.stop();
+  app.settings.update({ userName: 'Vasco' });
+  const n = app.notes.create({ title: 'Pricing call', body: 'plans', status: 'done' });
+  const mine = app.knowledge.addAction(n.id, { text: 'Send the pricing sheet', owner: 'Vasco', due: '2026-12-04' });
+  const nobody = app.knowledge.addAction(n.id, { text: 'Book the room' });
+  app.knowledge.addAction(n.id, { text: 'Ana sends the deck', owner: 'Ana' });                 // somebody else's: not mine
+  app.knowledge.addAction(n.id, { text: 'Already finished', owner: 'Vasco', done: true });   // done: only in the done list
+  const open = app.tasks.list({ source: 'action' });
+  assert.deepEqual(open.map((x) => x.title).sort(), ['Book the room', 'Send the pricing sheet']);
+  const row = open.find((x) => x.title === 'Send the pricing sheet');
+  assert.equal(row.key, `action:${mine.id}`);
+  assert.equal(row.href, `#/note/${n.id}`);
+  assert.equal(row.noteId, n.id);
+  assert.equal(row.meta.meeting, 'Pricing call');
+  assert.equal(row.dueAt, new Date(2026, 11, 4, 23, 59, 59).getTime());
+  assert.equal(app.tasks.list({ source: 'action', status: 'done' }).length, 1);
+  assert.ok(app.tasks.sources().some((s) => s.id === 'action'));
+  const done = app.tasks.done(`action:${nobody.id}`);
+  assert.equal(done.done.by, 'source');
+  assert.equal(app.knowledge.getAction(nobody.id).done, true, 'the action item itself is ticked');
+  assert.equal(app.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE key = ?").get(`action:${nobody.id}`).n, 0, 'no copy kept here');
+  app.tasks.reopen(`action:${nobody.id}`);
+  assert.equal(app.knowledge.getAction(nobody.id).done, false);
+});
+
+test('action items: a meeting kept on this computer is on the app\'s own screen only', async (t) => {
+  const dataDir = tmpDir('wb-tasks-actions-private-');
+  const app = createApp({ dataDir, platform: fakePlatform(), version: 'test' });
+  t.after(() => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  await app.ready; await app.runner.stop();
+  const n = app.notes.create({ title: 'Board call', body: 'x', status: 'done' });
+  app.knowledge.addAction(n.id, { text: 'Prepare the numbers' });
+  assert.equal(app.tasks.list({ source: 'action' }).length, 1);
+  const orig = app.access.may.bind(app.access);
+  app.access.may = (op, kind, id, ...rest) => (kind === 'note' && id === n.id && (op === 'mcp' || op === 'ai.remote') ? false : orig(op, kind, id, ...rest));
+  assert.equal(app.tasks.list({ source: 'action', audience: 'mcp' }).length, 0);
+  assert.equal(app.tasks.list({ source: 'action', audience: 'ai-remote' }).length, 0);
+  assert.equal(app.tasks.list({ source: 'action', audience: 'ui' }).length, 1);
+});

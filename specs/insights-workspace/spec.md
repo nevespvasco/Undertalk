@@ -16,7 +16,8 @@ The person picks how the app looks. **Studio** is today's app: the four doors, f
 - [x] What is live (recording, dictation, a detected call) still shows in Insights' top bar: a microphone in use is never invisible.
 - [x] The search bar: results from the same search as ⌘K (`/api/find`) as you type; ↑/↓ and Enter open a result; Enter with none chosen asks the AI. The answer appears in the middle, with its sources, exactly as on the Ask page; tabs switch between **Now** and **Conversation**.
 - [x] The card in the middle (facts only, no AI): next meeting (Prepare opens the brief), last meeting (Open, Ask about it), late promises, what waits in the Inbox, the week in numbers. ← → or the dots turn it. With nothing yet: a card that points to Studio.
-- [x] Widgets (18): clock, this month, at a glance, up next, open action items, promises, recent decisions, needs you, recent meetings, meetings per week, top topics, who you meet most, talk time, projects, latest ideas, glossary, notes & files, dictations.
+- [x] Widgets (26): clock, this month, at a glance, up next, open action items, promises, recent decisions, needs you, recent meetings, meetings per week, top topics, who you meet most, talk time, projects, latest ideas, glossary, notes & files, dictations, tasks, reminders, coming up (next 7 days), time in meetings (this week vs last), busiest days, longest meetings, spaces, briefings. A side holds up to 16, so every widget fits on the page at once.
+- [x] Insights is reached from its rail button, ⌘K and Settings, not from the Ask door (that door is only about asking).
 - [x] Customise: add from a gallery (each widget with what it shows), drag anywhere on either side, or use ↑ ↓ ← → and × from the keyboard. The layout is saved as `insightsLayout` (`{ left: [...ids], right: [...ids] }`).
 - [x] Empty / no-data behaviour: each widget says what will fill it; an empty side shows nothing; the card has its own empty state.
 - [x] Error behaviour: a widget that fails says so in its own place and the others still draw; with no AI server the question shows and the error is reported as on Ask.
@@ -43,5 +44,5 @@ The person picks how the app looks. **Studio** is today's app: the four doors, f
 
 ## Test plan
 
-- Automated: `test/insights.test.js` (setting, layout cleaning, helpers incl. drag placement); `test/ui-browser.test.js` "workspaces: …" (switching, widgets drawn, card turns, search and keyboard, ask, gallery, drag and drop, arrows, remove, saved layout).
+- Automated: `test/insights.test.js` (setting, layout cleaning, helpers incl. drag placement, every widget id has a widget); `test/ui-browser.test.js` "workspaces: …" (switching, widgets drawn, every widget at once, card turns, search and keyboard, ask, gallery, drag and drop, arrows, remove, saved layout); `test/navigation.test.js` (Insights not in the Ask door).
 - Manual (UI): rail › Insights. Check the widgets, turn the card, type in the bar and pick a result, press Enter to ask. Customise › Add a widget, drag one to the other side, Done. Studio button brings the doors back. Repeat in dark mode and in Portuguese.

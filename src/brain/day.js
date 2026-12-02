@@ -28,7 +28,7 @@ const noteUri = (id, segmentId) => `#/note/${id}?tab=transcript${segmentId ? `&s
 function assertionSource(a) {
   return a.noteId
     ? { source: { kind: 'meeting', id: a.noteId, uri: noteUri(a.noteId, a.segmentId) }, ref: { kind: 'note', id: a.noteId }, segmentId: a.segmentId, startMs: a.startMs }
-    : { source: { kind: 'promise', id: a.id, uri: '#/actions' }, ref: { kind: 'promise', id: a.id } };
+    : { source: { kind: 'promise', id: a.id, uri: '#/promises' }, ref: { kind: 'promise', id: a.id } };
 }
 
 // ---- sections: ctx = { now, dayStart, dayEnd, events, notes, assertions, inbox, reminders, projects, items } ----

@@ -286,6 +286,27 @@ function promiseAdapter({ assertions, notes = null, shared = null }) {
   };
 }
 
+// A meeting's action items (`action_items`, written by the summary step or by hand in the meeting). The words stay in that table; ticking
+// one is Knowledge.updateAction, so the Action items page, the meeting and this list always agree. Mine = owned by me (by name) or by
+// nobody, the same rule as for promises. One from a meeting follows that meeting's source, as a promise does.
+function actionItemAdapter({ knowledge, notes = null, shared = null, settings = null }) {
+  const day = (due) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(due || '')); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59).getTime() : null; };
+  return {
+    id: 'action', label: 'Action items',
+    collect() {
+      const myName = fold(settings?.get('userName') || '');
+      const isMine = (a) => !fold(a.owner || '') || (myName && fold(a.owner) === myName);
+      return knowledge.actionItems({ limit: 1000 }).filter(isMine).map((a) => ({
+        ref: a.id, title: a.text, dueAt: day(a.due), owner: 'me', href: `#/note/${a.noteId}`, noteId: a.noteId, done: a.done, doneAt: null,
+        shareable: shared ? !!shared(a.noteId) : true,
+        meta: { meeting: a.noteTitle || notes?.get(a.noteId)?.title || undefined },
+      }));
+    },
+    complete(task) { knowledge.updateAction(task.key.slice('action:'.length), { done: true }); },
+    reopen(task) { knowledge.updateAction(task.key.slice('action:'.length), { done: false }); },
+  };
+}
+
 // Checkbox tasks read from a vault or folder (`items.meta.tasks`, src/connectors/tasks.js). The words stay in the item; this reads them
 // live, so a source that is switched off or narrowed (no body kept) contributes nothing. The ref is the file and the words, not the line.
 // Done here only, unless the source's grant lists `vault.checkTask`: then ticking also PROPOSES the edit of the line (`writeInput`, #97,
@@ -356,4 +377,4 @@ function githubAdapter({ items, access }) {
   };
 }
 
-module.exports = { Tasks, promiseAdapter, obsidianAdapter, githubAdapter, taskRef, groupOf, AUDIENCES };
+module.exports = { Tasks, promiseAdapter, actionItemAdapter, obsidianAdapter, githubAdapter, taskRef, groupOf, AUDIENCES };

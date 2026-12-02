@@ -69,7 +69,7 @@ const { LiveSearch } = require('../search/live');
 const { WebResearch } = require('../search/web');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
-const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
+const { Tasks, promiseAdapter, actionItemAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
@@ -345,7 +345,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0018-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
-  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => access.may('ai.remote', 'note', id) && access.may('mcp', 'note', id) }), obsidianAdapter({ items, access }), githubAdapter({ items, access })] });
+  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => access.may('ai.remote', 'note', id) && access.may('mcp', 'note', id) }), actionItemAdapter({ knowledge, notes, settings, shared: (id) => access.may('ai.remote', 'note', id) && access.may('mcp', 'note', id) }), obsidianAdapter({ items, access }), githubAdapter({ items, access })] });
   // Asks made to me in Slack and GitHub, offered as suggested tasks with the words they rest on (src/brain/asks.js,
   // docs/adr/0012-ask-suggestions.md). Only on items the grant lets this AI server read; accepting a suggestion is what makes a task.
   const myGithubLogin = () => (settings.get('myAccounts').accounts || []).map((a) => /^github:(.+)$/i.exec(String(a))?.[1]).find(Boolean) || '';

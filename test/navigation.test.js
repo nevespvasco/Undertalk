@@ -18,7 +18,11 @@ test('every page the router knows lives behind a door', async () => {
   const names = [...routes.matchAll(/(?:^|[\s,])'?([a-z]*)'?\s*[:,]/g)].map((m) => m[1]).map((n) => n || 'home');
   assert.ok(names.length >= 15, `ROUTES parsed: ${names}`);
   const owned = new Set(DOORS.flatMap((d) => d.sections.flatMap((s) => (s.links || []).flatMap((l) => l.views))));
-  for (const n of names) assert.ok(owned.has(n), `the page "${n}" is not behind any door: nobody could find it from the menu`);
+  // Insights is the other workspace, not a page of Studio: its own button on the rail opens it (ui/app.js, specs/insights-workspace)
+  const WORKSPACES = new Set(['insights']);
+  assert.match(app, /data-act="ws-insights"/, 'the rail still has the way to Insights');
+  for (const n of names) if (!WORKSPACES.has(n)) assert.ok(owned.has(n), `the page "${n}" is not behind any door: nobody could find it from the menu`);
+  assert.equal(owned.has('insights'), false, 'the Ask door is only about asking: Insights is not listed there');
   assert.equal(doorOf('note'), 'library', 'a meeting opens inside the Library');
   assert.equal(doorOf('settings'), 'setup');
   assert.equal(doorOf('nowhere'), 'today');
