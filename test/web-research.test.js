@@ -205,7 +205,7 @@ test('over HTTP: the availability endpoint and POST /api/brief { web: true } (th
   const log = app.accessLog.list().filter((e) => e.op === 'web.search');
   assert.ok(log.length >= 2 && log.every((e) => !/Ana|Pombal/.test(e.detail)), 'the questions are logged, never the words');
 
-  assert.deepEqual(plain.webSuggest.map((x) => x.q), ['"Pombal AI Talks"', '"Ana Silva" x.com'], 'the composer gets the suggested searches with the brief');
+  assert.deepEqual(plain.webSuggest.map((x) => x.q), ['"Pombal AI Talks"', '"Ana Silva" (x.com OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)'], 'the composer gets the suggested searches with the brief');
   const mine = await call('POST', '/api/brief', { title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [], web: true, queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }, { who: 'x', q: 'unticked', on: false }, 'junk'] });
   assert.deepEqual(mine.web.queries, [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }], 'exactly your searches went out');
   assert.equal(mine.location, 'Pombal');
@@ -369,7 +369,7 @@ test('suggested searches: the title loses its numbering and is searched as an ex
   assert.deepEqual(suggestQueries({ title: '#1', attendees: [] }), [], 'nothing left of the title, nothing to search for it');
 });
 
-test('suggested searches: a person is their exact name with their company, never a free-mail domain; an email alone is not ticked', () => {
+test('suggested searches: a person is their exact name, their company, and a lean towards public profiles; an email alone is not ticked', () => {
   const out = suggestQueries({ title: '', attendees: [
     { name: 'Ana Silva', email: 'ana@acme.pt' },
     { name: 'Rui Costa', email: 'rui.costa@gmail.com' },
@@ -377,8 +377,8 @@ test('suggested searches: a person is their exact name with their company, never
     { name: 'me', email: 'me@x.com' },
   ] }, { skip: (a) => a.email === 'me@x.com' });
   assert.deepEqual(out.map((s) => [s.who, s.q, s.on]), [
-    ['Ana Silva', '"Ana Silva" acme.pt', true],
-    ['Rui Costa', '"Rui Costa"', true],
+    ['Ana Silva', '"Ana Silva" (acme.pt OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)', true],
+    ['Rui Costa', '"Rui Costa" (site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)', true],
     ['jsmith', 'jsmith corp.example', false],
   ]);
   assert.ok(out[2].why, 'says why it is not ticked');
@@ -444,7 +444,7 @@ test('the brief offers the suggested searches with no question going out, and le
   });
   const b = await briefs.build({ title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [{ name: 'Me', email: 'me@x.com' }, { name: 'Ana Silva', email: 'ana@acme.pt' }] });
   assert.equal(calls, 0, 'suggesting is local');
-  assert.deepEqual(b.webSuggest.map((s) => s.q), ['"Pombal AI Talks"', '"Ana Silva" acme.pt']);
+  assert.deepEqual(b.webSuggest.map((s) => s.q), ['"Pombal AI Talks"', '"Ana Silva" (acme.pt OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)']);
 });
 
 test('suggested searches: a huge title from someone else’s invite is cleaned in linear time (no regex backtracking)', () => {
@@ -454,4 +454,87 @@ test('suggested searches: a huge title from someone else’s invite is cleaned i
   assert.ok(m.q.startsWith('"a -'));
   assert.equal(suggestQueries({ title: ' -- Data Night (2/4) | ', attendees: [] })[0].q, '"Data Night"', 'separators at both ends still go');
   assert.equal(suggestQueries({ title: '[External] Data Night', attendees: [] })[0].q, '"Data Night"', 'a [tag] still goes');
+});
+
+test('suggested searches: a very long name stays within the cap by dropping the social lean', () => {
+  const name = 'A'.repeat(180);
+  const [s] = suggestQueries({ title: '', attendees: [{ name, email: 'a@acme.pt' }] });
+  assert.equal(s.q, `"${name}" acme.pt`);
+  assert.ok(s.q.length <= 200);
+  assert.equal(s.on, true);
+});
+
+test('people: likely profiles, posts and namesakes are told apart from the pages that came back', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const fetchImpl = async (url) => {
+    const q = new URL(url).searchParams.get('q');
+    if (q.startsWith('"Pombal')) {
+      return res({ web: { results: [
+        { title: 'Ana Silva at Pombal AI Talks', url: 'https://www.linkedin.com/in/ana-silva?utm_source=share', description: 'Engineer at Acme', page_age: '2026-11-01T00:00:00.000Z' },
+        { title: 'Pombal AI Talks notes', url: 'https://unknown.example/in/ana', description: 'Somewhere else.' },
+      ] } });
+    }
+    // five kept per search: the profile again (so the two searches count as one page), a namesake, a post, a page, GitHub
+    return res({ web: { results: [
+      { title: 'Ana Silva - Engineer at Acme | LinkedIn', url: 'https://pt.linkedin.com/in/Ana-Silva', description: 'Acme builds tools.' },
+      { title: 'Ana Silva | LinkedIn', url: 'https://www.linkedin.com/in/ana-silva-2', description: 'Teacher in Lisbon' },
+      { title: 'Shipping the talk', url: 'https://twitter.com/ana-silva/status/99?s=20', description: 'Ana Silva on shipping', page_age: '2026-11-29T12:00:00.000Z' },
+      { title: 'Ana Silva joins Acme', url: 'https://news.example/acme', description: 'The company announced it.' },
+      { title: 'Ana Silva', url: 'https://github.com/AnaSilva', description: 'Repos' },
+    ] } });
+  };
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }), fetchImpl });
+  const event = { title: 'Pombal AI Talks #1', attendees: [{ name: 'Ana Silva', email: 'ana@acme.pt' }] };
+  const out = await wr.research(event, { queries: [
+    { who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' },
+    { who: 'Ana Silva', q: '"Ana Silva" (acme.pt OR site:linkedin.com/in OR site:github.com)' },
+  ] });
+  const byUri = Object.fromEntries(out.results.map((r) => [r.uri, r]));
+  const profile = byUri['https://linkedin.com/in/ana-silva'];
+  assert.ok(profile, 'www, a country host and a tracking parameter are one profile');
+  assert.equal(profile.who, 'Ana Silva', 'it is shown under her, even though the meeting search found it first');
+  assert.equal(profile.kind, 'profile');
+  assert.equal(profile.confidence, 'high');
+  assert.deepEqual(profile.signals, ['Name in the title', 'The address is their name', 'Their company is mentioned', 'Found through more than one search']);
+  assert.equal(profile.published, '2026-11-01T00:00:00.000Z');
+  const namesake = byUri['https://linkedin.com/in/ana-silva-2'];
+  assert.equal(namesake.confidence, undefined, 'the same name on LinkedIn, without her company or her address, is not called hers');
+  assert.equal(namesake.kind, undefined);
+  const post = byUri['https://x.com/ana-silva/status/99'];
+  assert.equal(post.kind, 'post');
+  assert.equal(post.theirs, true);
+  assert.equal(post.published, '2026-11-29T12:00:00.000Z');
+  assert.equal(post.confidence, undefined, 'a post is not a profile');
+  const news = byUri['https://news.example/acme'];
+  assert.equal(news.kind, undefined, 'a page that mentions the company is still a page');
+  assert.equal(news.confidence, undefined);
+  const github = byUri['https://github.com/AnaSilva'];
+  assert.equal(github.confidence, 'high', 'the address is her name and the title says so');
+  assert.deepEqual(github.signals, ['Name in the title', 'The address is their name']);
+  assert.equal(byUri['https://unknown.example/in/ana'].kind, undefined, 'an unknown site is a page, never an error');
+  const facts = factsOf({ people: [], owe: [], waiting: [], decisions: [], related: [], web: { results: [profile, namesake] } });
+  assert.match(facts[0].text, /Very likely the same person\.$/);
+  assert.doesNotMatch(facts[1].text, /same person/);
+
+  const urls = [];
+  const failing = new WebResearch({
+    settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }),
+    fetchImpl: async (url) => {
+      const q = new URL(url).searchParams.get('q');
+      if (q.startsWith('"Pombal')) throw new Error('timeout');
+      urls.push(q);
+      return res({ web: { results: [
+        { title: 'Ana Silva - Engineer at Acme | LinkedIn', url: 'https://linkedin.com/in/ana-silva', description: 'At Acme.' },
+      ] } });
+    },
+  });
+  const part = await failing.research(event, { queries: [
+    { who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' },
+    { who: 'Ana Silva', q: '"Ana Silva"' },
+  ] });
+  assert.equal(part.errors.length, 1, 'the search that failed is named');
+  assert.equal(part.results.length, 1, 'the search that worked is kept');
+  assert.equal(part.results[0].confidence, 'high');
+  assert.ok(!part.results[0].signals.includes('Found through more than one search'));
+  assert.deepEqual(urls, ['"Ana Silva"']);
 });

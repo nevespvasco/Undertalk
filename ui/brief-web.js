@@ -14,6 +14,23 @@
 //   Results that do not mention the quoted words of their search are hidden behind a count ([data-web-hidden]; h.showHidden).
 const host = (uri) => { try { return new URL(uri).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
+// How long ago a post was, from a date the provider sent. Coarse on purpose: the brief says "3 days ago", not a timestamp.
+const agePhrase = (iso, now, t) => {
+  const then = Date.parse(iso || '');
+  if (!Number.isFinite(then)) return '';
+  const sec = (now - then) / 1000;
+  if (!Number.isFinite(sec) || sec < 0) return '';
+  if (sec < 3600) return t('Just now');
+  const hours = Math.round(sec / 3600);
+  if (hours < 36) return hours === 1 ? t('1 hour ago') : t('{n} hours ago', { n: hours });
+  const days = Math.floor(sec / 86400);
+  if (days < 45) return days === 1 ? t('1 day ago') : t('{n} days ago', { n: days });
+  const months = Math.floor(days / 30);
+  if (months < 18) return months === 1 ? t('1 month ago') : t('{n} months ago', { n: months });
+  const years = Math.floor(days / 365);
+  return years <= 1 ? t('1 year ago') : t('{n} years ago', { n: years });
+};
+
 export const MAX_SEARCHES = 5;
 
 const whoLabel = (who, { t, meeting }) => (!who ? t('Your search') : who === meeting ? t('This meeting') : who);
@@ -23,7 +40,7 @@ export function webComposer(queries, h) {
   const rows = queries.map((x, i) => `<div class="wq-row${x.on ? '' : ' off'}">`
     + `<input type="checkbox" data-wq-on="${i}" ${x.on ? 'checked' : ''} aria-label="${esc(t('Search for {who}', { who: whoLabel(x.who, h) }))}">`
     + `<div class="wq-main"><div class="wq-who">${esc(whoLabel(x.who, h))}</div>`
-    + `<input class="wq-q" data-wq-q="${i}" value="${esc(x.q)}" placeholder="${esc(t('Words to search for'))}" autocomplete="off" spellcheck="false" maxlength="200">`
+    + `<textarea class="wq-q" data-wq-q="${i}" rows="${Math.min(6, Math.max(1, Math.ceil(String(x.q).length / 36)))}" placeholder="${esc(t('Words to search for'))}" autocomplete="off" spellcheck="false" maxlength="200">${esc(x.q)}</textarea>`
     + `${x.why ? `<div class="xsmall muted">${esc(t(x.why))}</div>` : ''}</div>`
     + `${x.added ? `<button type="button" class="btn ghost icon sm" data-wq-del="${i}" aria-label="${esc(t('Remove this search'))}">${icon('x', 'sm')}</button>` : ''}</div>`).join('');
   const ticked = queries.filter((x) => x.on && String(x.q).trim()).length;
@@ -68,16 +85,41 @@ export function webSection(web, h) {
   for (const r of hidden) groupOf(r).hidden.push(r);
   for (const e of failed) groupOf(e).failed = true;
 
-  const hit = (r, off = false) => `<a class="web-hit${off ? ' off' : ''}" href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer"${safeUrl(r.uri) === r.uri ? ` title="${esc(r.uri)}"` : ''}>`
-    + `<div class="web-t">${esc(r.title || host(r.uri) || r.uri)}<span class="web-ext">${icon('external', 'sm')}</span></div>`
-    + `<div class="web-s">${host(r.uri) ? `<span class="web-host">${esc(host(r.uri))}</span>` : ''}${r.snippet ? `${host(r.uri) ? ' · ' : ''}${esc(r.snippet)}` : ''}</div></a>`;
+  const now = h.now ?? Date.now();
+  const postLabel = (r) => {
+    const when = r.published ? agePhrase(r.published, now, t) : '';
+    if (r.theirs) return when ? t('Their post · {when}', { when }) : t('Their post');
+    return when ? t('Post · {when}', { when }) : t('Post');
+  };
+  const whyOf = (r) => {
+    if (r.confidence !== 'high' && r.confidence !== 'possible') return '';
+    const level = r.confidence === 'high' ? t('Very likely the same person') : t('Possibly the same person');
+    const bits = (r.signals || []).map((s) => t(s)).filter(Boolean);
+    return `${level}${bits.length ? ` · ${bits.join(' · ')}` : ''}`;
+  };
+  // likely profiles first (very likely, then possibly); everything else stays in the order it was found
+  const ordered = (rows) => {
+    const likely = rows.filter((r) => r.confidence === 'high' || r.confidence === 'possible');
+    likely.sort((a, b) => (a.confidence === b.confidence ? 0 : a.confidence === 'high' ? -1 : 1));
+    return [...likely, ...rows.filter((r) => r.confidence !== 'high' && r.confidence !== 'possible')];
+  };
+  const hit = (r, off = false) => {
+    const why = whyOf(r);
+    const kind = r.kind === 'post' ? `<div class="web-kind">${esc(postLabel(r))}</div>` : '';
+    return `<a class="web-hit${off ? ' off' : ''}${why ? ' likely' : ''}" href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer"${safeUrl(r.uri) === r.uri ? ` title="${esc(r.uri)}"` : ''}>`
+      + `<div class="web-t">${esc(r.title || host(r.uri) || r.uri)}<span class="web-ext">${icon('external', 'sm')}</span></div>${kind}`
+      + `<div class="web-s">${host(r.uri) ? `<span class="web-host">${esc(host(r.uri))}</span>` : ''}${r.snippet ? `${host(r.uri) ? ' · ' : ''}${esc(r.snippet)}` : ''}</div>`
+      + `${why ? `<div class="web-why">${esc(why)}</div>` : ''}</a>`;
+  };
   const group = (g) => {
     const head = `<div class="web-qhead"><span class="web-who">${esc(whoLabel(g.who, h))}</span>${g.q ? `<code class="web-qtext" title="${esc(t('The words that were searched'))}">${esc(g.q)}</code>` : ''}</div>`;
     const quoted = [...String(g.q || '').matchAll(/"([^"]+)"/g)].map((m) => `“${m[1]}”`).join(' ');
     const off = g.hidden.length ? `<button type="button" class="linkish xsmall muted web-hidden" data-web-hidden aria-expanded="${showHidden}">${esc(g.hidden.length === 1
       ? t('1 result that does not mention {words} was left out', { words: quoted })
       : t('{n} results that do not mention {words} were left out', { n: g.hidden.length, words: quoted }))} · ${showHidden ? t('Hide') : t('Show')}</button>` : '';
-    const body = g.rows.length ? g.rows.map((r) => hit(r)).join('')
+    const rows = ordered(g.rows);
+    const likely = rows.some((r) => r.confidence === 'high' || r.confidence === 'possible');
+    const body = rows.length ? `${likely ? `<div class="web-sub">${esc(t('Likely profiles'))}</div>` : ''}${rows.map((r) => hit(r)).join('')}`
       : g.failed ? `<div class="web-empty xsmall">${esc(t('Not searched: the service did not answer.'))}</div>`
         : `<div class="web-empty xsmall muted">${esc(t('Nothing about this on the public web.'))}</div>`;
     return `<div class="web-group">${head}<div class="web-hits">${body}${showHidden ? g.hidden.map((r) => hit(r, true)).join('') : ''}</div>${off}</div>`;

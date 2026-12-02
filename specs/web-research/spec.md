@@ -4,7 +4,7 @@
   pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark).
   Editable searches and the rebuilt dialog: see "Searches you can see and change" below
 - Owner: —
-- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `docs/adr/0023-editable-web-searches.md`, `src/brain/brief.js`, `src/search/live.js`
+- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `docs/adr/0023-editable-web-searches.md`, `docs/adr/0025-people-social-web.md`, `src/brain/brief.js`, `src/search/live.js`
 
 ## Goal
 
@@ -54,7 +54,7 @@ past-month filter made it news-only.
 - [x] The suggestions are worked out locally and come with every brief (`webSuggest`): the title without its numbering
   (`#1`, `Ep. 3`, `(2/4)`, "Invitation:", emoji) as a quoted phrase, plus the place from the event's location when it is a
   place (not a link or a call service, not already in the title) and the year; each person as their quoted name plus
-  their company's mail domain (never a free-mail domain); a person known only by an email address is listed unticked with
+  their company's mail domain (never a free-mail domain) and a lean towards public profiles (see "People, not namesakes"); a person known only by an email address is listed unticked with
   why; you are never suggested (`test/web-research.test.js`)
 - [x] `POST /api/brief { web: true, queries }` sends exactly the ticked searches, trimmed and capped (200 characters, 5)
 - [x] A result whose title, snippet and link do not contain every quoted word (accents and case aside) is left out
@@ -67,6 +67,26 @@ past-month filter made it news-only.
   mail now, Search the web) with the explanations as tooltips; cards only when they have something (Project, Who is
   coming, Open promises, Decided so far, Mail with them, Related notes — not the note of this very meeting); the short
   note appears only once asked for; one footer line
+
+### People, not namesakes
+
+One search per person still. The suggestion leans towards public profiles (LinkedIn, GitHub, X, Bluesky) without a
+second request. What comes back is read locally: the same profile is one row (tracking parameters, `www` and old
+`twitter.com` links collapse), and it is called theirs only with corroboration.
+
+- [x] A person with a real name is suggested as their quoted name, their company domain when it is not free mail, and
+  `site:` alternatives for LinkedIn, GitHub, X and Bluesky. A name that would pass 200 characters keeps name and
+  company and drops the lean. An email alone stays unticked and unleaned (`test/web-research.test.js`)
+- [x] Likely profiles are listed first. **Very likely the same person**: the profile address is exactly their name and
+  (the company is on the page or the name is in the title), or the company is on the page and the name is in the title,
+  or the same profile came back from another search. **Possibly the same person**: only the company, or only the
+  address. The line says which. A LinkedIn page with the same name and neither signal stays an ordinary link
+- [x] A post is marked as a post, and as theirs on the same corroboration. When the provider sent a date (Brave
+  `page_age`, SearXNG `publishedDate`) the line says how long ago. No date, no age. An unknown site is a page
+- [x] The same canonical profile found by two searches is one row, under the person, and that repetition is one of the
+  signals. A search that fails does not drop what another search returned
+- [x] The short note's facts include the "very likely" / "possibly" sentence, so a citation can say it. Nothing is stored
+- [x] en + pt strings
 
 ## Out of scope
 

@@ -64,7 +64,7 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 A meeting's brief has **Search the web**: the public web is asked about the meeting and each person coming, so a first
 meeting with strangers is not an empty page. The button first shows **the exact searches that would be sent** — the
 meeting's name as a quoted phrase with its place and year, each person's quoted name with their company's mail domain
-(never a free-mail one, never your own name) — and nothing leaves the machine until you press **Search**; you can change,
+(never a free-mail one, never your own name) and a lean towards public profiles (LinkedIn, GitHub, X, Bluesky) — and nothing leaves the machine until you press **Search**; you can change,
 untick or add searches first. Never when a brief opens, never on a schedule. The suggestions are worked out locally.
 The provider is chosen in Settings → AI: DuckDuckGo (no key), SearXNG run on your own computer (no key),
 Wikipedia (no key), Brave Search (your own key, kept as a secret), or your AI server when it can search the web
@@ -72,7 +72,9 @@ Wikipedia (no key), Brave Search (your own key, kept as a secret), or your AI se
 you turned that off; the composer says so, and the brief says when it happened. Results that do not mention the quoted
 words are left out behind a count you can open. What is
 found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
-that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023).
+that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023, ADR 0025). A profile is called theirs only
+when the page itself agrees — the company is mentioned, or the profile address is the person's name — and the brief
+shows which of those it used. That judgement stays on this machine: it reads the pages that already came back.
 
 ## Linking mail to people and meetings
 

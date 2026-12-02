@@ -102,7 +102,11 @@ function factsOf(b) {
   }
   for (const m of b.mail || []) add(`Recent mail with ${m.person}: "${m.title}" (${new Date(m.at).toISOString().slice(0, 10)}).`, { kind: 'item', id: m.id });
   for (const r of b.related) add(`Related note "${r.title}": ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`, { kind: r.kind, id: r.id });
-  for (const r of b.web?.results || []) add(`On the web, for "${r.who}": "${r.title}" — ${r.snippet}`.replace(/—\s*$/, '').trim(), { kind: 'web', uri: r.uri });
+  for (const r of b.web?.results || []) {
+    const base = `On the web, for "${r.who}": "${r.title}" — ${r.snippet}`.replace(/—\s*$/, '').trim();
+    const tail = r.confidence === 'high' ? 'Very likely the same person.' : r.confidence === 'possible' ? 'Possibly the same person.' : '';
+    add(tail ? `${base} ${tail}` : base, { kind: 'web', uri: r.uri });
+  }
   return f;
 }
 

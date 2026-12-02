@@ -109,6 +109,198 @@ const companyOf = (email) => {
   return domain && !FREE_MAIL.has(domain) ? domain : '';
 };
 
+// One search per person, leaned towards public profiles. The company domain stays an alternative, not a requirement:
+// a LinkedIn page rarely contains "acme.pt", and requiring it would hide the profile the scoring below is for.
+// Still one request (the spec's budget). A name long enough to blow the cap keeps name + company and drops the lean.
+const SOCIAL_SITES = 'site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app';
+
+function personQuery(name, company) {
+  const quoted = `"${name}"`;
+  const bias = company ? `(${company} OR ${SOCIAL_SITES})` : `(${SOCIAL_SITES})`;
+  const full = `${quoted} ${bias}`;
+  if (full.length <= MAX_QUERY_LEN) return full;
+  return [quoted, company].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
+}
+
+// ---- Whose page is this? Local, after the results are already back. No extra request, nothing stored.
+// A profile joins the "likely" list only with corroboration: the company is on the page, or the profile address
+// is exactly their name. Either alone is "possibly"; both, or the name in the title as well, or the same page
+// coming back from a second search, is "very likely". A namesake on LinkedIn is just a link. A post is a post
+// (and "theirs" on the same corroboration). An unknown site is a page. See docs/adr/0025-people-social-web.md.
+
+const SOCIAL_HOST = new Set(['linkedin.com', 'github.com', 'x.com', 'twitter.com', 'bsky.app']);
+const GITHUB_RESERVED = new Set(['about', 'account', 'apps', 'blog', 'collections', 'codespaces', 'contact', 'copilot', 'customer-stories', 'dashboard', 'enterprise', 'events', 'explore', 'features', 'git-guides', 'github', 'issues', 'join', 'login', 'logout', 'marketplace', 'new', 'nonprofit', 'notifications', 'orgs', 'organizations', 'pricing', 'pulls', 'readme', 'search', 'security', 'settings', 'signup', 'site', 'sponsors', 'team', 'topics', 'trending', 'users']);
+const X_RESERVED = new Set(['about', 'account', 'compose', 'download', 'explore', 'hashtag', 'home', 'i', 'intent', 'jobs', 'login', 'logout', 'messages', 'notifications', 'privacy', 'search', 'settings', 'share', 'signup', 'tos']);
+const TRACK = new Set(['fbclid', 'gclid', 'gclsrc', 'dclid', 'mc_cid', 'mc_eid', 'igshid', 'mkt_tok', '_ga', '_gl', 'ref_src', 'ref_url', 'trk', 'trkinfo', 'originalsubdomain', 'lipi', 'trackingid', 'tsrc']);
+
+const letters = (s) => fold(s).replace(/ /g, '');
+
+const isTrack = (key, host) => {
+  const k = String(key || '').toLowerCase();
+  if (k.startsWith('utm_') || TRACK.has(k)) return true;
+  return (host === 'x.com' || host === 'twitter.com') && (k === 's' || k === 't' || k === 'ref');
+};
+
+// The same profile once: tracking parameters gone, www and twitter.com folded in. The key, not the link we open.
+function canonKey(uri) {
+  let url;
+  try { url = new URL(uri); } catch { return String(uri); }
+  let host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (host === 'mobile.twitter.com' || host === 'twitter.com') host = 'x.com';
+  else if (host === 'm.linkedin.com' || host.endsWith('.linkedin.com')) host = 'linkedin.com';
+  for (const k of [...url.searchParams.keys()]) if (isTrack(k, host)) url.searchParams.delete(k);
+  let path = url.pathname.replace(/\/+$/, '') || '/';
+  if (SOCIAL_HOST.has(host)) path = path.toLowerCase();
+  const q = [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
+  return `${host}${path}${q ? `?${q}` : ''}`;
+}
+
+// The link we open. Untouched when nothing about it is tracking or an old host alias, so a plain result stays byte-for-byte.
+function preferUri(uri) {
+  let url;
+  try { url = new URL(uri); } catch { return String(uri); }
+  let host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const alias = host === 'mobile.twitter.com' || host === 'twitter.com' || host === 'm.linkedin.com' || host.endsWith('.linkedin.com');
+  if (host === 'mobile.twitter.com' || host === 'twitter.com') host = 'x.com';
+  else if (host === 'm.linkedin.com' || host.endsWith('.linkedin.com')) host = 'linkedin.com';
+  const before = [...url.searchParams.keys()];
+  for (const k of before) if (isTrack(k, host)) url.searchParams.delete(k);
+  const stripped = [...url.searchParams.keys()].length !== before.length;
+  const www = url.hostname.toLowerCase().startsWith('www.') && SOCIAL_HOST.has(host);
+  if (!alias && !stripped && !www) return String(uri);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const q = url.searchParams.toString();
+  return `https://${host}${path === '/' ? '/' : path}${q ? `?${q}` : ''}`;
+}
+
+function socialOf(host, path) {
+  const h = host.endsWith('.linkedin.com') ? 'linkedin.com' : host;
+  if (h === 'linkedin.com') {
+    const profile = /^\/in\/([^/]+)\/?$/i.exec(path);
+    if (profile) return { kind: 'profile', handle: profile[1] };
+    const post = /^\/posts\/([^/_]+)/i.exec(path);
+    if (post || /^\/(pulse|feed)\//i.test(path)) return { kind: 'post', handle: post ? post[1] : '' };
+    return { kind: 'page', handle: '' };
+  }
+  if (h === 'github.com') {
+    const m = /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/?$/.exec(path);
+    if (m && !GITHUB_RESERVED.has(m[1].toLowerCase())) return { kind: 'profile', handle: m[1] };
+    return { kind: 'page', handle: '' };
+  }
+  if (h === 'x.com' || h === 'twitter.com') {
+    // hyphens are not real X handles; they are accepted so "ana-silva" still reads as her name
+    const post = /^\/([A-Za-z0-9_-]{1,30})\/status\/\d+/i.exec(path);
+    if (post && !X_RESERVED.has(post[1].toLowerCase())) return { kind: 'post', handle: post[1] };
+    const profile = /^\/([A-Za-z0-9_-]{1,30})\/?$/i.exec(path);
+    if (profile && !X_RESERVED.has(profile[1].toLowerCase())) return { kind: 'profile', handle: profile[1] };
+    return { kind: 'page', handle: '' };
+  }
+  if (h === 'bsky.app') {
+    const post = /^\/profile\/([^/]+)\/post\//i.exec(path);
+    if (post) return { kind: 'post', handle: post[1] };
+    const profile = /^\/profile\/([^/]+)\/?$/i.exec(path);
+    if (profile) return { kind: 'profile', handle: profile[1] };
+    return { kind: 'page', handle: '' };
+  }
+  return { kind: 'page', handle: '' };
+}
+
+function readUrl(uri) {
+  const shown = preferUri(uri);
+  let url;
+  try { url = new URL(shown); } catch { return { uri: String(uri), kind: 'page', handle: '' }; }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const social = socialOf(host, url.pathname.replace(/\/+$/, '') || '/');
+  return { uri: shown, kind: social.kind, handle: social.handle };
+}
+
+const nameIn = (text, name) => {
+  const words = fold(name).trim().split(' ').filter((w) => w.length >= 2);
+  if (!words.length) return false;
+  const hay = fold(text);
+  return words.every((w) => hay.includes(` ${w}`));
+};
+
+const handleMatches = (handle, name) => {
+  const a = letters(handle);
+  const b = letters(name);
+  return a.length >= 2 && a === b;
+};
+
+// The company domain, or its first label as its own word ("acme" in "at Acme"). Not the social site's own host:
+// every X profile lives on x.com, which would otherwise "corroborate" anyone whose mail is @x.com.
+function companyMentioned(row, domain, name) {
+  const d = String(domain || '').toLowerCase().replace(/^www\./, '');
+  if (!d || !d.includes('.')) return false;
+  const raw = `${row.title || ''} ${row.snippet || ''}`.toLowerCase();
+  if (raw.includes(d)) return true;
+  let host = '';
+  let path = '';
+  try {
+    const u = new URL(row.uri);
+    host = u.hostname.toLowerCase().replace(/^www\./, '');
+    path = u.pathname;
+  } catch { /* no link, no host to compare */ }
+  if (host && !SOCIAL_HOST.has(host) && (host === d || host.endsWith(`.${d}`))) return true;
+  const label = d.split('.')[0];
+  if (label.length < 3) return false;
+  if (new Set(fold(name).trim().split(' ').filter(Boolean)).has(label)) return false;
+  return fold(`${row.title} ${row.snippet} ${path}`).includes(` ${label} `);
+}
+
+const publishedOf = (v) => {
+  const ms = Date.parse(String(v || ''));
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+};
+
+// who (as the composer shows it) -> { name, company } from the attendees. Scoring uses this, not the query text,
+// so editing the words does not erase whose company we already know.
+function peopleByWho(event) {
+  const map = new Map();
+  for (const a of event?.attendees || []) {
+    const email = String(a.email || '').trim();
+    const named = String(a.name || '').trim();
+    const real = named && !named.includes('@') ? named.replace(/"/g, '') : '';
+    const who = real || email.split('@')[0];
+    if (!who || map.has(who.toLowerCase())) continue;
+    map.set(who.toLowerCase(), { name: real || who, company: companyOf(email) });
+  }
+  return map;
+}
+
+// Drop the bookkeeping and decide what the brief may claim. A plain page gains nothing, so older results stay the same shape.
+function finish(row) {
+  const kind = row._kind || 'page';
+  const handle = row._handle || '';
+  const person = row._person;
+  const nQueries = row._queries?.size || 1;
+  delete row._kind;
+  delete row._handle;
+  delete row._person;
+  delete row._queries;
+  if (!row.published) delete row.published;
+  if (kind === 'post') {
+    row.kind = 'post';
+    if (person && (handleMatches(handle, person.name) || companyMentioned(row, person.company, person.name))) row.theirs = true;
+    return row;
+  }
+  if (kind !== 'profile' || !person) return row;
+  const signals = [];
+  if (nameIn(row.title, person.name)) signals.push('Name in the title');
+  if (nameIn(row.snippet, person.name)) signals.push('Name in the excerpt');
+  const handleHit = handleMatches(handle, person.name);
+  if (handleHit) signals.push('The address is their name');
+  const company = companyMentioned(row, person.company, person.name);
+  if (company) signals.push('Their company is mentioned');
+  if (nQueries > 1) signals.push('Found through more than one search');
+  if (!handleHit && !company) return row;
+  const nameTitle = signals.includes('Name in the title');
+  row.kind = 'profile';
+  row.confidence = (handleHit && (company || nameTitle)) || (company && nameTitle) || nQueries > 1 ? 'high' : 'possible';
+  row.signals = signals;
+  return row;
+}
+
 // event: { title, location?, start?, attendees: [{ name, email }] }; skip(attendee): true for you (never searched for)
 // -> [{ id, who, q, on, why? }] — who is what the results are grouped under; on: ticked in the composer
 function suggestQueries(event, { skip = () => false } = {}) {
@@ -132,7 +324,7 @@ function suggestQueries(event, { skip = () => false } = {}) {
     seen.add(who.toLowerCase());
     const company = companyOf(email);
     out.push(real
-      ? { id: `p${out.length}`, who, q: [`"${real}"`, company].filter(Boolean).join(' '), on: true }
+      ? { id: `p${out.length}`, who, q: personQuery(real, company), on: true }
       : { id: `p${out.length}`, who, q: [who, company].filter(Boolean).join(' '), on: false, why: 'Only an email address: too vague to search on its own.' });
   }
   return out;
@@ -233,18 +425,55 @@ class WebResearch {
         return { who, q, hits: [], error };
       }
     }));
+    // Same canonical page from two searches is one row, counted twice ("found through more than one search").
+    // A search that failed never reaches here, so it cannot pull down a page another search did return.
+    const people = peopleByWho(event);
+    const shown = new Map();
+    const hidden = new Map();
+    const orderShown = [];
+    const orderHidden = [];
+    const absorb = (bucket, order, row, onTopic) => {
+      const key = canonKey(row.uri);
+      const info = readUrl(row.uri);
+      const person = onTopic ? people.get(String(row.who || '').toLowerCase()) || null : null;
+      const prev = bucket.get(key);
+      if (!prev) {
+        const next = {
+          title: row.title, uri: info.uri, snippet: row.snippet || '', who: row.who, q: row.q,
+          ...(row.via ? { via: row.via } : {}),
+          ...(row.published ? { published: row.published } : {}),
+          _kind: info.kind, _handle: info.handle,
+          _queries: new Set([`${row.who}\0${row.q}`]),
+          _person: person,
+        };
+        bucket.set(key, next);
+        order.push(next);
+        return;
+      }
+      prev._queries.add(`${row.who}\0${row.q}`);
+      // keep it under the person when one of the searches was theirs (the meeting search often comes back first)
+      if (person && !prev._person) {
+        prev.who = row.who;
+        prev.q = row.q;
+        prev._person = person;
+      }
+      if (!prev.published && row.published) prev.published = row.published;
+      if (!prev.via && row.via) prev.via = row.via;
+    };
     for (const { who, q, hits, error, fallback, via } of asked) {
       if (error) out.errors.push(fallback ? { who, q, error, fallback: true } : { who, q, error });
       for (const h of hits) {
         if (!/^https?:\/\//i.test(h.uri || '')) continue;
-        const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(via ? { via } : {}) };
-        const list = mentions(q, h) ? out.results : out.hidden;
-        if (!out.results.some((r) => r.uri === h.uri) && !list.some((r) => r.uri === h.uri)) list.push(row);
+        const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(h.published ? { published: h.published } : {}), ...(via ? { via } : {}) };
+        const onTopic = mentions(q, h);
+        absorb(onTopic ? shown : hidden, onTopic ? orderShown : orderHidden, row, onTopic);
       }
     }
-    // a page hidden for one search but shown for another is shown once, not also listed as hidden
-    out.hidden = out.hidden.filter((h) => !out.results.some((r) => r.uri === h.uri)).slice(0, this.total);
-    out.results = out.results.slice(0, this.total);
+    // a page hidden for one search but shown for another is shown once, not also listed as hidden.
+    // The hidden copy did not corroborate anything: only searches that kept the page count.
+    for (const key of [...hidden.keys()]) if (shown.has(key)) hidden.delete(key);
+    out.results = orderShown.map(finish).slice(0, this.total);
+    out.hidden = orderHidden.filter((r) => hidden.has(canonKey(r.uri))).map(finish).slice(0, this.total);
     return out;
   }
 
@@ -263,7 +492,10 @@ class WebResearch {
     const res = await this.fetch(url, { headers: { Accept: 'application/json', 'X-Subscription-Token': key }, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`Brave Search answered ${res.status}`);
     const json = await res.json();
-    return (json.web?.results || []).slice(0, PER_QUERY).map((r) => ({ title: plain(r.title), uri: String(r.url || ''), snippet: plain(r.description) }));
+    return (json.web?.results || []).slice(0, PER_QUERY).map((r) => {
+      const published = publishedOf(r.page_age);
+      return { title: plain(r.title), uri: String(r.url || ''), snippet: plain(r.description), ...(published ? { published } : {}) };
+    });
   }
 
   // The no-key option: DuckDuckGo's html page. There is no date filter here, so no recency is promised.
@@ -303,7 +535,10 @@ class WebResearch {
     return (json.results || [])
       .filter((r) => /^https?:\/\//i.test(String(r?.url || '')))
       .slice(0, PER_QUERY)
-      .map((r) => ({ title: plain(r.title), uri: String(r.url), snippet: plain(r.content) }));
+      .map((r) => {
+        const published = publishedOf(r.publishedDate);
+        return { title: plain(r.title), uri: String(r.url), snippet: plain(r.content), ...(published ? { published } : {}) };
+      });
   }
 
   // Wikipedia's official search (the REST API: no key, no blocking for a few questions). In the person's language
@@ -343,7 +578,10 @@ class WebResearch {
     try { const raw = JSON.parse(reply); list = Array.isArray(raw) ? raw : raw?.results; }   // a bare JSON answer
     catch { const parsed = extractJson(reply); list = Array.isArray(parsed) ? parsed : parsed?.results; }   // wrapped in prose or a code fence
     if (!Array.isArray(list)) throw new Error('The AI server did not answer with results.');
-    return list.slice(0, PER_QUERY).map((r) => ({ title: String(r?.title || ''), uri: String(r?.uri || ''), snippet: String(r?.snippet || '') }));
+    return list.slice(0, PER_QUERY).map((r) => {
+      const published = publishedOf(r?.published || r?.date);
+      return { title: String(r?.title || ''), uri: String(r?.uri || ''), snippet: String(r?.snippet || ''), ...(published ? { published } : {}) };
+    });
   }
 }
 

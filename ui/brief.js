@@ -115,7 +115,7 @@ export async function openBrief(event) {
         st.sent = queries;
         st.web = 'searching'; draw('web');
         const go_ = d.querySelector('[data-web-go], [data-web-retry]');
-        d.querySelectorAll('.brief-web input, .brief-web button').forEach((x) => { x.disabled = true; });
+        d.querySelectorAll('.brief-web input, .brief-web textarea, .brief-web button').forEach((x) => { x.disabled = true; });
         if (go_) go_.innerHTML = `<span class="spinner"></span> ${t('Searching…')}`;
         try {
           const next = await ask(event, { web: true, queries, live: st.liveAsked });
