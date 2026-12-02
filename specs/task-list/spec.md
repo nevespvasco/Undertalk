@@ -1,6 +1,6 @@
 # Spec: Tasks (one list across sources)
 
-- Status: in progress (promises, hand-typed tasks, Obsidian, GitHub "on me" and ideas promoted to a task done; reminders and action items are adapters still to add)
+- Status: in progress (promises, hand-typed tasks, Obsidian, GitHub "on me" and ideas promoted to a task done; meeting action items done; reminders are an adapter still to add)
 - Owner: —
 - Related: [ADR 0003](../../docs/adr/0003-task-list.md), issue #94, #71, `docs/access.md`
 
@@ -21,7 +21,9 @@ person ticks things in one place and always knows where each one came from.
 - [x] Obsidian adapter (`meta.tasks`, #116): live over vault items, done here only, shareable only by both grants.
 - [x] GitHub (`meta.onMe`: review asked, assigned, my blocked pull request) as the `github` adapter; done here only, GitHub is never written. Test: `test/links-day-ideas.test.js`.
 - [x] An idea promoted to a task adds a hand-typed task and remembers its key in `promoted_to`.
-- [ ] Reminders and meeting action items — follow-ups.
+- [x] Meeting action items: the ones that are mine or nobody's are tasks (`actionItemAdapter`); ticking one ticks the action item; a meeting kept on this computer stays on the app's own screen.
+- [x] Home's "To do" panel is this list (the six due soonest), not only action items; ticking there goes through the same `done` / `reopen` routes (checked in `test/ui-browser.test.js`).
+- [ ] Reminders — follow-up.
 - [ ] Linear assigned issues — follow-up (read-only).
 - [ ] Empty: "Nothing here" with a hint; Error: a failing source is skipped, the rest is shown; Loading: page draws once data arrives.
 

@@ -16,7 +16,7 @@ export async function render(main, { alive = () => true } = {}) {
     api('GET', '/api/meetings?limit=6&sort=newest'),
     api('GET', `/api/calendar/events?from=${dayStart()}&to=${dayStart() + 2 * 86400000}`).catch(() => ({ events: [], errors: [] })),
     api('GET', '/api/calendar/prefs').catch(() => ({})),
-    api('GET', '/api/actions?done=0&limit=6'),
+    api('GET', '/api/tasks?status=open').then((r) => r.tasks.slice(0, 6)).catch(() => []),
   ]);
   const events = cal.events.filter((e) => !e.allDay && e.end > now).slice(0, 6);
   const st = S.state?.stats || {};
@@ -60,8 +60,8 @@ export async function render(main, { alive = () => true } = {}) {
           ${cal.errors?.length ? `<div class="xsmall muted mt-s">${icon('alert', 'sm')} ${esc(cal.errors[0].source)}: ${esc(cal.errors[0].error)}</div>` : ''}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/actions">${t('Go to Action items')} ${icon('chevright', 'sm')}</a></div>
-          <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('No open action items. They are extracted from your meetings automatically.')}</div>`}</div>
+          <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/tasks">${t('Go to Tasks')} ${icon('chevright', 'sm')}</a></div>
+          <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('Nothing left to do.')}</div>`}</div>
         </section>
         ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')} ${tip(t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.'))}</h3></div><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
       </aside>
@@ -103,7 +103,7 @@ export async function render(main, { alive = () => true } = {}) {
     }
     if (e.target.matches('.todo .cbx')) {
       const row = e.target.closest('.todo');
-      try { await api('PATCH', `/api/actions/${row.dataset.id}`, { done: e.target.checked }); row.classList.toggle('done', e.target.checked); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { fail(err); }
+      try { await api('POST', `/api/tasks/${encodeURIComponent(row.dataset.key)}/${e.target.checked ? 'done' : 'reopen'}`); row.classList.toggle('done', e.target.checked); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { e.target.checked = !e.target.checked; fail(err); }
     }
   };
 }
@@ -152,7 +152,7 @@ function eventCard(e, prefs, now) {
   </div>`;
 }
 
-const todoCard = (a) => `<div class="card todo ${a.done ? 'done' : ''}" data-id="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(a.text)}</div><div class="xsmall muted ellipsis">${a.owner ? esc(a.owner) + ' · ' : ''}${a.due ? esc(a.due) + ' · ' : ''}<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a></div></div></div>`;
+const todoCard = (x) => `<div class="card todo" data-key="${esc(x.key)}"><input type="checkbox" class="cbx" aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(x.title)}</div><div class="xsmall muted ellipsis">${[x.dueAt ? `<span${x.dueAt < Date.now() ? ' style="color:var(--danger)"' : ''}>${fmtDate(x.dueAt, { day: 'numeric', month: 'short' })}</span>` : '', x.href ? `<a href="${esc(x.href)}">${esc(x.meta?.meeting || { promise: t('Promises'), action: t('Action items'), github: 'GitHub', obsidian: 'Obsidian' }[x.source] || t('Tasks'))}</a>` : esc(x.meta?.meeting || '')].filter(Boolean).join(' · ')}</div></div></div>`;
 
 // ---- Your day: facts at the top of Today (src/brain/day.js). Every line opens its source; a section with no lines is not there. ----
 const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', github: 'On GitHub', slack: 'Unanswered in Slack', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };

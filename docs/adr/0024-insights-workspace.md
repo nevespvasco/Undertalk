@@ -8,7 +8,7 @@ Options: (a) a separate window or app; (b) a new page inside the doors; (c) a se
 
 ## Decision
 
-(c). A `workspace` setting (`studio` | `insights`, default `studio`) decides the frame: Studio keeps the doors; Insights hides the side menu, shows a small top bar and opens on `#/insights`. Insights' layout is a second setting, `insightsLayout: { left: [ids], right: [ids] }`, stored as-is by the server (strings, each once, at most 12 per side, cleaned rather than refused) and interpreted by the interface (`ui/insights-layout.js`), which skips ids it does not know. Widgets read the app's existing local API only; questions go through the existing Ask path.
+(c). A `workspace` setting (`studio` | `insights`, default `studio`) decides the frame: Studio keeps the doors; Insights hides the side menu, shows a small top bar and opens on `#/insights`. Insights' layout is a second setting, `insightsLayout: { left: [ids], right: [ids] }`, stored as-is by the server (strings, each once, at most 16 per side so every widget fits, cleaned rather than refused) and interpreted by the interface (`ui/insights-layout.js`), which skips ids it does not know. Widgets read the app's existing local API only; questions go through the existing Ask path.
 
 ## Consequences
 

@@ -295,6 +295,27 @@ test('workspaces: the search bar finds as you type, opens a result with the keyb
   assert.deepEqual(b.errors.filter((e) => !/Cannot reach the LLM server/.test(e)), []);
 });
 
+test('workspaces: every widget draws at once, the new ones with what was seeded', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  app.tasks.add({ text: 'Book the venue', dueAt: Date.now() - 86400000 });
+  app.reminders.create({ text: 'Call the bank', dueAt: Date.now() + 2 * 86400000 });
+  const space = app.notes.createFolder('Customers');
+  const ids = await b.evaluate(`import('/insights-layout.js').then((m) => m.WIDGET_IDS)`);
+  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ${JSON.stringify(ids.slice(0, 13))}, right: ${JSON.stringify(ids.slice(13))} } }); return true; })`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === ${ids.length}`, 10000);
+  await b.waitFor(`![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.ins-widget')].filter((w) => w.querySelector('.ins-none .ic')).map((w) => w.dataset.widget + ': ' + w.textContent)`), [], 'no widget failed');
+  const text = (id) => b.evaluate(`document.querySelector('[data-widget="${id}"]').textContent`);
+  assert.match(await text('tasks'), /Book the venue/);
+  assert.match(await text('reminders'), /Call the bank/);
+  assert.match(await text('spaces'), new RegExp(space.name));
+  assert.match(await text('weekdays'), /busiest day/, 'the seeded meetings fall on some day of the week');
+  assert.match(await text('meetingtime'), /this week/);
+  assert.deepEqual(b.errors, []);
+});
+
 test('workspaces: a widget is added, moved and removed, and the layout is kept', { skip, timeout: 60000 }, async (t) => {
   const { app, b } = await boot(t);
   // as the page itself saves it (the page's own copy of the settings follows)
@@ -305,7 +326,7 @@ test('workspaces: a widget is added, moved and removed, and the layout is kept',
   await b.waitFor(`!!document.querySelector('.insights.editing [data-add="right"]')`);
   await b.clickOn('[data-add="right"]');
   await b.waitFor(`!!document.querySelector('dialog[open] [data-pick="topics"]')`);
-  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 16, 'the gallery offers every widget not on the page (18 known, 2 shown)');
+  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 24, 'the gallery offers every widget not on the page (26 known, 2 shown)');
   await settled(b, 'dialog[open] [data-pick="topics"]');
   await b.clickOn('dialog[open] [data-pick="topics"]');
   await b.waitFor(`!!document.querySelector('[data-side="right"] [data-widget="topics"]')`);
@@ -330,4 +351,24 @@ test('workspaces: a widget is added, moved and removed, and the layout is kept',
   await b.waitFor(`!document.querySelector('[data-widget="topics"]')`);
   assert.deepEqual(app.settings.get('insightsLayout'), { left: ['todo'], right: ['stats'] });
   assert.deepEqual(b.errors, []);
+});
+
+// ---------- Home: the "To do" panel is the Tasks list ----------
+test('Home To do shows tasks from every source and ticking one ticks its action item', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const n = app.notes.create({ title: 'Pricing review', status: 'done' });
+  const a = app.knowledge.addAction(n.id, { text: 'Send the pricing sheet' });          // nobody's: mine
+  app.knowledge.addAction(n.id, { text: 'Ana sends the deck', owner: 'Ana' });           // somebody else's: not on my list
+  app.tasks.add({ text: 'Buy a cable' });                                                // typed by hand
+  await b.evaluate(`location.hash = '#/'`);
+  await b.waitFor(`!!document.querySelector('#todos .todo')`, 10000);
+  const rows = await b.evaluate(`[...document.querySelectorAll('#todos .todo .t')].map((x) => x.textContent).sort()`);
+  assert.deepEqual(rows, ['Buy a cable', 'Send the pricing sheet']);
+  assert.equal(await b.evaluate(`document.querySelector('#todos').closest('section').querySelector('.panel-head a').getAttribute('href')`), '#/tasks');
+  await b.clickOn(`#todos .todo[data-key="action:${a.id}"] .cbx`);
+  await b.waitFor(`document.querySelector('#todos .todo[data-key="action:${a.id}"]')?.classList.contains('done')`, 5000);
+  assert.equal(app.knowledge.getAction(a.id).done, true, 'the action item itself is ticked');
+  await b.clickOn(`#todos .todo[data-key="action:${a.id}"] .cbx`);
+  await b.waitFor(`!document.querySelector('#todos .todo[data-key="action:${a.id}"]').classList.contains('done')`, 5000);
+  assert.equal(app.knowledge.getAction(a.id).done, false, 'unticking reopens it');
 });

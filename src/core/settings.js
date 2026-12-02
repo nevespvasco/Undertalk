@@ -219,7 +219,7 @@ const LEGACY_ASSISTANT_MODES = { meeting: 'bullets', interview: 'spoken' };
 
 // Insights' widget layout: lists of widget ids, each id once (the first place wins), a few per side. Which ids exist is the
 // interface's business (ui/insights-layout.js): it skips the ones it does not know, so an older or newer layout still draws.
-const MAX_WIDGETS_PER_SIDE = 12;
+const MAX_WIDGETS_PER_SIDE = 16;   // room for every widget (ui/insights-layout.js has 26) over the two sides
 function cleanLayout(l) {
   const seen = new Set();
   const side = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(x) && !seen.has(x) && seen.add(x)).slice(0, MAX_WIDGETS_PER_SIDE);

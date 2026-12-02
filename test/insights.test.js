@@ -34,9 +34,21 @@ test('insightsLayout: kept as given, cleaned rather than refused', () => {
   const out = s.update({ insightsLayout: { left: ['todo', 3, 'Bad Name!', 'todo', 'today'], right: ['today', 'people', ...Array.from({ length: 20 }, (_, i) => `w${'x'.repeat(i)}`)] } }).insightsLayout;
   assert.deepEqual(out.left, ['todo', 'today']);
   assert.equal(out.right[0], 'people', 'a widget already on the left is not shown twice');
-  assert.ok(out.right.length <= 12);
+  assert.ok(out.right.length <= 16);
   // not a list: that side is emptied, not the whole setting refused
   assert.deepEqual(s.update({ insightsLayout: { left: 'todo' } }).insightsLayout.left, []);
+});
+
+test('every widget the gallery lists is drawn by ui/views/insights.js, and all of them fit on the two sides', async () => {
+  const { WIDGET_IDS } = await load('ui/insights-layout.js');
+  const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'ui', 'views', 'insights.js'), 'utf8');
+  const block = src.slice(src.indexOf('const WIDGETS = {'), src.indexOf('\n};', src.indexOf('const WIDGETS = {')));
+  const defined = [...block.matchAll(/^  ([a-z]+): \{$/gm)].map((m) => m[1]);
+  assert.deepEqual([...defined].sort(), [...WIDGET_IDS].sort(), 'one widget per id, none missing, none extra');
+  for (const id of ['tasks', 'reminders', 'coming', 'meetingtime', 'weekdays', 'longest', 'spaces', 'briefings']) assert.ok(WIDGET_IDS.includes(id), `${id} is offered`);
+  const s = settings();
+  const all = s.update({ insightsLayout: { left: WIDGET_IDS.slice(0, 13), right: WIDGET_IDS.slice(13) } }).insightsLayout;
+  assert.equal(all.left.length + all.right.length, WIDGET_IDS.length, 'a page with every widget is saved whole');
 });
 
 test('layout helpers: unknown widgets are dropped, so an older or newer layout still draws', async () => {
