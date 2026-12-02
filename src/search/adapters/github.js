@@ -9,7 +9,6 @@
 // (src/connectors/http.js waits out a short rate limit once; here we also wait for the window when it says it is used up).
 const { request } = require('../../connectors/http');
 const { headers, issueItem, issueAllowed, commentAllowed, listRepos, REPO, BASE } = require('../../connectors/github');
-const {  } = require('../../connectors/chat');
 const { levelOf, blockedReason } = require('../../access/grants');
 const { nextLink } = require('../../connectors/http');
 
