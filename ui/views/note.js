@@ -24,7 +24,16 @@ function webSlot() {
   const el = document.createElement('section');
   el.className = 'panel';
   el.innerHTML = `<div class="panel-head"><h3>${icon('globe')} ${t('From the web')}</h3></div><div class="web-panel"></div>`;
-  const subject = () => ({ title: N.note.title || '', start: N.note.eventStart || N.note.createdAt || null, attendees: (N.note.attendees || []).map((a) => ({ name: a.name, email: a.email })) });
+  // calendar / Meetup links on the note (or the invite's eventUid so the server can still find the Meetup page)
+  const subject = () => {
+    const urls = (N.links || []).map((l) => l.url).filter((u) => /^https?:\/\//i.test(String(u || '')));
+    return {
+      title: N.note.title || '', start: N.note.eventStart || N.note.createdAt || null,
+      attendees: (N.note.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+      url: urls[0] || '', description: urls.slice(1).join('\n').slice(0, 2000),
+      eventUid: N.note.eventUid || '',
+    };
+  };
   mountWebPanel(el.querySelector('.web-panel'), {
     bare: true, meeting: N.note.title || '', title: t('Search the web'),
     suggest: () => api('POST', '/api/web/suggest', subject()),

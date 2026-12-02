@@ -4,8 +4,9 @@
 // Nothing is ever searched by itself: the brief's "Research on the internet" button is the only caller, so a name
 // leaves this machine only when the person clicks it (the "Look in my mail now" pattern, docs/access.md).
 // Results are never stored, indexed or turned into items; the access log records that a question went out, never the words.
-// On the same Search click, at most one public Meetup *event* page may be fetched (calendar link or a search hit) to read
-// host names for a second wave of person searches within the five-query budget (docs/adr/0026-meetup-event-page.md).
+// On the same Search click we may open one Meetup *group* page (slug from the title, only when search already hit
+// meetup.com noise) to find the /events/<id> URL, then one *event* page to read hosts for a second wave of person
+// searches within the five-query budget (docs/adr/0026-meetup-event-page.md).
 const { extractJson } = require('../llm/insights');
 const { providerOf } = require('../llm/providers');
 const { neutralizeTags } = require('../llm/prompts');
@@ -125,15 +126,11 @@ function personQuery(name, company) {
   return [quoted, company].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
 }
 
-// Meeting search: place and year still help, and when we do not already have the event page, lean towards Meetup
-// so Brave prefers /group/events/id over /find/… directories.
+// Meeting search: place and year help. A Meetup lean without the event URL only returns directories we then drop
+// (ADR 0026) — so with no event page we stay on the title (+ place/year), and hosts come from the calendar link.
 function meetingQuery(name, place, year, { hasEventPage = false } = {}) {
   const quoted = `"${name}"`;
   const placeYear = [place, year].filter(Boolean).join(' ');
-  if (hasEventPage) return [quoted, placeYear].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
-  const bias = placeYear ? `(${placeYear} OR site:meetup.com)` : 'site:meetup.com';
-  const full = `${quoted} ${bias}`;
-  if (full.length <= MAX_QUERY_LEN) return full;
   return [quoted, placeYear].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
 }
 
@@ -171,8 +168,49 @@ function meetupPath(uri) {
   } catch { return null; }
 }
 
-const isMeetupDirectory = (uri) => { const p = meetupPath(uri); return !!(p && /^\/find(\/|$)/i.test(p)); };
 const isMeetupEvent = (uri) => { const p = meetupPath(uri); return !!(p && /^\/[^/]+\/events\/\d+$/i.test(p)); };
+// /find/, /topics/, group homes, cities… — anything on meetup.com that is not /group/events/<id>. Those pages
+// match the meeting's words in Brave's snippet and used to flood "From the web"; they are dropped, not listed as hidden.
+const isMeetupDirectory = (uri) => { const p = meetupPath(uri); return !!(p && !isMeetupEvent(uri)); };
+
+// Group home `/pombal-ai-talks` (not find/topics/cities). Brave rarely returns the /events/<id> page; the group page does.
+const MEETUP_NOT_GROUP = /^(find|topics|cities|login|register|accounts|secure|home|apps|blog|help|messages|members|sponsors)$/i;
+const isMeetupGroupHome = (uri) => {
+  const p = meetupPath(uri);
+  if (!p || !/^\/[^/]+$/i.test(p)) return false;
+  return !MEETUP_NOT_GROUP.test(p.slice(1));
+};
+
+// "Pombal AI Talks #1" → "pombal-ai-talks". Needs two words so "Standup" alone does not hit a random group.
+function meetupSlugFromTitle(title) {
+  const words = fold(cleanTitle(title)).trim().split(/\s+/).filter((w) => w && w.length >= 2);
+  if (words.length < 2) return '';
+  return words.join('-').slice(0, 80);
+}
+
+// Event URLs embedded in a Meetup group or listing page. Prefer a path that shares a long title word.
+function pickMeetupEventUrl(html, title) {
+  const urls = [];
+  const seen = new Set();
+  for (const m of String(html || '').matchAll(MEETUP_EVENT_RE)) {
+    const clean = cleanMeetupEventUrl(m[0]);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    urls.push(clean);
+  }
+  if (!urls.length) return '';
+  if (urls.length === 1) return urls[0];
+  const words = fold(cleanTitle(title)).trim().split(/\s+/).filter((w) => w.length >= 4);
+  let best = urls[0];
+  let bestScore = -1;
+  for (const u of urls) {
+    const path = fold(u).trim();
+    let score = 0;
+    for (const w of words) if (path.includes(w)) score += 1;
+    if (score > bestScore) { bestScore = score; best = u; }
+  }
+  return best;
+}
 
 function addPersonName(out, seen, name, skip = []) {
   const n = String(name || '').replace(/\s+/g, ' ').trim();
@@ -243,6 +281,8 @@ const isTrack = (key, host) => {
   const k = String(key || '').toLowerCase();
   if (k.startsWith('utm_') || TRACK.has(k)) return true;
   if (host === 'meetup.com' && MEETUP_TRACK.has(k)) return true;
+  // GitHub ?tab=stars and X ?lang=en are UI chrome, not a different page — drop so the profile is one row
+  if (SOCIAL_HOST.has(host) && (k === 'tab' || k === 'lang')) return true;
   return (host === 'x.com' || host === 'twitter.com') && (k === 's' || k === 't' || k === 'ref');
 };
 
@@ -425,6 +465,28 @@ function finish(row) {
   return row;
 }
 
+// Keep the brief short, but never drop likely profiles to make room for more meeting pages: round-robin per who,
+// taking profile chips before ordinary links so each person still shows up when five searches fill the cap.
+function pickKept(rows, total) {
+  if (rows.length <= total) return rows;
+  const queues = new Map();
+  for (const r of rows) {
+    const k = String(r.who || '');
+    if (!queues.has(k)) queues.set(k, { profiles: [], rest: [] });
+    const q = queues.get(k);
+    (r.confidence === 'high' || r.confidence === 'possible' ? q.profiles : q.rest).push(r);
+  }
+  const order = [...queues.values()].map((q) => [...q.profiles, ...q.rest]);
+  const out = [];
+  let i = 0;
+  while (out.length < total && order.some((q) => q.length)) {
+    const q = order[i % order.length];
+    if (q.length) out.push(q.shift());
+    i++;
+  }
+  return out;
+}
+
 // event: { title, location?, start?, url?, description?, attendees: [{ name, email }] }; skip(attendee): true for you (never searched for)
 // -> [{ id, who, q, on, why? }] — who is what the results are grouped under; on: ticked in the composer
 function suggestQueries(event, { skip = () => false } = {}) {
@@ -585,14 +647,19 @@ class WebResearch {
       if (!prev.published && row.published) prev.published = row.published;
       if (!prev.via && row.via) prev.via = row.via;
     };
+    let sawMeetupNoise = false;
     const mergeAsked = (asked) => {
       for (const { who, q, hits, error, fallback, via } of asked) {
         if (error) out.errors.push(fallback ? { who, q, error, fallback: true } : { who, q, error });
         for (const h of hits) {
           if (!/^https?:\/\//i.test(h.uri || '')) continue;
+          // Meetup noise (find, topics, other groups): drop entirely — not even "left out", so Show cannot revive random groups
+          if (isMeetupDirectory(h.uri)) {
+            sawMeetupNoise = true;
+            continue;
+          }
           const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(h.published ? { published: h.published } : {}), ...(via ? { via } : {}) };
-          // Meetup /find/… is a directory, never the event — leave it out even when the title words appear in the snippet
-          const onTopic = !isMeetupDirectory(h.uri) && mentions(q, h);
+          const onTopic = mentions(q, h);
           absorb(onTopic ? shown : hidden, onTopic ? orderShown : orderHidden, row, onTopic);
         }
       }
@@ -601,11 +668,21 @@ class WebResearch {
     // Wave 1: the composer's searches, in parallel.
     mergeAsked(await Promise.all(questions.map(askOne)));
 
-    // Resolve the Meetup event page: calendar first, else a real /events/<id> hit from wave 1.
+    // Resolve the Meetup event page: calendar first, else a real /events/<id> hit from wave 1,
+    // else one group-page GET when search already hit Meetup noise (Brave rarely returns /events/<id>).
     let page = eventPageUrl(event);
     if (!page) {
-      for (const r of orderShown) {
+      for (const r of [...orderShown, ...orderHidden]) {
         if (isMeetupEvent(r.uri)) { page = cleanMeetupEventUrl(r.uri); break; }
+      }
+    }
+    if (!page && sawMeetupNoise) {
+      try {
+        page = await this.discoverMeetupEventPage(event);
+        if (page) fetchLog('meetup.com: ok');
+      } catch {
+        fetchLog('meetup.com: failed');
+        page = '';
       }
     }
     if (page) {
@@ -649,9 +726,21 @@ class WebResearch {
     }
 
     for (const key of [...hidden.keys()]) if (shown.has(key)) hidden.delete(key);
-    out.results = orderShown.map(finish).slice(0, this.total);
+    out.results = pickKept(orderShown.map(finish), this.total);
     out.hidden = orderHidden.filter((r) => hidden.has(canonKey(r.uri))).map(finish).slice(0, this.total);
     return out;
+  }
+
+  // One GET of meetup.com/<slug-from-title>/ when Brave only returned directories. Soft: '' when no matching event.
+  async discoverMeetupEventPage(event) {
+    const slug = meetupSlugFromTitle(event?.title);
+    if (!slug) return '';
+    const home = `https://www.meetup.com/${slug}/`;
+    const res = await this.fetch(home, {
+      headers: { Accept: 'text/html', 'User-Agent': APP_UA }, signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`Meetup answered ${res.status}`);
+    return pickMeetupEventUrl(await res.text(), event?.title) || '';
   }
 
   // One GET of a Meetup event page; names only. Throws on network/HTTP so the caller can log and continue.
@@ -775,5 +864,6 @@ class WebResearch {
 
 module.exports = {
   WebResearch, LLM_SEARCH, MAX_PEOPLE, MAX_QUERIES, suggestQueries, cleanQueries,
-  eventPageUrl, cleanMeetupEventUrl, peopleFromMeetupHtml, accountOfProfile, isMeetupDirectory, isMeetupEvent, meetingQuery, personQuery,
+  eventPageUrl, cleanMeetupEventUrl, peopleFromMeetupHtml, accountOfProfile, isMeetupDirectory, isMeetupEvent, isMeetupGroupHome,
+  meetupSlugFromTitle, pickMeetupEventUrl, meetingQuery, personQuery,
 };

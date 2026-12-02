@@ -277,6 +277,24 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     description: typeof b.description === 'string' ? b.description.slice(0, 2000) : '',
     attendees: Array.isArray(b.attendees) ? b.attendees : [],
   });
+  // A note often has eventUid but no Linked Meetup URL (the link lived only in the invite description). Pull url/description
+  // from the calendar when needed so Search can still open the event page and find hosts.
+  const enrichFromCalendar = async (event, b) => {
+    if (eventPageUrl(event) || !app.calendar) return event;
+    const uid = typeof b.eventUid === 'string' ? b.eventUid.trim() : '';
+    if (!uid) return event;
+    const at = Number(event.start) || Date.now();
+    const { events } = await app.calendar.events({ from: at - 2 * 86400000, to: at + 14 * 86400000 }).catch(() => ({ events: [] }));
+    const ev = events.find((e) => e.uid === uid);
+    if (!ev) return event;
+    return {
+      ...event,
+      url: event.url || ev.url || '',
+      description: event.description || String(ev.description || '').slice(0, 2000),
+      location: event.location || String(ev.location || '').slice(0, 300),
+      attendees: event.attendees.length ? event.attendees : (ev.attendees || []).map((a) => ({ name: a.name || '', email: a.email || '' })),
+    };
+  };
   // A profile that is already some person's account says whose (keptBy), so the panel shows "Saved" instead of offering it again
   const markKept = (web) => {
     for (const row of web?.results || []) {
@@ -286,13 +304,15 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     return web;
   };
   r('POST', '/api/web/suggest', async ({ body }) => {
-    const event = subject(object(body));
+    const b = object(body);
+    const event = await enrichFromCalendar(subject(b), b);
     const page = eventPageUrl(event);
     return { queries: suggestQueries(event), ...(page ? { eventPage: page } : {}) };
   });
   r('POST', '/api/web/search', async ({ body }) => {
     const b = object(body);
-    return markKept(await app.webResearch.research(subject(b), { queries: Array.isArray(b.queries) ? b.queries : undefined }));
+    const event = await enrichFromCalendar(subject(b), b);
+    return markKept(await app.webResearch.research(event, { queries: Array.isArray(b.queries) ? b.queries : undefined }));
   });
   // "This is them": a found profile kept on a person already known, as an account identity. Never makes a person, never moves an account
   // that is someone else's; the way back is DELETE below.

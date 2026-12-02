@@ -338,6 +338,8 @@ button.badge:hover { filter: brightness(.96); }
 .web-count { min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent-soft); color: var(--muted); font-size: 11px; font-weight: 650; text-align: center; line-height: 18px; }
 .web-tab[aria-selected=true] .web-count { background: var(--voice-soft); color: var(--accent-text); }
 .web-warn { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.web-prof { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.web-tab.has-profiles .web-count { background: var(--ok-soft); color: var(--ok); }
 .web-subject { display: grid; gap: 12px; min-width: 0; }
 .web-subject[hidden] { display: none; }
 .web-sec { display: grid; gap: 4px; min-width: 0; }

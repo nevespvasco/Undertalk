@@ -126,8 +126,12 @@ export function webResults(web, h) {
   if (!results.length && !answered) return banner(t('Could not search the web'), reasonLines(), [retry, edit, settings]);
 
   const subjects = subjectsOf(web, safeUrl);
+  // Prefer a person who has likely profiles: after Meetup hosts are searched, the meeting tab still has pages, and
+  // opening it first hid the chips that were the point of looking people up.
+  const firstProfiles = subjects.findIndex((s) => s.profiles.length);
   const first = subjects.findIndex((s) => s.rows.length);
-  const selected = Number.isInteger(h.selected) && h.selected >= 0 && h.selected < subjects.length ? h.selected : Math.max(0, first);
+  const auto = firstProfiles >= 0 ? firstProfiles : Math.max(0, first);
+  const selected = Number.isInteger(h.selected) && h.selected >= 0 && h.selected < subjects.length ? h.selected : auto;
   const now = h.now ?? Date.now();
 
   const link = (r) => `href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer"${safeUrl(r.uri) === r.uri ? ` title="${esc(r.uri)}"` : ''}`;
@@ -189,7 +193,7 @@ export function webResults(web, h) {
     return `<div class="web-subject" role="tabpanel" id="web-panel-${i}" aria-labelledby="web-tab-${i}"${i === selected ? '' : ' hidden'}>${body}${how(s)}</div>`;
   };
   const tabs = subjects.length > 1
-    ? `<div class="web-tabs" role="tablist" aria-label="${esc(t('Who the results are about'))}">${subjects.map((s, i) => `<button type="button" class="web-tab${s.rows.length ? '' : ' empty'}" role="tab" id="web-tab-${i}" aria-selected="${i === selected}" aria-controls="web-panel-${i}" tabindex="${i === selected ? 0 : -1}" data-web-tab="${i}">${esc(whoLabel(s.who, h))}<span class="web-count">${s.rows.length}</span>${s.failed && !s.rows.length ? `<i class="web-warn" title="${esc(t('Not searched: the service did not answer.'))}"></i>` : ''}</button>`).join('')}</div>` : '';
+    ? `<div class="web-tabs" role="tablist" aria-label="${esc(t('Who the results are about'))}">${subjects.map((s, i) => `<button type="button" class="web-tab${s.rows.length ? '' : ' empty'}${s.profiles.length ? ' has-profiles' : ''}" role="tab" id="web-tab-${i}" aria-selected="${i === selected}" aria-controls="web-panel-${i}" tabindex="${i === selected ? 0 : -1}" data-web-tab="${i}">${esc(whoLabel(s.who, h))}<span class="web-count">${s.rows.length}</span>${s.profiles.length ? `<i class="web-prof" title="${esc(t('Likely profiles'))}"></i>` : ''}${s.failed && !s.rows.length ? `<i class="web-warn" title="${esc(t('Not searched: the service did not answer.'))}"></i>` : ''}</button>`).join('')}</div>` : '';
 
   const problems = byReason.size ? banner(t('Some searches did not go through'), reasonLines(), [retry]) : '';
   const fallback = t(web.fallback || 'Wikipedia');

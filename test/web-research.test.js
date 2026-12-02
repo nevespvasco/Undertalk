@@ -205,7 +205,7 @@ test('over HTTP: the availability endpoint and POST /api/brief { web: true } (th
   const log = app.accessLog.list().filter((e) => e.op === 'web.search');
   assert.ok(log.length >= 2 && log.every((e) => !/Ana|Pombal/.test(e.detail)), 'the questions are logged, never the words');
 
-  assert.deepEqual(plain.webSuggest.map((x) => x.q), ['"Pombal AI Talks" site:meetup.com', '"Ana Silva" (x.com OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)'], 'the composer gets the suggested searches with the brief');
+  assert.deepEqual(plain.webSuggest.map((x) => x.q), ['"Pombal AI Talks"', '"Ana Silva" (x.com OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)'], 'the composer gets the suggested searches with the brief');
   const mine = await call('POST', '/api/brief', { title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [], web: true, queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }, { who: 'x', q: 'unticked', on: false }, 'junk'] });
   assert.deepEqual(mine.web.queries, [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }], 'exactly your searches went out');
   assert.equal(mine.location, 'Pombal');
@@ -253,8 +253,8 @@ test('SearXNG: asks your own instance for JSON, needs no key, keeps only web lin
   assert.match(avail.label, /SearXNG/);
   assert.match(avail.label, /localhost:8888/, 'the hint says where the names go');
   const out = await wr.research({ title: 'Pombal AI Talks #1', attendees: [] });
-  assert.equal(urls[0], 'http://localhost:8888/search?q=%22Pombal%20AI%20Talks%22%20site%3Ameetup.com&format=json', 'one slash, the JSON format, the title as an exact phrase with a Meetup lean');
-  assert.deepEqual(out.results, [{ title: 'Pombal AI Talks', uri: 'https://pombal.example/talks', snippet: 'A meetup about AI.', who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" site:meetup.com' }]);
+  assert.equal(urls[0], 'http://localhost:8888/search?q=%22Pombal%20AI%20Talks%22&format=json', 'one slash, the JSON format, the title as an exact phrase as an exact phrase');
+  assert.deepEqual(out.results, [{ title: 'Pombal AI Talks', uri: 'https://pombal.example/talks', snippet: 'A meetup about AI.', who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' }]);
 });
 
 test('SearXNG: no address or not a web address is not available; refusals say what to change', async (t) => {
@@ -287,9 +287,9 @@ test('Wikipedia: the official API, no key, a User-Agent that names the app; page
   const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'wikipedia' } }), fetchImpl });
   assert.deepEqual(wr.available(), { provider: 'wikipedia', ok: true, label: 'Wikipedia' });
   const out = await wr.research({ title: 'Pombal', attendees: [] });
-  assert.match(calls[0].url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=%22Pombal%22%20site%3Ameetup\.com&limit=5$/);
+  assert.match(calls[0].url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=%22Pombal%22&limit=5$/);
   assert.match(calls[0].ua, /^Undertalk\/\d+\.\d+\.\d+ \(https:\/\/github\.com\/nevespvasco\/Undertalk\)/);
-  assert.deepEqual(out.results[0], { title: 'Pombal, Portugal', uri: 'https://en.wikipedia.org/wiki/Pombal%2C_Portugal', snippet: 'Municipality in Portugal · a city in Pombal & more', who: 'Pombal', q: '"Pombal" site:meetup.com' });
+  assert.deepEqual(out.results[0], { title: 'Pombal, Portugal', uri: 'https://en.wikipedia.org/wiki/Pombal%2C_Portugal', snippet: 'Municipality in Portugal · a city in Pombal & more', who: 'Pombal', q: '"Pombal"' });
 });
 
 test('Wikipedia: in Portuguese it asks pt.wikipedia first and English only when that found nothing', async (t) => {
@@ -357,15 +357,15 @@ const { suggestQueries } = require('../src/search/web');
 test('suggested searches: the title loses its numbering and is searched as an exact phrase, with the place and the year', () => {
   const start = Date.UTC(2026, 11, 2, 18);
   const [m] = suggestQueries({ title: 'Pombal AI Talks #1', location: 'Biblioteca Municipal, 3100 Pombal, Portugal', start, attendees: [] });
-  assert.equal(m.q, '"Pombal AI Talks" (2026 OR site:meetup.com)', 'Pombal is already in the title, so the place adds nothing; Meetup lean when no event page');
+  assert.equal(m.q, '"Pombal AI Talks" 2026', 'Pombal is already in the title, so the place adds nothing; year when the start is known');
   assert.equal(m.who, 'Pombal AI Talks #1', 'grouped under the meeting');
   assert.equal(m.on, true);
   const [x] = suggestQueries({ title: 'Invitation: Founders Breakfast — Ep. 3 🚀', location: 'Rua do Ouro 12, 1100-060 Lisboa, Portugal', start, attendees: [] });
-  assert.equal(x.q, '"Founders Breakfast" (Lisboa 2026 OR site:meetup.com)');
+  assert.equal(x.q, '"Founders Breakfast" Lisboa 2026');
   const [y] = suggestQueries({ title: 'Data Night (2/4)', location: 'https://meet.google.com/abc-defg-hij', start, attendees: [] });
-  assert.equal(y.q, '"Data Night" (2026 OR site:meetup.com)', 'a call link is not a place');
+  assert.equal(y.q, '"Data Night" 2026', 'a call link is not a place');
   const [z] = suggestQueries({ title: 'Design review', location: 'Zoom', attendees: [] });
-  assert.equal(z.q, '"Design review" site:meetup.com', 'no start, no year; Zoom is not a place');
+  assert.equal(z.q, '"Design review"', 'no start, no year; Zoom is not a place');
   assert.deepEqual(suggestQueries({ title: '#1', attendees: [] }), [], 'nothing left of the title, nothing to search for it');
   const known = suggestQueries({
     title: 'Pombal AI Talks #1', start, attendees: [],
@@ -449,7 +449,7 @@ test('the brief offers the suggested searches with no question going out, and le
   });
   const b = await briefs.build({ title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [{ name: 'Me', email: 'me@x.com' }, { name: 'Ana Silva', email: 'ana@acme.pt' }] });
   assert.equal(calls, 0, 'suggesting is local');
-  assert.deepEqual(b.webSuggest.map((s) => s.q), ['"Pombal AI Talks" site:meetup.com', '"Ana Silva" (acme.pt OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)']);
+  assert.deepEqual(b.webSuggest.map((s) => s.q), ['"Pombal AI Talks"', '"Ana Silva" (acme.pt OR site:linkedin.com/in OR site:github.com OR site:x.com OR site:twitter.com OR site:bsky.app)']);
 });
 
 test('suggested searches: a huge title from someone else’s invite is cleaned in linear time (no regex backtracking)', () => {
@@ -457,8 +457,8 @@ test('suggested searches: a huge title from someone else’s invite is cleaned i
   const [m] = suggestQueries({ title: `a${' -'.repeat(40000)}b ${'( 1 '.repeat(20000)}${'['.repeat(40000)}`, attendees: [] });
   assert.ok(Date.now() - t0 < 300, `took ${Date.now() - t0} ms`);
   assert.ok(m.q.startsWith('"a -'));
-  assert.equal(suggestQueries({ title: ' -- Data Night (2/4) | ', attendees: [] })[0].q, '"Data Night" site:meetup.com', 'separators at both ends still go');
-  assert.equal(suggestQueries({ title: '[External] Data Night', attendees: [] })[0].q, '"Data Night" site:meetup.com', 'a [tag] still goes');
+  assert.equal(suggestQueries({ title: ' -- Data Night (2/4) | ', attendees: [] })[0].q, '"Data Night"', 'separators at both ends still go');
+  assert.equal(suggestQueries({ title: '[External] Data Night', attendees: [] })[0].q, '"Data Night"', 'a [tag] still goes');
 });
 
 test('suggested searches: a very long name stays within the cap by dropping the social lean', () => {
@@ -546,7 +546,53 @@ test('people: likely profiles, posts and namesakes are told apart from the pages
   assert.deepEqual(urls, ['"Ana Silva"']);
 });
 
-const { eventPageUrl, cleanMeetupEventUrl, peopleFromMeetupHtml, isMeetupDirectory } = require('../src/search/web');
+test('people: likely profiles are kept when the meeting alone would fill the result cap', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const fetchImpl = async (url) => {
+    const q = new URL(url).searchParams.get('q') || '';
+    if (q.includes('Meet day')) {
+      return res({ web: { results: Array.from({ length: 5 }, (_, i) => ({ title: `Meet ${i}`, url: `https://m.example/${i}`, description: 'Meet day' })) } });
+    }
+    return res({ web: { results: [
+      { title: 'Ana Silva - Acme | LinkedIn', url: 'https://www.linkedin.com/in/ana-silva', description: 'At Acme.' },
+      { title: 'Other', url: 'https://news.example/a', description: 'Ana Silva mentioned' },
+    ] } });
+  };
+  const wr = new WebResearch({
+    settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }),
+    fetchImpl, total: 5,
+  });
+  const out = await wr.research({ title: 'Meet day', attendees: [{ name: 'Ana Silva', email: 'ana@acme.pt' }] }, {
+    queries: [
+      { who: 'Meet day', q: '"Meet day"' },
+      { who: 'Ana Silva', q: '"Ana Silva" acme.pt' },
+    ],
+  });
+  assert.equal(out.results.length, 5);
+  assert.ok(out.results.some((r) => r.uri === 'https://linkedin.com/in/ana-silva' && r.confidence === 'high'),
+    'her profile is not dropped to keep a fifth meeting page');
+  assert.ok(out.results.some((r) => r.who === 'Meet day'), 'the meeting still has a row');
+});
+
+test('people: GitHub ?tab= and X ?lang= fold into the clean profile address', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const fetchImpl = async () => res({ web: { results: [
+    { title: 'Nuno Maduro', url: 'https://github.com/nunomaduro?tab=stars', description: 'Stars' },
+    { title: 'Nuno Maduro', url: 'https://github.com/nunomaduro', description: 'Profile' },
+    { title: 'Nuno Maduro (@nunomaduro)', url: 'https://x.com/nunomaduro?lang=en', description: 'Tweets' },
+  ] } });
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }), fetchImpl });
+  const out = await wr.research({ title: '', attendees: [{ name: 'Nuno Maduro', email: 'n@x.pt' }] }, {
+    queries: [{ who: 'Nuno Maduro', q: '"Nuno Maduro"' }],
+  });
+  const uris = out.results.map((r) => r.uri);
+  assert.ok(uris.includes('https://github.com/nunomaduro'), 'tab=stars is the same profile');
+  assert.ok(!uris.some((u) => u.includes('tab=') || u.includes('lang=')), 'UI chrome on the address is gone');
+  assert.equal(out.results.find((r) => r.uri === 'https://github.com/nunomaduro').confidence, 'high');
+  assert.ok(uris.includes('https://x.com/nunomaduro'), 'lang= folds away');
+});
+
+const { eventPageUrl, cleanMeetupEventUrl, peopleFromMeetupHtml, isMeetupDirectory, meetupSlugFromTitle, pickMeetupEventUrl } = require('../src/search/web');
 
 test('Meetup event URL: tracking stripped; found in url or description', () => {
   const dirty = 'https://www.meetup.com/pombal-ai-talks/events/317259039/?recId=d73ce9b0-e37d-4ef4-91dc-4bb15e1bcf1c&recSource=ml-popular-events-nearby-offline&searchId=3f1d9266-def0-48f5-911c-ff38b0605109&eventOrigin=find_page%24all&utm_source=share';
@@ -555,7 +601,15 @@ test('Meetup event URL: tracking stripped; found in url or description', () => {
   assert.equal(eventPageUrl({ description: `Join us!\n${dirty}\nSee you there.` }), 'https://www.meetup.com/pombal-ai-talks/events/317259039');
   assert.equal(eventPageUrl({ url: 'https://www.meetup.com/find/portugal/' }), '');
   assert.equal(isMeetupDirectory('https://www.meetup.com/find/portugal/'), true);
+  assert.equal(isMeetupDirectory('https://www.meetup.com/topics/webdesign/'), true, 'topic indexes are not the event');
+  assert.equal(isMeetupDirectory('https://www.meetup.com/mindstone-lisbon-ai-meetup/'), true, 'another group home is not the event');
   assert.equal(isMeetupDirectory('https://www.meetup.com/pombal-ai-talks/events/317259039'), false);
+  assert.equal(meetupSlugFromTitle('Pombal AI Talks #1'), 'pombal-ai-talks');
+  assert.equal(meetupSlugFromTitle('Standup'), '', 'one word is too vague to open a group');
+  assert.equal(
+    pickMeetupEventUrl(`See <a href="https://www.meetup.com/other/events/1">x</a> and https://www.meetup.com/pombal-ai-talks/events/317259039`, 'Pombal AI Talks #1'),
+    'https://www.meetup.com/pombal-ai-talks/events/317259039',
+  );
 });
 
 test('Meetup HTML: hosts come from __NEXT_DATA__ eventHosts; group Organization is skipped', () => {
@@ -602,7 +656,8 @@ test('Meetup: directory hits are hidden; calendar event page is opened and hosts
     attendees: [],
   }, { queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' }] });
   assert.equal(out.eventPage, page);
-  assert.ok(out.hidden.some((r) => r.uri.includes('/find/')), 'directory left out');
+  assert.ok(!out.results.some((r) => r.uri.includes('/find/')), 'directory never shown');
+  assert.ok(!out.hidden.some((r) => r.uri.includes('/find/')), 'directory dropped, not listed as left out');
   assert.ok(out.results.some((r) => r.uri === page), 'the event page is shown under the meeting');
   assert.ok(seen.some((u) => u.startsWith(page)), 'the Meetup page was fetched');
   assert.ok(seen.some((u) => decodeURIComponent(u).includes('"Nuno Maduro"')), 'host was searched');
@@ -613,6 +668,70 @@ test('Meetup: directory hits are hidden; calendar event page is opened and hosts
   assert.equal(fetches.length, 1);
   assert.match(fetches[0].detail, /meetup\.com: ok/);
   assert.doesNotMatch(fetches[0].detail, /317259039|Nuno/);
+});
+
+test('Meetup: when Brave only returns directories, the group slug from the title finds the event and hosts', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE access_log (id INTEGER PRIMARY KEY, at INTEGER, source_id TEXT, op TEXT, detail TEXT)');
+  const log = new AccessLog(db);
+  const seen = [];
+  const page = 'https://www.meetup.com/pombal-ai-talks/events/317259039';
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    seen.push(u);
+    if (u.includes('api.search.brave.com')) {
+      return res({ web: { results: [
+        { title: 'Find Events in Portugal', url: 'https://www.meetup.com/find/portugal/', description: 'Pombal AI Talks' },
+        { title: 'Web Design Meetups', url: 'https://www.meetup.com/topics/webdesign/', description: 'Topics' },
+      ] } });
+    }
+    if (u === 'https://www.meetup.com/pombal-ai-talks/') {
+      return res(`Group home mentions ${page}`, { html: true });
+    }
+    if (u.startsWith(page)) {
+      return res(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+        props: { pageProps: { event: { eventHosts: [{ name: 'Nuno Maduro' }] } } },
+      })}</script>`, { html: true });
+    }
+    return res({});
+  };
+  const wr = new WebResearch({
+    settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }),
+    accessLog: log, fetchImpl,
+  });
+  const out = await wr.research({
+    title: 'Pombal AI Talks #1',
+    attendees: [],
+  }, { queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" 2026' }] });
+  assert.equal(out.eventPage, page);
+  assert.ok(seen.includes('https://www.meetup.com/pombal-ai-talks/'), 'group page opened from the title slug');
+  assert.ok(seen.some((u) => u.startsWith(page)), 'event page opened after discovery');
+  assert.ok(out.results.some((r) => r.uri === page));
+  assert.ok(out.queries.some((q) => q.who === 'Nuno Maduro'));
+  assert.ok(!out.results.some((r) => r.uri.includes('/find/') || r.uri.includes('/topics/')));
+  const fetches = log.list().filter((e) => e.op === 'web.fetch');
+  assert.equal(fetches.length, 2, 'group discovery + event hosts');
+  assert.ok(fetches.every((e) => /meetup\.com: ok/.test(e.detail)));
+});
+
+test('Meetup: no slug discovery when search never hit Meetup', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(String(url));
+    if (String(url).includes('api.search.brave.com')) {
+      return res({ web: { results: [{ title: 'Notes', url: 'https://example.org/pombal-ai-talks', description: 'Pombal AI Talks' }] } });
+    }
+    return res('should not fetch meetup', { html: true });
+  };
+  const wr = new WebResearch({
+    settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }),
+    fetchImpl,
+  });
+  const out = await wr.research({ title: 'Pombal AI Talks #1', attendees: [] }, { queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' }] });
+  assert.equal(out.eventPage, undefined);
+  assert.ok(!seen.some((u) => u.includes('meetup.com')));
 });
 
 test('Meetup: hosts beyond the five-query budget become suggestedPeople', async (t) => {
@@ -648,4 +767,24 @@ test('over HTTP: url and description reach the brief and surface webEventPage', 
   const brief = await call('POST', '/api/brief', { title: 'Pombal AI Talks #1', url: page, description: 'See you there', attendees: [] });
   assert.equal(brief.webEventPage, 'https://www.meetup.com/pombal-ai-talks/events/317259039');
   assert.equal(brief.url, page.slice(0, 500));
+});
+
+test('over HTTP: eventUid fills the Meetup page from the calendar when the note has no Linked URL', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const app = createApp({ dataDir, platform: fakePlatform(), version: 'test' });
+  t.after(() => app.close());
+  await app.ready;
+  await app.runner.stop();
+  const page = 'https://www.meetup.com/pombal-ai-talks/events/317259039';
+  const start = Date.UTC(2026, 11, 10, 18);
+  app.calendar.events = async () => ({ events: [{
+    uid: 'meetup-invite@google.com', start, end: start + 3600000, summary: 'Pombal AI Talks #1',
+    url: '', description: `See you there!\n${page}/?utm=1\n`, attendees: [],
+  }], errors: [] });
+  const server = createServer(app);
+  t.after(() => server.close());
+  const { url, token } = await server.listen(0);
+  const call = (method, path, body) => fetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json', 'x-wb-token': token }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json());
+  const sug = await call('POST', '/api/web/suggest', { title: 'Pombal AI Talks #1', start, eventUid: 'meetup-invite@google.com', attendees: [] });
+  assert.equal(sug.eventPage, page, 'description on the calendar invite is enough');
 });

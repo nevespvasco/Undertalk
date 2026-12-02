@@ -59,7 +59,7 @@ test('web results: one tab per subject with its count; only the chosen one is op
     { title: 'Ana talks', uri: 'https://conf.example/ana2', snippet: '', who: 'Ana', q: QA },
   ], errors: [] }, h);
   assert.match(html, /role="tablist"/);
-  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*data-web-tab="0"[\s\S]*?This meeting<span class="web-count">1<\/span>/, 'the meeting first, with its count');
+  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*data-web-tab="0"[\s\S]*?This meeting<span class="web-count">1<\/span>/, 'plain pages only: the meeting first, with its count');
   assert.match(html, /role="tab"[^>]*aria-selected="false"[^>]*data-web-tab="1"[\s\S]*?Ana<span class="web-count">2<\/span>/);
   assert.equal(html.match(/role="tabpanel"/g).length, 2);
   assert.match(html, /id="web-panel-1"[^>]*hidden/, 'the other subject is there but closed');
@@ -70,6 +70,19 @@ test('web results: one tab per subject with its count; only the chosen one is op
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /Searched with DuckDuckGo\. Links open in your browser; nothing is kept\./);
   assert.doesNotMatch(html, /web-problem|Nothing about this/);
+});
+
+test('web results: a person with likely profiles opens first, not the meeting tab', async () => {
+  const { webResults } = await load();
+  const html = webResults({ asked: 2, queries: [{ who: MEETING, q: QM }, { who: 'Nuno Maduro', q: '"Nuno"' }], results: [
+    { title: 'Event', uri: 'https://www.meetup.com/g/events/1', snippet: 'Meetup', who: MEETING, q: QM },
+    { title: 'Nuno Maduro', uri: 'https://linkedin.com/in/nunomaduro', snippet: 'Laravel', who: 'Nuno Maduro', q: '"Nuno"', kind: 'profile', confidence: 'high', account: 'linkedin:nunomaduro', signals: ['The address is their name'] },
+  ], errors: [] }, h);
+  assert.match(html, /aria-selected="true"[^>]*data-web-tab="1"|data-web-tab="1"[^>]*aria-selected="true"/, 'his profiles are what you came for');
+  assert.match(html, /data-web-tab="1"[^>]*has-profiles|has-profiles[^>]*data-web-tab="1"/);
+  assert.match(html, /class="web-prof"/);
+  assert.match(html, /web-chip high[\s\S]*nunomaduro/);
+  assert.match(html, /id="web-panel-0"[^>]*hidden/, 'the meeting is one click away');
 });
 
 test('web results: one subject → no tabs (a person\'s own page); the first subject with results opens first', async () => {

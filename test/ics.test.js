@@ -74,6 +74,7 @@ test('RECURRENCE-ID overrides move or cancel one instance; cancelled events are 
 test('window filtering and meeting link detection variants', () => {
   assert.match(ics.meetingUrl('see https://acme.zoom.us/j/12345?pwd=abc for the call'), /zoom\.us\/j\/12345/);
   assert.match(ics.meetingUrl('https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0?context=y'), /meetup-join/);
+  assert.match(ics.meetingUrl('Join us at https://www.meetup.com/pombal-ai-talks/events/317259039/?utm=1'), /meetup\.com\/pombal-ai-talks\/events\/317259039/);
   assert.equal(ics.meetingUrl('no link here'), null);
   const evs = ics.parseIcs(wrap(['BEGIN:VEVENT', 'UID:o', 'SUMMARY:Old', 'DTSTART:20200101T100000Z', 'DURATION:PT1H', 'END:VEVENT']));
   assert.equal(ics.expand(evs, D('2026-01-01T00:00:00Z'), D('2027-01-01T00:00:00Z')).length, 0);

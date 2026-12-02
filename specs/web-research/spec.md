@@ -94,11 +94,14 @@ Public meetups often have no calendar attendees. The real event page has the hos
 
 - [x] The brief receives the calendar `url` and a short `description` (capped); a Meetup `/…/events/<id>` link there
   is normalised (tracking stripped) and shown in the composer (`test/web-research.test.js`)
-- [x] Meeting suggestions lean with `site:meetup.com` when that event page is not already known; `meetup.com/find/…`
-  hits are hidden even when the title words appear in the snippet
-- [x] On the same Search click, at most one GET of that Meetup event page (calendar link, else a search hit). Hosts
-  from the page fill remaining query slots as person searches; overflow becomes `suggestedPeople` for Edit searches.
-  Soft-fail leaves search results only. Logged as `web.fetch` without the path (`docs/adr/0026-meetup-event-page.md`)
+- [x] Meeting suggestions use the title (+ place/year); Meetup pages that are not `/…/events/<id>` (find, topics,
+  other groups) are dropped, not listed as left out. The event URL comes from the invite (url or description), a
+  search hit, the note's calendar `eventUid`, or — when search already hit Meetup noise — one GET of the group page
+  guessed from the title slug
+- [x] On the same Search click, at most one GET of that Meetup event page (plus at most one group-page GET for slug
+  discovery). Hosts from the event page fill remaining query slots as person searches; overflow becomes
+  `suggestedPeople` for Edit searches. Soft-fail leaves search results only. Logged as `web.fetch` without the path
+  (`docs/adr/0026-meetup-event-page.md`)
 - [x] en + pt strings
 
 ## Out of scope
