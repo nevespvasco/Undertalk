@@ -146,9 +146,13 @@ A project can ask for this proposal after each meeting is enhanced; it still wai
 
 ## Other services
 
-The same five choices apply to Slack, GitHub, Discord, Notion, Linear, folders and vaults, the calendar (*everything* or *only when
+The same five choices apply to Slack, GitHub, Discord, Telegram, Notion, Linear, folders and vaults, the calendar (*everything* or *only when
 I am busy*) and, in `docs/access-mail.md`, Outlook / Microsoft 365, any IMAP mailbox and a Google Takeout `.mbox`. The Teams, Meet and
 Zoom transcripts have their cards under Integrations.
+
+Telegram adds one thing: each ticked chat may be set to *only who and when* or *only an AI on this computer* on its own. That is a chat-level
+setting that can only make the source stricter (it is stored as the items' own AI reach, which `can(...)` already takes as the stricter of item
+and source), never looser. See [ADR 0029](adr/0029-telegram.md).
 
 ## What is and is not done
 

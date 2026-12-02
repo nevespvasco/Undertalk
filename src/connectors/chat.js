@@ -94,19 +94,34 @@ function dayItem({ channel, day: d, list, uriOf, metadataOnly = false, suffix = 
 }
 
 // Save each day as an item of the source. -> { created, updated, unchanged }
-function saveDays({ items, source, channel, messages, uriOf, metadataOnly = false, suffix = '', label = '', metaOf = null }) {
+// aiReach: undefined leaves each item's own reach alone; 'local' / 'ask' keeps these days stricter than the source; null goes back to the
+// source's rule (a chat the person set to "this computer only", and then back). It can never open up more than the source allows.
+function saveDays({ items, source, channel, messages, uriOf, metadataOnly = false, suffix = '', label = '', metaOf = null, aiReach }) {
   const out = { created: 0, updated: 0, unchanged: 0 };
   for (const [d, list] of byDay(messages)) {
     const r = items.upsert(source.id, dayItem({ channel, day: d, list, uriOf, metadataOnly, suffix, label, metaOf }));
     out[r.action === 'revived' ? 'updated' : r.action]++;
+    if (aiReach !== undefined && (r.item.aiReach || null) !== aiReach) items.setItemReach(r.item.id, aiReach);
   }
   return out;
 }
+
+// What is kept of chats the person no longer wants is forgotten for good (purged, not tombstoned): every day item starts with its channel id.
+const eachChatItem = (items, source, f) => {
+  let n = 0;
+  if (!items.db?.prepare) return n;
+  for (const r of items.db.prepare('SELECT id, external_id FROM items WHERE source_id = ?').all(source.id)) if (f(String(r.external_id).split(':'))) { items.purgeItem(r.id); n++; }
+  return n;
+};
+const purgeChannel = (items, source, channelId) => eachChatItem(items, source, ([id]) => id === String(channelId));
+const purgeChannelsExcept = (items, source, keep) => eachChatItem(items, source, ([id]) => !keep.has(id));
+// the days of one channel before `firstDay` ('YYYY-MM-DD'): what lies beyond how far back the person wants to keep
+const purgeBefore = (items, source, channelId, firstDay) => eachChatItem(items, source, ([id, d]) => id === String(channelId) && /^\d{4}-\d\d-\d\d$/.test(d || '') && d < firstDay);
 
 const add = (a, b) => { for (const k of Object.keys(b)) a[k] = (a[k] || 0) + b[k]; return a; };
 
 module.exports = {
   DAY, day, startOfDay, hhmm, byDay, saveDays, dayItem, add,
   skippedRun, cursorsFor, cursorPatch, listOf,
-  neverMatcher, neverRead, filterNever, channelBlocked, forgetChannel,
+  neverMatcher, neverRead, filterNever, channelBlocked, forgetChannel, purgeChannel, purgeChannelsExcept, purgeBefore,
 };

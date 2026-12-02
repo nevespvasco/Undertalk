@@ -836,6 +836,13 @@ dialog[open] { animation: dlgin .16s ease; }
 .picklist label:first-child { border-top: 0; }
 .picklist label:hover { background: var(--accent-softer); }
 .picklist label.is-linked { color: var(--muted); }
+/* Telegram chat picker (ui/telegram-chats.js): a chat is a row of the picklist, with its own settings folded under it */
+.tg-row { display: flex; flex-wrap: wrap; align-items: center; }
+.tg-row + .tg-row { border-top: 1px solid var(--line); }
+.tg-row > label { flex: 1; border-top: 0; }
+.tg-row .tg-when { white-space: nowrap; }
+.tg-set { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; padding: 2px 12px 12px 40px; }
+.tg-set .field { margin: 0; }
 /* Linked card on the meeting page, and the "Link to…" dialog */
 .link-list { display: grid; gap: 6px; }
 .link-row { position: relative; display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); transition: border-color .12s, background-color .12s; min-width: 0; }
