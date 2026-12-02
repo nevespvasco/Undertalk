@@ -10,8 +10,10 @@ const { neutralizeTags } = require('../llm/prompts');
 const { version } = require('../../package.json');
 
 const MAX_PEOPLE = 4;          // one question for the title plus one per person, at most this many people
+const MAX_QUERIES = 1 + MAX_PEOPLE;   // searches sent in one go, whether suggested or typed
+const MAX_QUERY_LEN = 200;
 const PER_QUERY = 5;           // results kept per question
-const TOTAL = 8;               // results kept in all
+const TOTAL = 12;              // results kept in all
 
 // The AI servers that can search the web through their OpenAI-compatible chat endpoint, and the switch that turns it on.
 const LLM_SEARCH = {
@@ -30,6 +32,8 @@ const unescapeHtml = (s) => String(s)
   .replace(/&#x2F;/g, '/').replace(/&amp;/g, '&');
 
 const stripTags = (s) => String(s).replace(/<[^>]*>/g, '');
+// What a search service sends as text can carry markup (Brave wraps the matched words in <strong>): text only.
+const plain = (s) => unescapeHtml(stripTags(s || '')).replace(/\s+/g, ' ').trim();
 
 // Wikimedia asks automated clients to say who they are (meta.wikimedia.org/wiki/User-Agent_policy).
 const WIKI_UA = `Undertalk/${version} (https://github.com/nevespvasco/Undertalk)`;
@@ -46,6 +50,113 @@ const searxBase = (u) => {
 
 // "fetch failed" says nothing: name the address that could not be reached.
 const unreachable = (e) => ['ECONNREFUSED', 'ENOTFOUND', 'EHOSTUNREACH', 'ECONNRESET', 'UND_ERR_CONNECT_TIMEOUT'].includes(e?.cause?.code) || /fetch failed/i.test(e?.message || '');
+
+// ---- What to search for (specs/web-research): the bare title "Pombal AI Talks #1" makes engines answer with any "AI talks".
+// The suggestion is the title without its numbering, as an exact phrase, with the place and the year; a person is their exact
+// name with the company their address belongs to. The brief shows these before anything is sent, and you can change them.
+
+// Mail services anyone can sign up to: their domain says nothing about who someone is.
+const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com',
+  'yahoo.com', 'ymail.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'zoho.com', 'mail.com', 'yandex.com',
+  'tutanota.com', 'fastmail.com', 'hey.com', 'sapo.pt', 'outlook.pt', 'hotmail.pt', 'gmail.pt', 'clix.pt', 'netcabo.pt', 'iol.pt', 'live.com.pt',
+  'yahoo.com.br', 'hotmail.co.uk', 'yahoo.co.uk', 'web.de', 'orange.fr', 'free.fr', 'libero.it']);
+
+// Where a call happens, not a place: a link, or the name of a call service.
+const NOT_A_PLACE = /:\/\/|\b(zoom|google meet|meet\.google|microsoft teams|teams|webex|whereby|jitsi|discord|slack|skype|facetime|online|virtual|remote|tbd|tba|phone|call)\b/i;
+
+// Lowercase, accents off, every run of non-letters a space: "João-Gonçalves" and "joao goncalves" read the same.
+const fold = (s) => ` ${String(s || '').normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+
+// Separators a title starts or ends with once its numbering is gone ("Data Night — ", "| Pricing review").
+const EDGE = new Set([' ', '-', '–', '—', '|', ':', '·', ',', '.']);
+
+// Trims EDGE characters from both ends by walking the string: a regex like /[…]+$/ backtracks quadratically on a long run of
+// separators that does not reach the end, and titles come from other people's invites.
+const trimEdges = (s) => {
+  let a = 0;
+  let b = s.length;
+  while (a < b && EDGE.has(s[a])) a++;
+  while (b > a && EDGE.has(s[b - 1])) b--;
+  return s.slice(a, b);
+};
+
+// "Invitation: Founders Breakfast — Ep. 3 🚀" -> "Founders Breakfast"
+function cleanTitle(title) {
+  const s = String(title || '')
+    .replace(/^\s*((updated |new )?invitation|convite( atualizado)?|invitación|einladung|accepted|aceite|reminder|lembrete)\s*:\s*/i, '')
+    .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ')
+    .replace(/\[[^[\]]{0,80}\]/g, ' ')   // "[External]"; no "[" inside, so an unclosed "[" fails at the next one
+    .replace(/\s+/g, ' ')   // one space between words first, so the patterns below need no \s* next to \d+
+    .replace(/\( ?\d+ ?\/ ?\d+ ?\)/g, ' ')
+    .replace(/# ?\d+\b/g, ' ')
+    .replace(/\b(ep|episode|episódio|epis[oó]dio|vol|volume|part|parte|session|sess[aã]o|edition|edi[cç][aã]o|no|nº|n\.º)\.? ?\d+\b/giu, ' ')
+    .replace(/\s+/g, ' ');
+  return trimEdges(s).replace(/"/g, '');
+}
+
+// "Biblioteca Municipal, 3100 Pombal, Portugal" -> "Pombal"; a link or "Zoom" -> ''
+function placeOf(location) {
+  const loc = String(location || '').trim();
+  if (!loc || NOT_A_PLACE.test(loc) || loc.length > 200) return '';
+  const parts = loc.split(/[,\n;]/).map((p) => p.replace(/\b\d{4}(-\d{3})?\b|\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim()).filter((p) => p && p.length <= 40);
+  if (!parts.length) return '';
+  // an address ends with the town and then the country: the town is the one before last
+  return (parts.length >= 3 ? parts[parts.length - 2] : parts.length === 2 ? parts[1] : parts[0]).replace(/"/g, '');
+}
+
+const companyOf = (email) => {
+  const domain = String(email || '').split('@')[1]?.toLowerCase().trim() || '';
+  return domain && !FREE_MAIL.has(domain) ? domain : '';
+};
+
+// event: { title, location?, start?, attendees: [{ name, email }] }; skip(attendee): true for you (never searched for)
+// -> [{ id, who, q, on, why? }] — who is what the results are grouped under; on: ticked in the composer
+function suggestQueries(event, { skip = () => false } = {}) {
+  const out = [];
+  const title = String(event.title || '').trim();
+  const name = cleanTitle(title);
+  if (name) {
+    const place = placeOf(event.location);
+    const year = Number(event.start) > 0 ? new Date(Number(event.start)).getUTCFullYear() : null;
+    const placeNew = place && !fold(name).includes(fold(place));
+    out.push({ id: 'meeting', who: title, q: [`"${name}"`, placeNew ? place : '', year || ''].filter(Boolean).join(' '), on: true });
+  }
+  const seen = new Set();
+  for (const a of event.attendees || []) {
+    if (seen.size >= MAX_PEOPLE || skip(a)) continue;
+    const email = String(a.email || '').trim();
+    const named = String(a.name || '').trim();
+    const real = named && !named.includes('@') ? named.replace(/"/g, '') : '';
+    const who = real || email.split('@')[0];
+    if (!who || seen.has(who.toLowerCase())) continue;
+    seen.add(who.toLowerCase());
+    const company = companyOf(email);
+    out.push(real
+      ? { id: `p${out.length}`, who, q: [`"${real}"`, company].filter(Boolean).join(' '), on: true }
+      : { id: `p${out.length}`, who, q: [who, company].filter(Boolean).join(' '), on: false, why: 'Only an email address: too vague to search on its own.' });
+  }
+  return out;
+}
+
+// Your searches, as the brief sends them: ticked ones only, trimmed, capped; a search with no words is dropped.
+function cleanQueries(queries) {
+  return (Array.isArray(queries) ? queries : [])
+    .filter((x) => x && typeof x === 'object' && x.on !== false)
+    .map((x) => ({ who: String(x.who || '').trim().slice(0, 120), q: String(x.q || '').trim().slice(0, MAX_QUERY_LEN) }))
+    .filter((x) => x.q)
+    .slice(0, MAX_QUERIES);
+}
+
+// Is this result about what was asked? Every word inside quotes must be in its title, snippet or link (accents and case aside,
+// a word may continue: "talk" finds "talks"). A search with nothing quoted is taken as typed and not checked.
+function mentions(q, hit) {
+  const words = [...String(q).matchAll(/"([^"]+)"/g)].flatMap((m) => fold(m[1]).trim().split(' ')).filter((w) => w.length >= 2);
+  if (!words.length) return true;
+  let link = String(hit.uri || '');
+  try { link = decodeURIComponent(link); } catch { /* a link that is not valid percent-encoding is read as it is */ }
+  const hay = fold(`${hit.title} ${hit.snippet} ${link}`);
+  return words.every((w) => hay.includes(` ${w}`));
+}
 
 class WebResearch {
   // settings: the typed settings (webSearch.provider, webSearch.braveApiKey, llm for the AI-server provider).
@@ -87,21 +198,17 @@ class WebResearch {
     return { provider: 'duckduckgo', ok: true, label: 'DuckDuckGo' };
   }
 
-  // event: { title, attendees: [{ name, email }] } -> { provider, asked, results: [{ title, uri, snippet, who }], errors, error? }
+  // event: { title, location?, start?, attendees: [{ name, email }] }
+  // queries: the searches the brief showed and you may have changed ([{ who, q, on? }]); without them, the suggested ones.
+  // -> { provider, asked, queries: [{ who, q }], results: [{ title, uri, snippet, who, q }], hidden: [...], errors, error? }
   // asked: how many questions went out, so the brief can tell "nothing found" from "none of them got an answer".
+  // hidden: results that do not mention the quoted words of their search (an "AI talks" page for "Pombal AI Talks").
   // Never throws: a provider that fails leaves an error line and the results that did come back.
-  async research(event) {
+  async research(event, { queries } = {}) {
     const avail = this.available();
-    if (!avail.ok) return { provider: avail.provider, results: [], errors: [], error: avail.reason };
-    const questions = [];
-    const title = String(event.title || '').trim();
-    if (title) questions.push({ q: title, who: title });
-    const names = new Set();
-    for (const a of event.attendees || []) {
-      const name = String(a.name || String(a.email || '').split('@')[0] || '').trim();
-      if (name && !names.has(name.toLowerCase()) && names.size < MAX_PEOPLE) { names.add(name.toLowerCase()); questions.push({ q: name, who: name }); }
-    }
-    const out = { provider: avail.provider, asked: questions.length, results: [], errors: [] };
+    if (!avail.ok) return { provider: avail.provider, results: [], hidden: [], errors: [], error: avail.reason };
+    const questions = cleanQueries(queries === undefined ? suggestQueries(event) : queries);
+    const out = { provider: avail.provider, asked: questions.length, queries: questions, results: [], hidden: [], errors: [] };
     if (avail.fallback) out.fallback = avail.fallback;
     const log = (provider, detail) => this.accessLog?.add({ op: 'web.search', detail: `${provider}: ${detail}` });
     // the questions go out together (a click should not wait five round trips); the merge keeps the question order.
@@ -111,28 +218,32 @@ class WebResearch {
       try {
         const hits = await this.ask(avail.provider, q);
         log(avail.provider, `${hits.length} results`);
-        return { who, hits };
+        return { who, q, hits };
       } catch (e) {
         log(avail.provider, 'failed');
         error = e.message;
       }
-      if (!avail.fallback) return { who, hits: [], error };
+      if (!avail.fallback) return { who, q, hits: [], error };
       try {
         const hits = await this.askWikipedia(q);
         log('wikipedia', `${hits.length} results (fallback)`);
-        return { who, hits, error, fallback: true, via: avail.fallback };
+        return { who, q, hits, error, fallback: true, via: avail.fallback };
       } catch {
         log('wikipedia', 'failed (fallback)');
-        return { who, hits: [], error };
+        return { who, q, hits: [], error };
       }
     }));
-    for (const { who, hits, error, fallback, via } of asked) {
-      if (error) out.errors.push(fallback ? { who, error, fallback: true } : { who, error });
+    for (const { who, q, hits, error, fallback, via } of asked) {
+      if (error) out.errors.push(fallback ? { who, q, error, fallback: true } : { who, q, error });
       for (const h of hits) {
         if (!/^https?:\/\//i.test(h.uri || '')) continue;
-        if (!out.results.some((r) => r.uri === h.uri)) out.results.push({ title: h.title, uri: h.uri, snippet: h.snippet || '', who, ...(via ? { via } : {}) });
+        const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(via ? { via } : {}) };
+        const list = mentions(q, h) ? out.results : out.hidden;
+        if (!out.results.some((r) => r.uri === h.uri) && !list.some((r) => r.uri === h.uri)) list.push(row);
       }
     }
+    // a page hidden for one search but shown for another is shown once, not also listed as hidden
+    out.hidden = out.hidden.filter((h) => !out.results.some((r) => r.uri === h.uri)).slice(0, this.total);
     out.results = out.results.slice(0, this.total);
     return out;
   }
@@ -147,11 +258,12 @@ class WebResearch {
 
   async askBrave(q) {
     const key = this.cfg().braveApiKey;
-    const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=${PER_QUERY}&freshness=pm`;   // pm: the past month
+    // no date filter: the page about an event is often older than a month, and "the last month" filled the brief with news
+    const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=${PER_QUERY}`;
     const res = await this.fetch(url, { headers: { Accept: 'application/json', 'X-Subscription-Token': key }, signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`Brave Search answered ${res.status}`);
     const json = await res.json();
-    return (json.web?.results || []).slice(0, PER_QUERY).map((r) => ({ title: String(r.title || ''), uri: String(r.url || ''), snippet: String(r.description || '') }));
+    return (json.web?.results || []).slice(0, PER_QUERY).map((r) => ({ title: plain(r.title), uri: String(r.url || ''), snippet: plain(r.description) }));
   }
 
   // The no-key option: DuckDuckGo's html page. There is no date filter here, so no recency is promised.
@@ -191,7 +303,7 @@ class WebResearch {
     return (json.results || [])
       .filter((r) => /^https?:\/\//i.test(String(r?.url || '')))
       .slice(0, PER_QUERY)
-      .map((r) => ({ title: String(r.title || ''), uri: String(r.url), snippet: String(r.content || '') }));
+      .map((r) => ({ title: plain(r.title), uri: String(r.url), snippet: plain(r.content) }));
   }
 
   // Wikipedia's official search (the REST API: no key, no blocking for a few questions). In the person's language
@@ -235,4 +347,4 @@ class WebResearch {
   }
 }
 
-module.exports = { WebResearch, LLM_SEARCH, MAX_PEOPLE };
+module.exports = { WebResearch, LLM_SEARCH, MAX_PEOPLE, MAX_QUERIES, suggestQueries, cleanQueries };

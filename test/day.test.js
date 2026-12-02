@@ -59,7 +59,7 @@ test('meetings: today\'s events in order with free time between them, each openi
   assert.deepEqual(s.lines.map((l) => l.title), ['Stand-up', 'Pricing review']);
   assert.equal(s.lines[1].source.kind, 'event');
   assert.equal(s.lines[1].source.uri, 'https://meet.google.com/abc');
-  assert.deepEqual(s.lines[1].brief, { title: 'Pricing review', start: at(14), attendees: [{ name: 'Rui', email: 'rui@x.pt' }] });
+  assert.deepEqual(s.lines[1].brief, { title: 'Pricing review', start: at(14), location: '', attendees: [{ name: 'Rui', email: 'rui@x.pt' }] });
   assert.deepEqual(s.free, [{ from: at(9, 30), to: at(14), minutes: 270 }]);
   assert.equal(day.empty, false);
 });

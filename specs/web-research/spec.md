@@ -1,14 +1,15 @@
 # Spec: Internet research in the meeting brief
 
 - Status: done (unit + route tests pass; the brief's web section checked in the running app (headless server, browser
-  pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark)
+  pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark).
+  Editable searches and the rebuilt dialog: see "Searches you can see and change" below
 - Owner: —
-- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `src/brain/brief.js`, `src/search/live.js`
+- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `docs/adr/0023-editable-web-searches.md`, `src/brain/brief.js`, `src/search/live.js`
 
 ## Goal
 
-Before a meeting, the brief can look beyond what is on the machine: "Research on the internet" searches the public
-web for the meeting's title and each person coming, and shows what it finds next to what Undertalk already knows —
+Before a meeting, the brief can look beyond what is on the machine: "Search the web" (first called "Research on the
+internet") searches the public web for the meeting and each person coming, and shows what it finds next to what Undertalk already knows —
 so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empty page.
 
 ## Done when
@@ -20,7 +21,7 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   Search** (the person's own API key, kept as a secret), and **my AI server** (only when the configured provider can
   search the web: OpenRouter, xAI, OpenAI API — otherwise it says so and cannot be picked)
 - [x] Results are shown as their own section, each line opening the page it came from (`http(s)` links only) and
-  marked as found on the web; the Brave provider asks for the last month (`freshness=pm`); DuckDuckGo has no date
+  marked as found on the web; the Brave provider asked for the last month (`freshness=pm`, since dropped: see below); DuckDuckGo has no date
   filter, so no recency is promised there
 - [x] Web findings join the brief's facts (ref kind `web`, pointing at the page), so "Write it as a short note" can
   cite them like any other fact; the citation opens the page, not a note
@@ -41,6 +42,31 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   Wikipedia"); the button's hint says Wikipedia may be asked; the fallback question is logged (`test/web-research.test.js`,
   `test/brief-web.test.js`)
 - [x] en + pt strings
+
+### Searches you can see and change (the "AI talks" results)
+
+The bare title "Pombal AI Talks #1" brought back any "AI talks" (US–China talks, COP31, NVIDIA GTC), and Brave's
+past-month filter made it news-only.
+
+- [x] **Search the web** opens a composer first: one row per search (tick, who it is about, the words in a field),
+  "Add a search", and **Search**; nothing is sent before Search is pressed. At most 5 searches at once
+  (`test/brief-web.test.js`)
+- [x] The suggestions are worked out locally and come with every brief (`webSuggest`): the title without its numbering
+  (`#1`, `Ep. 3`, `(2/4)`, "Invitation:", emoji) as a quoted phrase, plus the place from the event's location when it is a
+  place (not a link or a call service, not already in the title) and the year; each person as their quoted name plus
+  their company's mail domain (never a free-mail domain); a person known only by an email address is listed unticked with
+  why; you are never suggested (`test/web-research.test.js`)
+- [x] `POST /api/brief { web: true, queries }` sends exactly the ticked searches, trimmed and capped (200 characters, 5)
+- [x] A result whose title, snippet and link do not contain every quoted word (accents and case aside) is left out
+  behind a count per search ("2 results that do not mention “Pombal AI Talks” were left out · Show"); a search with
+  nothing quoted is not filtered
+- [x] Results are grouped by search, each group showing the exact words sent; the card updates in place (no dialog
+  reopening); "Edit searches" goes back to the composer with your words kept
+- [x] Brave: no date filter; Brave and SearXNG titles and snippets lose their markup (`<strong>`)
+- [x] The brief dialog rebuilt: a line with date, time, place and how many people; one action bar (Short note, Check
+  mail now, Search the web) with the explanations as tooltips; cards only when they have something (Project, Who is
+  coming, Open promises, Decided so far, Mail with them, Related notes — not the note of this very meeting); the short
+  note appears only once asked for; one footer line
 
 ## Out of scope
 

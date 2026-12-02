@@ -61,22 +61,25 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 
 ## Internet research
 
-A meeting's brief has **Research on the internet**: the public web is asked about the meeting's title and each person
-coming, so a first meeting with strangers is not an empty page. It runs **only when you click the button** — never
-when a brief opens, never on a schedule — and the button says exactly what will be sent (the title and the names) and
-to whom. The provider is chosen in Settings → AI: DuckDuckGo (no key), SearXNG run on your own computer (no key),
-Wikipedia (no key), Brave Search (your own key, kept as a secret; asked for the past month), or your AI server when it
-can search the web (OpenRouter, xAI, the OpenAI API). When the chosen service does not answer a question, Wikipedia is
-asked instead unless you turned that off; the button's hint says so, and the brief says when it happened. What is
+A meeting's brief has **Search the web**: the public web is asked about the meeting and each person coming, so a first
+meeting with strangers is not an empty page. The button first shows **the exact searches that would be sent** — the
+meeting's name as a quoted phrase with its place and year, each person's quoted name with their company's mail domain
+(never a free-mail one, never your own name) — and nothing leaves the machine until you press **Search**; you can change,
+untick or add searches first. Never when a brief opens, never on a schedule. The suggestions are worked out locally.
+The provider is chosen in Settings → AI: DuckDuckGo (no key), SearXNG run on your own computer (no key),
+Wikipedia (no key), Brave Search (your own key, kept as a secret), or your AI server when it can search the web
+(OpenRouter, xAI, the OpenAI API). When the chosen service does not answer a search, Wikipedia is asked instead unless
+you turned that off; the composer says so, and the brief says when it happened. Results that do not mention the quoted
+words are left out behind a count you can open. What is
 found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
-that a question went out, never the words (ADR 0020, ADR 0022).
+that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023).
 
 ## Linking mail to people and meetings
 
 Mail and messages are tied to the people in them **only when they are people you already know** (met in a meeting, or merged by an
 e-mail address). A newsletter or no-reply sender never creates a person. That gives:
 - a **timeline** on each person's page (meetings, mail and messages in one line) and on each project;
-- **recent mail** with the people coming to a meeting in its brief (with “Look in my mail now” for a live look), and for the live
+- **recent mail** with the people coming to a meeting in its brief (with “Check mail now” for a live look), and for the live
   assistant during a call, only when its AI server may see that source;
 - **related mail and messages** on a meeting page, which you can unlink. The invitation mail of the very event is tied to it too.
 

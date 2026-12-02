@@ -251,7 +251,9 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/brief', async ({ body, res }) => {
     const b = object(body);
     // web: the "Research on the internet" button — only then do the title and names leave the machine (src/search/web.js)
-    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true });
+    // queries: the searches the brief's composer shows, as you left them; they go out exactly as given (src/search/web.js cleans and caps them)
+    const queries = Array.isArray(b.queries) ? b.queries : undefined;
+    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, location: typeof b.location === 'string' ? b.location.slice(0, 300) : '', attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true, queries });
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
     if (b.narrate && (!brief.empty || brief.web) && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;

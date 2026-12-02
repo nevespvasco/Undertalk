@@ -42,7 +42,7 @@ const event = {
   attendees: [{ name: 'Ana Silva', email: 'ana@example.com' }, { name: 'Rui Costa', email: 'rui@example.com' }],
 };
 
-test('Brave: asks with the subscription token and the last-month freshness, normalises results', async (t) => {
+test('Brave: asks with the subscription token and no date filter, normalises results', async (t) => {
   const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
   const seen = [];
   const fetchImpl = async (url, init) => {
@@ -57,7 +57,7 @@ test('Brave: asks with the subscription token and the last-month freshness, norm
   const out = await wr.research(event);
   assert.equal(out.results.length, 2, 'the same two pages found for every question collapse into one each');
   assert.ok(seen.every((s) => s.init.headers['X-Subscription-Token'] === 'BSA-key'), 'the key goes as the token header');
-  assert.ok(seen.every((s) => s.url.includes('freshness=pm')), 'the last month only');
+  assert.ok(seen.every((s) => !s.url.includes('freshness')), 'no date filter: the page about an event is often older than a month');
   assert.equal(seen.length, 3, 'one question for the title plus one per person');
   assert.equal(out.results[0].uri, 'https://pombal.example/talks');
   assert.equal(out.results[0].snippet, 'A meetup about AI.');
@@ -149,7 +149,8 @@ test('a provider that fails is an error line, not an exception; the access log r
   const wr = new WebResearch({
     settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }),
     accessLog: log,
-    fetchImpl: async (url) => (url.includes('Ana') ? res({}, { status: 429 }) : res({ web: { results: [{ title: 'T', url: `https://x.example/${encodeURIComponent(url).length}`, description: 'd' }] } })),
+    // each page names what was asked, so none is hidden as off-topic
+    fetchImpl: async (url) => (url.includes('Ana') ? res({}, { status: 429 }) : res({ web: { results: [{ title: new URL(url).searchParams.get('q'), url: `https://x.example/${encodeURIComponent(url).length}`, description: 'd' }] } })),
   });
   const out = await wr.research(event);
   assert.equal(out.results.length, 2, 'what succeeded is still shown');
@@ -204,6 +205,11 @@ test('over HTTP: the availability endpoint and POST /api/brief { web: true } (th
   const log = app.accessLog.list().filter((e) => e.op === 'web.search');
   assert.ok(log.length >= 2 && log.every((e) => !/Ana|Pombal/.test(e.detail)), 'the questions are logged, never the words');
 
+  assert.deepEqual(plain.webSuggest.map((x) => x.q), ['"Pombal AI Talks"', '"Ana Silva" x.com'], 'the composer gets the suggested searches with the brief');
+  const mine = await call('POST', '/api/brief', { title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [], web: true, queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }, { who: 'x', q: 'unticked', on: false }, 'junk'] });
+  assert.deepEqual(mine.web.queries, [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }], 'exactly your searches went out');
+  assert.equal(mine.location, 'Pombal');
+
   const key = JSON.parse(app.db.prepare("SELECT value FROM settings WHERE key = 'webSearch'").get().value);
   assert.equal(key.braveApiKey.startsWith('sealed:') || key.braveApiKey === 'BSA-key', true, 'stored once, as a secret when a keystore exists');
   assert.equal(app.settings.publicView().webSearch.braveApiKey, '********', 'masked to the UI');
@@ -247,8 +253,8 @@ test('SearXNG: asks your own instance for JSON, needs no key, keeps only web lin
   assert.match(avail.label, /SearXNG/);
   assert.match(avail.label, /localhost:8888/, 'the hint says where the names go');
   const out = await wr.research({ title: 'Pombal AI Talks #1', attendees: [] });
-  assert.equal(urls[0], 'http://localhost:8888/search?q=Pombal%20AI%20Talks%20%231&format=json', 'one slash, the JSON format');
-  assert.deepEqual(out.results, [{ title: 'Pombal AI Talks', uri: 'https://pombal.example/talks', snippet: 'A meetup about AI.', who: 'Pombal AI Talks #1' }]);
+  assert.equal(urls[0], 'http://localhost:8888/search?q=%22Pombal%20AI%20Talks%22&format=json', 'one slash, the JSON format, the title as an exact phrase');
+  assert.deepEqual(out.results, [{ title: 'Pombal AI Talks', uri: 'https://pombal.example/talks', snippet: 'A meetup about AI.', who: 'Pombal AI Talks #1', q: '"Pombal AI Talks"' }]);
 });
 
 test('SearXNG: no address or not a web address is not available; refusals say what to change', async (t) => {
@@ -281,9 +287,9 @@ test('Wikipedia: the official API, no key, a User-Agent that names the app; page
   const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'wikipedia' } }), fetchImpl });
   assert.deepEqual(wr.available(), { provider: 'wikipedia', ok: true, label: 'Wikipedia' });
   const out = await wr.research({ title: 'Pombal', attendees: [] });
-  assert.match(calls[0].url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=Pombal&limit=5$/);
+  assert.match(calls[0].url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=%22Pombal%22&limit=5$/);
   assert.match(calls[0].ua, /^Undertalk\/\d+\.\d+\.\d+ \(https:\/\/github\.com\/nevespvasco\/Undertalk\)/);
-  assert.deepEqual(out.results[0], { title: 'Pombal, Portugal', uri: 'https://en.wikipedia.org/wiki/Pombal%2C_Portugal', snippet: 'Municipality in Portugal · a city in Pombal & more', who: 'Pombal' });
+  assert.deepEqual(out.results[0], { title: 'Pombal, Portugal', uri: 'https://en.wikipedia.org/wiki/Pombal%2C_Portugal', snippet: 'Municipality in Portugal · a city in Pombal & more', who: 'Pombal', q: '"Pombal"' });
 });
 
 test('Wikipedia: in Portuguese it asks pt.wikipedia first and English only when that found nothing', async (t) => {
@@ -342,4 +348,110 @@ test('fallback: off asks only the chosen service; Wikipedia failing too leaves t
   assert.equal(wiki.available().fallback, undefined);
   await wiki.research({ title: 'T', attendees: [] });
   assert.equal(urls.length, 1, 'Wikipedia is not asked twice');
+});
+
+// ---- What is searched: sharp default searches you can see and change, and results that are not about them hidden ----
+
+const { suggestQueries } = require('../src/search/web');
+
+test('suggested searches: the title loses its numbering and is searched as an exact phrase, with the place and the year', () => {
+  const start = Date.UTC(2026, 11, 2, 18);
+  const [m] = suggestQueries({ title: 'Pombal AI Talks #1', location: 'Biblioteca Municipal, 3100 Pombal, Portugal', start, attendees: [] });
+  assert.equal(m.q, '"Pombal AI Talks" 2026', 'Pombal is already in the title, so the place adds nothing');
+  assert.equal(m.who, 'Pombal AI Talks #1', 'grouped under the meeting');
+  assert.equal(m.on, true);
+  const [x] = suggestQueries({ title: 'Invitation: Founders Breakfast — Ep. 3 🚀', location: 'Rua do Ouro 12, 1100-060 Lisboa, Portugal', start, attendees: [] });
+  assert.equal(x.q, '"Founders Breakfast" Lisboa 2026');
+  const [y] = suggestQueries({ title: 'Data Night (2/4)', location: 'https://meet.google.com/abc-defg-hij', start, attendees: [] });
+  assert.equal(y.q, '"Data Night" 2026', 'a call link is not a place');
+  const [z] = suggestQueries({ title: 'Design review', location: 'Zoom', attendees: [] });
+  assert.equal(z.q, '"Design review"', 'no start, no year; Zoom is not a place');
+  assert.deepEqual(suggestQueries({ title: '#1', attendees: [] }), [], 'nothing left of the title, nothing to search for it');
+});
+
+test('suggested searches: a person is their exact name with their company, never a free-mail domain; an email alone is not ticked', () => {
+  const out = suggestQueries({ title: '', attendees: [
+    { name: 'Ana Silva', email: 'ana@acme.pt' },
+    { name: 'Rui Costa', email: 'rui.costa@gmail.com' },
+    { name: '', email: 'jsmith@corp.example' },
+    { name: 'me', email: 'me@x.com' },
+  ] }, { skip: (a) => a.email === 'me@x.com' });
+  assert.deepEqual(out.map((s) => [s.who, s.q, s.on]), [
+    ['Ana Silva', '"Ana Silva" acme.pt', true],
+    ['Rui Costa', '"Rui Costa"', true],
+    ['jsmith', 'jsmith corp.example', false],
+  ]);
+  assert.ok(out[2].why, 'says why it is not ticked');
+  assert.ok(out.every((s) => s.id), 'each has an id for the composer');
+});
+
+test('suggested searches: at most four people', () => {
+  const out = suggestQueries({ title: 'T', attendees: [1, 2, 3, 4, 5, 6].map((i) => ({ name: `Person ${i}`, email: `p${i}@x.com` })) });
+  assert.equal(out.length, 5);
+});
+
+test('research with your own searches: exactly those go out, ticked ones only, at most five, each trimmed and capped', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const seen = [];
+  const fetchImpl = async (url) => { seen.push(decodeURIComponent(new URL(url).searchParams.get('q'))); return res({ web: { results: [] } }); };
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }), fetchImpl });
+  const out = await wr.research(event, { queries: [
+    { who: 'Pombal AI Talks #1', q: '  "Pombal AI Talks" Leiria  ' },
+    { who: 'Ana Silva', q: 'not sent', on: false },
+    ...[1, 2, 3, 4, 5].map((i) => ({ who: '', q: `extra ${i}` })),
+    { who: 'long', q: 'x'.repeat(500) },
+  ] });
+  assert.deepEqual(seen.sort(), ['"Pombal AI Talks" Leiria', 'extra 1', 'extra 2', 'extra 3', 'extra 4'].sort());
+  assert.equal(out.asked, 5);
+  assert.deepEqual(out.queries[0], { who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" Leiria' }, 'the exact words sent, to show beside the results');
+});
+
+test('relevance: a result that does not mention the quoted words is hidden, not shown; accents and case do not matter', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const fetchImpl = async () => res({ web: { results: [
+    { title: 'What Happened to the China-US AI Talks?', url: 'https://thediplomat.example/ai-talks', description: 'Both sides agreed…' },
+    { title: 'Pombal AI Talks: the first edition', url: 'https://cm-pombal.example/news', description: 'A meetup.' },
+    { title: 'Agenda', url: 'https://example.org/pombal-ai-talks', description: 'Talks about AI in Pombal.' },
+    { title: 'João Gonçalves', url: 'https://conf.example/joao', description: 'Speaker.' },
+  ] } });
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }), fetchImpl });
+  const out = await wr.research({ title: 'x' }, { queries: [{ who: 'Pombal AI Talks #1', q: '"Pombal AI Talks" 2026' }] });
+  assert.deepEqual(out.results.map((r) => r.uri), ['https://cm-pombal.example/news', 'https://example.org/pombal-ai-talks'], 'the words in the link count too');
+  assert.deepEqual(out.hidden.map((r) => r.uri), ['https://thediplomat.example/ai-talks', 'https://conf.example/joao']);
+  assert.equal(out.hidden[0].q, '"Pombal AI Talks" 2026');
+  const p = await wr.research({ title: 'x' }, { queries: [{ who: 'João', q: '"joao goncalves"' }] });
+  assert.deepEqual(p.results.map((r) => r.uri), ['https://conf.example/joao'], 'accents and case do not matter');
+  const free = await wr.research({ title: 'x' }, { queries: [{ who: '', q: 'ai talks' }] });
+  assert.equal(free.results.length, 4, 'a search with no quoted words is not filtered');
+  assert.equal(free.hidden.length, 0);
+});
+
+test('Brave and SearXNG snippets lose their markup (Brave wraps matches in <strong>)', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const fetchImpl = async () => res({ web: { results: [{ title: 'Clark <strong>AI</strong> hub', url: 'https://x.example/a', description: '<strong>The proposed</strong> hub &amp; more' }] } });
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'brave', braveApiKey: 'k' } }), fetchImpl });
+  const out = await wr.research({ title: '' }, { queries: [{ who: '', q: 'clark' }] });
+  assert.equal(out.results[0].title, 'Clark AI hub');
+  assert.equal(out.results[0].snippet, 'The proposed hub & more');
+});
+
+test('the brief offers the suggested searches with no question going out, and leaves you out of them', async () => {
+  let calls = 0;
+  const briefs = new Briefs({
+    notes: { get: () => null }, entities: { refresh() {}, resolve: ({ email }) => (email === 'me@x.com' ? 'me' : null), itemsOf: () => [] },
+    assertions: { meId: () => 'me', list: () => [] }, index: null,
+    web: new WebResearch({ settings: { get: () => ({ provider: 'brave', braveApiKey: 'k' }) }, fetchImpl: async () => { calls++; return res({}); } }),
+  });
+  const b = await briefs.build({ title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [{ name: 'Me', email: 'me@x.com' }, { name: 'Ana Silva', email: 'ana@acme.pt' }] });
+  assert.equal(calls, 0, 'suggesting is local');
+  assert.deepEqual(b.webSuggest.map((s) => s.q), ['"Pombal AI Talks"', '"Ana Silva" acme.pt']);
+});
+
+test('suggested searches: a huge title from someone else’s invite is cleaned in linear time (no regex backtracking)', () => {
+  const t0 = Date.now();
+  const [m] = suggestQueries({ title: `a${' -'.repeat(40000)}b ${'( 1 '.repeat(20000)}${'['.repeat(40000)}`, attendees: [] });
+  assert.ok(Date.now() - t0 < 300, `took ${Date.now() - t0} ms`);
+  assert.ok(m.q.startsWith('"a -'));
+  assert.equal(suggestQueries({ title: ' -- Data Night (2/4) | ', attendees: [] })[0].q, '"Data Night"', 'separators at both ends still go');
+  assert.equal(suggestQueries({ title: '[External] Data Night', attendees: [] })[0].q, '"Data Night"', 'a [tag] still goes');
 });
