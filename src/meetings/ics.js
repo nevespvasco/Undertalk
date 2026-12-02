@@ -86,6 +86,8 @@ const URL_RES = [
   /https?:\/\/teams\.(?:microsoft|live)\.com\/(?:l\/meetup-join|meet)\/[^\s<>"')\\]+/i,
   /https?:\/\/[\w.-]*webex\.com\/[^\s<>"')\\]*(?:meet|join)[^\s<>"')\\]*/i,
   /https?:\/\/(?:whereby\.com|meet\.jit\.si|around\.co|gotomeet\.me|app\.slack\.com\/huddle)\/[^\s<>"')\\]+/i,
+  // Meetup event pages live in the invite description more often than as the calendar "url"
+  /https?:\/\/(?:www\.)?meetup\.com\/[^/\s<>"')\\]+\/events\/\d+[^\s<>"')\\]*/i,
 ];
 function meetingUrl(...texts) {
   const hay = texts.filter(Boolean).join('\n');

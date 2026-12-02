@@ -505,7 +505,8 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     if (mode === 'selected' && !knowledge.eventPrefs()[ev.id]) return;
     try {
       const n = notes.create({ title: ev.summary || '', eventUid: ev.uid, eventStart: ev.start, attendees: (ev.attendees || []).map((a) => ({ name: a.name, email: a.email })), source: 'recorded', templateId: settings.get('defaultTemplate') });
-      if (ev.url) knowledge.addLink(n.id, { kind: 'calendar', url: ev.url, title: 'Meeting link' });
+      const link = ev.url || require('../meetings/ics').meetingUrl(ev.location, ev.description);
+      if (link) knowledge.addLink(n.id, { kind: 'calendar', url: link, title: 'Meeting link' });
       await recording.start(n.id);
       bus.publish('meeting.autostarted', { noteId: n.id, platform: null, event: ev });
     } catch (err) { bus.publish('meeting.autostart-failed', { message: err.message }); }

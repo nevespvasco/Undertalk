@@ -45,12 +45,20 @@ export async function stopRecording() {
 
 // Create a note for a calendar event / detected call, and optionally start recording right away.
 // calls: the live calls to record when there is more than one (ids such as 'zoom'); without it the system audio is followed as usual
+// Meetup (and other) join links often sit in the invite text, not in the calendar "url" field.
+const linkFromInvite = (d) => {
+  if (d.url && /^https?:\/\//i.test(d.url)) return d.url;
+  const m = String(d.description || '').match(/https?:\/\/(?:www\.)?meetup\.com\/[^/\s<>"')]+\/events\/\d+[^\s<>"')]*/i);
+  return m ? m[0] : '';
+};
+
 export async function takeNotesFor(d = {}, { record = false, calls } = {}) {
   try {
     const attendees = (d.attendees || []).map((a) => ({ name: a.name || '', email: a.email || '' }));
     if (record) return await startRecording(null, { title: d.title || '', eventUid: d.uid, eventStart: d.start, attendees, platform: d.platform || undefined, calls });
     const n = await api('POST', '/api/notes', { title: d.title || '', eventUid: d.uid, eventStart: d.start, attendees, templateId: S.settings.defaultTemplate, platform: d.platform || undefined });
-    if (d.url) api('POST', `/api/notes/${n.id}/links`, { kind: 'calendar', url: d.url, title: t('Meeting link') }).catch(() => {});
+    const link = linkFromInvite(d);
+    if (link) api('POST', `/api/notes/${n.id}/links`, { kind: 'calendar', url: link, title: t('Meeting link') }).catch(() => {});
     bump();
     go(`#/note/${n.id}`);
     return n;

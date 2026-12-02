@@ -39,7 +39,11 @@ function meetings(ctx) {
     text: `${clock(e.start)}–${clock(e.end)} ${e.summary || ''}`.trim(), title: e.summary || '', at: e.start, end: e.end,
     source: { kind: 'event', id: e.uid || e.id, uri: e.url || null }, ref: { kind: 'event', id: e.uid || e.id },
     fact: `Meeting at ${clock(e.start)}–${clock(e.end)}: ${e.summary || 'untitled'}.`,
-    brief: { title: e.summary || '', start: e.start, location: e.location || '', attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })) },
+    brief: {
+      title: e.summary || '', start: e.start, location: e.location || '',
+      attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+      url: e.url || '', description: String(e.description || '').slice(0, 2000),
+    },
   }));
 }
 

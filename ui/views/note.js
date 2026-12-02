@@ -10,11 +10,39 @@ import { renderChat } from './chat.js';
 import { follow } from '../follow.js';
 import { todayIso, dueText, dueChip, ownerChip, dueClick, setDue, offerUndo } from '../task-chips.js';
 import { assistantSlot, dropAssistant } from './assistant-panel.js';
+import { mountWebPanel } from '../web-panel.js';
 import { highlight } from '../highlight.js';
 
 const TABS = [['summary', 'Summary', 'sparkles'], ['transcript', 'Transcript', 'waves'], ['notes', 'Notes', 'edit'], ['snippets', 'Snippets', 'star'], ['chat', 'Chat', 'chat']];
 let N = null; // the open meeting's state
 let offEvents = null;
+let webSlotFor = null;   // { id, el }: this meeting's web panel. The same node every time, so a search in progress survives the aside's redraws
+
+// "From the web" for this meeting and the people invited: the shared panel (ui/web-panel.js), nothing sent until Search is pressed
+function webSlot() {
+  if (webSlotFor?.id === N.id) return webSlotFor.el;
+  const el = document.createElement('section');
+  el.className = 'panel';
+  el.innerHTML = `<div class="panel-head"><h3>${icon('globe')} ${t('From the web')}</h3></div><div class="web-panel"></div>`;
+  // calendar / Meetup links on the note (or the invite's eventUid so the server can still find the Meetup page)
+  const subject = () => {
+    const urls = (N.links || []).map((l) => l.url).filter((u) => /^https?:\/\//i.test(String(u || '')));
+    return {
+      title: N.note.title || '', start: N.note.eventStart || N.note.createdAt || null,
+      attendees: (N.note.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+      url: urls[0] || '', description: urls.slice(1).join('\n').slice(0, 2000),
+      eventUid: N.note.eventUid || '',
+    };
+  };
+  mountWebPanel(el.querySelector('.web-panel'), {
+    bare: true, meeting: N.note.title || '', title: t('Search the web'),
+    suggest: () => api('POST', '/api/web/suggest', subject()),
+    search: (queries) => api('POST', '/api/web/search', { ...subject(), queries }),
+    person: (who) => (N.note.attendees || []).find((a) => a.name && a.name === who) || null,
+  });
+  webSlotFor = { id: N.id, el };
+  return el;
+}
 
 // alive(): false once the user has moved on. N is shared by the whole module, so a slow load that comes back late must stop
 // before it touches N (it would be the next meeting's) or the page; every await below is followed by that check.
@@ -579,7 +607,7 @@ function renderAside() {
       <label class="xsmall muted grow" for="sp-count">${t('Others on the call')} ${tip(t('How many other people talk on the call (not counting you). Set it before you press Stop: who said what is worked out when the recording ends.'))}</label>
       <select id="sp-count" style="width:auto"><option value="">${t('Auto')}</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${N.note.speakerCount === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>` : '';
   box.innerHTML = `
-    <section class="panel"><div class="panel-head"><h3>${icon('users')} ${t('Speakers')} <span class="badge">${sp.length}</span></h3></div>
+    <section class="panel" id="n-speakers"><div class="panel-head"><h3>${icon('users')} ${t('Speakers')} <span class="badge">${sp.length}</span></h3></div>
       ${count}
       ${sp.length ? `<table class="sp-table"><thead><tr><th>${t('Participant')}</th><th title="${t('Words per minute')}">WPM</th><th>${t('Talk')}</th><th>${t('Talk / listen')}</th></tr></thead><tbody>${sp.map((s) => `<tr>
         <td><div class="sp-name">${avatar(s.label, { cls: 'sm', color: speakerColor(s.speakerId, s.label) })}<div style="min-width:0"><b>${esc(s.label)}</b><span class="xsmall muted">${s.turns} ${t('turns')}${s.questions ? ` · ${s.questions} ?` : ''}</span></div></div></td>
@@ -597,6 +625,7 @@ function renderAside() {
     ${N.related.length ? `<section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Related meetings')}</h3></div><div class="list">${N.related.map((r) => meetingRow(r, { snippet: esc(r.reasons.join(' · ')) })).join('')}</div></section>` : ''}`;
   void loadRelatedMail(box);   // it reports nothing: a failure just leaves the panel hidden
   box.prepend(assistantSlot(N.id));   // the same node every time: a suggestion being written survives the redraw
+  if ((N.note.attendees || []).length || (N.note.title || '').trim()) box.querySelector('#n-speakers')?.after(webSlot());
   if (box.scrollTop !== keepTop) box.scrollTop = keepTop;
   fitLive();
 }

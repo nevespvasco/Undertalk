@@ -3,7 +3,7 @@
 // AI in the middle, so every line has a place to open. One dialog that updates in place: asking for mail or the web re-draws the
 // part that changed, it never closes and reopens.
 import { S, api, t, esc, safeUrl, icon, fail, modal, go, fmtDate, fmtHour, fmtClock } from './lib.js';
-import { webSection, webComposer, MAX_SEARCHES } from './brief-web.js';
+import { mountWebPanel } from './web-panel.js';
 
 const day = (ms) => fmtDate(ms, { day: 'numeric', month: 'short' });
 const open = (a) => `<a class="brief-src" href="#/note/${a.source?.noteId || a.noteId}?tab=transcript${a.segmentId ? `&seg=${a.segmentId}` : ''}" title="${t('Open where it was said')}">${icon('quote', 'sm')}${a.startMs != null ? ` ${fmtClock(a.startMs)}` : ''}</a>`;
@@ -13,10 +13,13 @@ const promise = (a, who) => row(esc(a.text), [who ? esc(who) : '', due(a)].filte
 const card = (title, inner, ic) => (inner ? `<section class="brief-card"><h3>${icon(ic, 'sm')}${title}</h3>${inner}</section>` : '');
 const sub = (label, items) => (items ? `<div class="brief-sub">${label}</div><ul class="brief-list">${items}</ul>` : '');
 const plink = (text, uri) => `<a href="${esc(uri)}">${esc(text)}</a>`;
-const WS_LABEL = { duckduckgo: 'DuckDuckGo', searxng: 'SearXNG', wikipedia: 'Wikipedia', brave: 'Brave Search', llm: 'your AI server' };
 
-// event: { title, start, location?, uid?, attendees: [{ name, email }] }
-const ask = (event, extra = {}) => api('POST', '/api/brief', { title: event.title || '', start: event.start || null, location: event.location || '', attendees: event.attendees || [], ...extra });
+// event: { title, start, location?, url?, description?, uid?, attendees: [{ name, email }] }
+const ask = (event, extra = {}) => api('POST', '/api/brief', {
+  title: event.title || '', start: event.start || null, location: event.location || '',
+  url: event.url || '', description: event.description || '',
+  attendees: event.attendees || [], ...extra,
+});
 
 // What is known locally, as cards that appear only when they have something to show.
 function localCards(b, event) {
@@ -56,31 +59,23 @@ export async function openBrief(event) {
   let b;
   try { b = await ask(event); } catch (e) { fail(e); return; }
   const wsAvail = await api('GET', '/api/web-search').catch(() => null);   // who would answer "Search the web"
-  // st.web: 'closed' | 'compose' | 'searching' | 'done'; queries: the composer's rows, kept while the dialog is open
-  const st = { b, web: 'closed', webAnswer: null, queries: (b.webSuggest || []).map((x) => ({ ...x })), sent: null, showHidden: false, narrated: false, liveAsked: false };
-  const label = () => t(WS_LABEL[st.webAnswer?.provider || wsAvail?.provider] || '') || wsAvail?.label || '';
+  // the web card is the shared panel (ui/web-panel.js): it owns the composer, the answer and "This is them"; the dialog only asks
+  // and keeps what the rest of the brief needs from the answer (st.b: the facts the short note is written from)
+  const st = { b, narrated: false, liveAsked: false };
+  let panel = null;
+  const webMode = () => panel?.mode || 'closed';
 
   const actionsHtml = () => {
-    const note = S.state?.llmConfigured && !(st.b.empty && !(st.webAnswer?.results || []).length)
+    const note = S.state?.llmConfigured && !(st.b.empty && !(panel?.answer?.results || []).length)
       ? `<button type="button" class="btn sm" data-narrate ${st.narrated ? 'disabled' : ''} title="${esc(t('Your AI writes the facts below as a few sentences, each one cited.'))}">${icon('sparkles', 'sm')} ${t('Short note')}</button>` : '';
     const mail = st.b.mail !== undefined && !st.liveAsked
       ? `<button type="button" class="btn sm" data-live title="${esc(t('Asks the services that allow live search, for the last 30 days with each person.'))}">${icon('mail', 'sm')} ${t('Check mail now')}</button>` : '';
-    const web = wsAvail && st.web === 'closed'
-      ? `<button type="button" class="btn sm" data-web-open title="${esc(wsAvail.ok ? t('Shows what would be searched before anything is sent.') : wsAvail.reason || '')}">${icon('globe', 'sm')} ${st.webAnswer ? t('Edit web searches') : t('Search the web')}</button>` : '';
+    const web = wsAvail && webMode() === 'closed'
+      ? `<button type="button" class="btn sm" data-web-open title="${esc(wsAvail.ok ? t('Shows what would be searched before anything is sent.') : wsAvail.reason || '')}">${icon('globe', 'sm')} ${panel?.answer ? t('Edit web searches') : t('Search the web')}</button>` : '';
     return note || mail || web ? `${note}${mail}${web}` : '';
   };
-
-  const webHtml = () => {
-    if (st.web === 'closed' && !st.webAnswer) return '';
-    const h = { t, esc, safeUrl, icon, label: label(), meeting: event.title || '', fallback: wsAvail?.fallback, showHidden: st.showHidden };
-    let inner;
-    if (wsAvail && !wsAvail.ok && st.web !== 'done') {
-      inner = `<div class="banner warn web-problem" role="status">${icon('alert')}<div class="grow"><div><b>${esc(t('Web search is not set up'))}</b></div><div class="xsmall">${esc(wsAvail.reason || '')}</div></div><div class="row"><button type="button" class="btn sm ghost" data-web-settings>${icon('settings', 'sm')} ${t('Search settings')}</button><button type="button" class="btn sm" data-web-cancel>${t('Close')}</button></div></div>`;
-    } else if (st.web === 'compose' || st.web === 'searching') inner = webComposer(st.queries, h);
-    else inner = webSection(st.webAnswer, h);
-    const edit = st.web === 'done' ? `<button type="button" class="btn ghost xs" data-web-edit>${icon('edit', 'sm')} ${t('Edit searches')}</button>` : '';
-    return `<section class="brief-card brief-web${st.web === 'searching' ? ' busy' : ''}"><h3>${icon('globe', 'sm')}${st.web === 'done' ? t('From the web') : t('Search the web')}${edit}</h3>${inner}</section>`;
-  };
+  // the people the brief can keep a profile on: those who are coming (a name and an e-mail address, as the brief knew them)
+  const comer = (who) => (event.attendees || []).find((a) => a.name && a.name === who) || null;
 
   await modal({
     title: `${t('Before')}: ${event.title || t('Meeting')}`, wide: true, cls: 'brief-dlg',
@@ -88,7 +83,7 @@ export async function openBrief(event) {
       <div class="brief-head" data-slot="meta">${metaLine(event, b)}</div>
       <div class="brief-actions" data-slot="actions">${actionsHtml()}</div>
       <div data-slot="note"></div>
-      <div data-slot="web">${webHtml()}</div>
+      <div data-slot="web" class="web-panel brief-card"></div>
       <div class="brief-cards" data-slot="cards">${localCards(b, event)}</div>
       <div class="xsmall muted brief-foot">${t('Built from your own meetings and notes. Every line opens its source.')}</div>
     </div>`,
@@ -98,66 +93,24 @@ export async function openBrief(event) {
       const draw = (...names) => {
         for (const name of names) {
           if (name === 'actions') { slot('actions').innerHTML = actionsHtml(); slot('actions').hidden = !slot('actions').innerHTML; }
-          if (name === 'web') slot('web').innerHTML = webHtml();
           if (name === 'cards') slot('cards').innerHTML = localCards(st.b, event);
         }
       };
+      panel = mountWebPanel(slot('web'), {
+        meeting: event.title || '', avail: wsAvail, queries: b.webSuggest || [], eventPage: b.webEventPage || '',
+        entry: false,   // the action bar has the button
+        search: async (queries) => { const next = await ask(event, { web: true, queries, live: st.liveAsked }); st.b = next; return next.web; },
+        person: (who) => comer(who),
+        onState: () => draw('actions'),
+        onAnswer: () => draw('actions', 'cards'),
+        onSettings: () => { close(); go(`#/settings/ai?find=${encodeURIComponent('Internet research')}`); },
+      });
       slot('actions').hidden = !slot('actions').innerHTML;
-      // the composer's fields write into st.queries as you type, so a re-draw keeps what you changed
-      const readComposer = () => {
-        d.querySelectorAll('[data-wq-q]').forEach((x) => { st.queries[Number(x.dataset.wqQ)].q = x.value; });
-        d.querySelectorAll('[data-wq-on]').forEach((x) => { st.queries[Number(x.dataset.wqOn)].on = x.checked; });
-      };
-      const focusField = (i) => { const f = d.querySelector(`[data-wq-q="${i}"]`); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } };
-      const openComposer = () => { st.web = 'compose'; draw('actions', 'web'); focusField(st.queries.findIndex((x) => x.on)); };
 
-      const search = async (queries) => {
-        st.sent = queries;
-        st.web = 'searching'; draw('web');
-        const go_ = d.querySelector('[data-web-go], [data-web-retry]');
-        d.querySelectorAll('.brief-web input, .brief-web textarea, .brief-web button').forEach((x) => { x.disabled = true; });
-        if (go_) go_.innerHTML = `<span class="spinner"></span> ${t('Searching…')}`;
-        try {
-          const next = await ask(event, { web: true, queries, live: st.liveAsked });
-          st.b = next; st.webAnswer = next.web; st.web = 'done'; st.showHidden = false;
-          draw('actions', 'web', 'cards');
-        } catch (err) { st.web = st.webAnswer ? 'done' : 'compose'; draw('web'); fail(err); }
-      };
-      const tickedQueries = () => st.queries.filter((x) => x.on && x.q.trim()).map(({ who, q }) => ({ who, q: q.trim() }));
-
-      d.addEventListener('input', (e) => {
-        const f = e.target.closest('[data-wq-q]');
-        if (!f) return;
-        st.queries[Number(f.dataset.wqQ)].q = f.value;
-        const go_ = d.querySelector('[data-web-go]');
-        const n = tickedQueries().length;
-        if (go_) { go_.disabled = !n; go_.lastChild.textContent = ` ${n > 1 ? t('Search ({n})', { n }) : t('Search')}`; }
-      });
-      d.addEventListener('change', (e) => {
-        const c = e.target.closest('[data-wq-on]');
-        if (!c) return;
-        readComposer();
-        // at most five searches go out at once: ticking a sixth unticks the oldest other one
-        if (c.checked && st.queries.filter((x) => x.on).length > MAX_SEARCHES) st.queries.find((x, i) => x.on && i !== Number(c.dataset.wqOn)).on = false;
-        draw('web');
-      });
-      d.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && e.target.closest('[data-wq-q]')) { e.preventDefault(); readComposer(); if (tickedQueries().length) void search(tickedQueries()); }
-      });
       d.addEventListener('click', async (e) => {
         const el = e.target.closest('button');
         if (!el || el.disabled) return;
-        if (el.matches('[data-web-open], [data-web-edit]')) openComposer();
-        else if (el.matches('[data-web-cancel]')) { st.web = st.webAnswer ? 'done' : 'closed'; draw('actions', 'web'); }
-        else if (el.matches('[data-wq-add]')) {
-          readComposer();
-          st.queries.push({ id: `add${st.queries.length}`, who: '', q: '', on: st.queries.filter((x) => x.on).length < MAX_SEARCHES, added: true });
-          draw('web'); focusField(st.queries.length - 1);
-        } else if (el.matches('[data-wq-del]')) { readComposer(); st.queries.splice(Number(el.dataset.wqDel), 1); draw('web'); }
-        else if (el.matches('[data-web-go]')) { readComposer(); if (tickedQueries().length) void search(tickedQueries()); }
-        else if (el.matches('[data-web-retry]')) void search(st.sent || tickedQueries());
-        else if (el.matches('[data-web-hidden]')) { st.showHidden = !st.showHidden; draw('web'); }
-        else if (el.matches('[data-web-settings]')) { close(); go(`#/settings/ai?find=${encodeURIComponent('Internet research')}`); }
+        if (el.matches('[data-web-open]') && !slot('web').contains(el)) void panel.open();
         else if (el.matches('[data-live]')) {
           el.disabled = true; el.innerHTML = `<span class="spinner"></span> ${t('Checking mail…')}`;
           try { const next = await ask(event, { live: true }); st.liveAsked = true; st.b = { ...next, web: st.b.web }; draw('actions', 'cards'); }
@@ -167,7 +120,7 @@ export async function openBrief(event) {
           const box = slot('note');
           box.innerHTML = `<section class="brief-card brief-note"><div class="small muted"><span class="spinner"></span> ${t('Writing…')}</div></section>`;
           try {
-            const r = await ask(event, { narrate: true, live: st.liveAsked, ...(st.webAnswer ? { web: true, queries: st.sent } : {}) });
+            const r = await ask(event, { narrate: true, live: st.liveAsked, ...(panel.answer ? { web: true, queries: panel.sent } : {}) });
             const n = r.narrative;
             const cite = (ref) => (ref.kind === 'web'
               ? { href: safeUrl(ref.uri), ext: true }
