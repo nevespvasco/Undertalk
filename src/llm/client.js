@@ -156,7 +156,8 @@ class LlmClient {
   // thinks from one that is stuck. onFinish(reason): the server's finish_reason at the end ('length': the reply hit maxTokens, so
   // JSON in it may be cut off). onModel(model): the model asked for, once resolved (the setting may be empty: the server's first).
   // model: ask for this model instead of the one in the settings (a quick model for a small task, see src/llm/advice.js).
-  async *stream(messages, { signal, model: asked, temperature, maxTokens, frequencyPenalty, reasoning, idleMs = IDLE_MS, firstByteMs = FIRST_BYTE_MS, onStart, onProgress, onFinish, onModel } = {}) {
+  // extra: provider-specific body fields merged in verbatim (web-search switches, src/search/web.js) — nothing else sets them
+  async *stream(messages, { signal, model: asked, temperature, maxTokens, frequencyPenalty, reasoning, extra, idleMs = IDLE_MS, firstByteMs = FIRST_BYTE_MS, onStart, onProgress, onFinish, onModel } = {}) {
     onStart?.();
     const cfg = this.getConfig();
     const model = asked || await this.resolveModel(cfg, { signal });
@@ -172,6 +173,7 @@ class LlmClient {
     if (frequencyPenalty) body.frequency_penalty = frequencyPenalty;
     if (reasoning === 'off' && ollama) body.reasoning_effort = 'none';
     if (provider.builtin) body.chat_template_kwargs = { enable_thinking: false };   // llama.cpp: the Qwen3 models would think first; notes do not need it (ADR 0010)
+    if (extra && typeof extra === 'object') Object.assign(body, extra);
     for (let attempt = 0; ; attempt++) {
       const run = { yielded: false, thought: false, finish: null };
       for await (const t of this.attempt(cfg, body, signal, run, { idleMs, firstByteMs, onProgress })) { run.yielded = true; yield t; }

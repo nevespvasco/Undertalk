@@ -8,7 +8,7 @@ src/core/               SQLite (node:sqlite, FTS5), notes, spaces, settings, tem
 src/jobs/               durable background work: a jobs table (queue.js) and its runner with lanes; the steps after a recording
                         run here and resume after a quit (docs/adr/0001-brain-data-model.md)
 src/items/              sources and items (one row per thing from any source, updated in place, tombstoned when gone); sensitivity rule
-src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals; tasks and daily-note days in `meta`, `tasks.js`) and the manager that scans and watches
+src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals; tasks and daily-note days in `meta`, `tasks.js`) and the manager that scans and watches; a folder holding several vaults is read as one source per vault (`specs/obsidian-vaults`)
 src/brain/asks.js       asks made to me in Slack DMs / mentions and GitHub comments, suggested as tasks with their quote (docs/adr/0012-ask-suggestions.md)
 src/brain/task-links.js the same task from two sources shown once: issue references, similarity, verdicts (docs/adr/0013-task-dedup.md)
 src/graph/              people as entities: identities (e-mail, voice, name), merge proposals, reversible merges, mentions (also Slack and GitHub accounts, and which accounts are the user's own: `src/connectors/identities.js`)
@@ -19,6 +19,7 @@ src/speakers/           online voice clustering, cluster merging, voice profiles
 src/audio/features.js   acoustic voice features: pitch, MFCC timbre, brightness
 src/llm/                OpenAI-compatible streaming client, prompts, map-reduce summary, retrieval for chat, structured insights
 src/llm/builtin/        the built-in text AI (ADR 0010): catalog, resumable installer, llama.cpp server process (start on use, stop when idle)
+src/search/             the chunk index and embedder, live search of connected services (live.js), internet research for the brief (web.js, docs/adr/0020-web-research.md)
 src/knowledge/          tags, action items, snippets, topics + correlation graph, glossary, people, analytics, unified search,
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader

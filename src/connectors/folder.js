@@ -52,7 +52,20 @@ class FolderConnector {
     const root = this.root();
     let n = 0;
     this.walk(root, () => { n++; });
-    return { ok: true, path: root, isVault: fs.existsSync(path.join(root, '.obsidian')), files: n, dailyNotes: this.dailyConfig(root) };
+    return { ok: true, path: root, isVault: fs.existsSync(path.join(root, '.obsidian')), files: n, dailyNotes: this.dailyConfig(root), vaults: findVaults(root) };
+  }
+
+  // The Obsidian vault a file belongs to: the nearest folder above it (inside the source) that has its own .obsidian, else the
+  // source's folder. A folder that holds several vaults then still links each note to the vault it lives in.
+  vaultOf(root, rel) {
+    const segs = rel.split('/').slice(0, -1);
+    this.vaultDirs ||= new Map();
+    for (let i = segs.length; i > 0; i--) {
+      const dir = segs.slice(0, i).join('/');
+      if (!this.vaultDirs.has(dir)) this.vaultDirs.set(dir, fs.existsSync(path.join(root, dir, '.obsidian')));
+      if (this.vaultDirs.get(dir)) return { name: segs[i - 1], file: rel.slice(dir.length + 1) };
+    }
+    return { name: path.basename(root), file: rel };
   }
 
   // The vault's daily-notes settings ({ folder, format }), or null. Read from .obsidian/daily-notes.json, never written.
@@ -117,14 +130,14 @@ class FolderConnector {
     const links = [...new Set([...body.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim()))].slice(0, 50);
     const tags = [...new Set([...(Array.isArray(data.tags) ? data.tags : data.tags ? String(data.tags).split(/[,\s]+/) : []), ...[...body.matchAll(/(?:^|\s)#([\p{L}][\p{L}\p{N}_/-]{1,40})/gu)].map((m) => m[1])].map((x) => String(x).replace(/^#/, '')).filter(Boolean))].slice(0, 30);
     const dated = Date.parse(data.date || data.created || '');
-    const vault = path.basename(root);
+    const vault = this.source.kind === 'obsidian' ? this.vaultOf(root, rel) : null;
     const tasks = parseTasks(raw);
     if (this.dailyCfg === undefined) this.dailyCfg = this.dailyConfig(root);
     const daily = dailyDateOf(this.dailyCfg, rel);
     return {
       ...common, kind: 'note', title: String(data.title || heading || base).slice(0, 300), text: body, hash: sha(buf),
       occurredAt: Number.isFinite(dated) ? dated : common.occurredAt,
-      uri: this.source.kind === 'obsidian' ? `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(rel.replace(/\.(md|markdown)$/i, ''))}` : '',
+      uri: this.source.kind === 'obsidian' ? `obsidian://open?vault=${encodeURIComponent(vault.name)}&file=${encodeURIComponent(vault.file.replace(/\.(md|markdown)$/i, ''))}` : '',
       meta: { ...common.meta, reader: READER, tags, links, ...(data.type ? { fmType: String(data.type).slice(0, 40) } : {}), ...(tasks.length ? { tasks } : {}), ...(daily ? { daily } : {}) },
     };
   }
@@ -133,6 +146,7 @@ class FolderConnector {
   async scan({ onProgress = null, signal = null } = {}) {
     const root = this.root();
     this.dailyCfg = undefined;                                // the vault's daily-notes settings are read again with each scan
+    this.vaultDirs = null;                                    // and so is which folders are vaults
     const files = [];
     this.walk(root, (abs, rel, st) => files.push({ abs, rel, st }));
     const known = this.items.fingerprints(this.source.id);
@@ -226,4 +240,26 @@ class FolderConnector {
   unwatch() { try { this.watcher?.close(); } catch { /* already closed */ } this.watcher = null; }
 }
 
-module.exports = { FolderConnector };
+// The Obsidian vaults inside a folder (not the folder itself): folders with their own .obsidian, up to two levels down. A vault's
+// own folders are not searched further. [{ name, path, files }], by name. Used when one folder (say ~/Documents/Obsidian) holds
+// several vaults, so each can be read as a source of its own (src/connectors/manager.js addObsidian, specs/obsidian-vaults).
+function findVaults(root, depth = 2) {
+  const out = [];
+  const visit = (dir, level) => {
+    let ents;
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (!e.isDirectory() || e.isSymbolicLink() || SKIP_DIRS.has(e.name) || e.name.startsWith('.')) continue;
+      const abs = path.join(dir, e.name);
+      if (fs.existsSync(path.join(abs, '.obsidian'))) {
+        let files = 0;
+        new FolderConnector({ source: { config: { path: abs } }, items: null }).walk(abs, () => { files++; });
+        out.push({ name: e.name, path: abs, files });
+      } else if (level < depth) visit(abs, level + 1);
+    }
+  };
+  visit(root, 1);
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+module.exports = { FolderConnector, findVaults, inside, toRel };
