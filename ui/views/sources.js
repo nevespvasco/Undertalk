@@ -69,6 +69,12 @@ export async function render(main, { alive = () => true } = {}) {
         <div class="stack tight">${meetings.map((s) => `<div class="row between small"><span>${esc(label(s))}</span><span class="muted">${s.items} ${s.items === 1 ? t('meeting') : t('meetings')}</span></div>`).join('')}</div></section>` : ''}
     </div>`;
   };
+  // Sign in with Slack for the user token (your own Slack app, PKCE; docs/adr/0021-slack-oauth.md). The field above still takes a pasted one.
+  const slackSignIn = () => {
+    const c = S.settings.slack || {}, on = !!c.userToken;
+    return `<div class="row mt-s" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-svc-act="slack-signin">${icon('plug', 'sm')} ${on ? t('Sign in with Slack again…') : t('Sign in with Slack…')}</button>${on ? `<button class="btn sm ghost" data-svc-act="slack-forget">${t('Forget the user token')}</button>` : ''}${tip(t('Gets the user token from your own Slack app, so you do not copy it by hand. Only what you tick is asked for; nothing is read until a source allows it.'))}</div>
+      ${on && (c.userScopes || []).length ? `<div class="xsmall muted mt-s">${t('The user token may: {scopes}', { scopes: esc(c.userScopes.join(', ')) })}</div>` : ''}`;
+  };
   const serviceCard = (v, folders) => {
     const d = SERVICES[v.kind], st = draft.svc?.kind === v.kind ? draft.svc : {};
     const have = folders.filter((f) => f.kind === v.kind);
@@ -77,6 +83,7 @@ export async function render(main, { alive = () => true } = {}) {
       <div class="xsmall muted">${t(d.what)}</div>
       ${d.token && !tokenOk ? `<div class="field mt-s"><label>${t(d.token.label)} ${tip(t(d.token.hint))}</label><input type="password" data-token="${v.kind}" placeholder="${esc(d.token.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token">${t('Save the key')}</button></div></div>` : ''}
       ${d.token2 && tokenOk ? `<div class="field mt-s"><label>${t(d.token2.label)} ${tip(t(d.token2.hint))}</label><input type="password" data-token2="${v.kind}" value="${S.settings[d.token2.key]?.[d.token2.field] ? '********' : ''}" placeholder="${esc(d.token2.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token2">${t('Save the key')}</button></div></div>` : ''}
+      ${v.kind === 'slack' && tokenOk ? slackSignIn() : ''}
       ${v.kind === 'slack' && tokenOk ? `<div class="field mt-s"><label>${t('Ideas from reactions')} ${tip(t('A message you react to with this emoji is saved to Ideas, with a link back. Needs the user token above with the reactions:read scope. Only the channels this source reads; never your direct messages. Nothing is ever written to Slack.'))}</label><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-ideas-on ${S.settings.slack?.ideaReactions ? 'checked' : ''}> ${t('Save my reactions as ideas')}</label><input data-ideas-emoji value="${esc(S.settings.slack?.ideaEmoji || 'bulb')}" size="12" aria-label="${t('Emoji name')}" placeholder="bulb"><button class="btn sm" data-svc-act="save-ideas">${t('Save')}</button></div></div>` : ''}
       ${d.outlook ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="outlook-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Uses an app you register in Microsoft Entra (see the docs). You choose what is read and what Microsoft is asked for.'))}</div>` : ''}
       ${d.imap ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="imap-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Your password is kept sealed on this computer. Gmail, Outlook and iCloud need an app password.'))}</div>` : ''}
@@ -129,6 +136,42 @@ export async function render(main, { alive = () => true } = {}) {
       const card = b.closest('[data-svc]');
       S.settings = await api('PUT', '/api/settings', { slack: { ...(S.settings.slack || {}), ideaReactions: card.querySelector('[data-ideas-on]').checked, ideaEmoji: card.querySelector('[data-ideas-emoji]').value.trim() } });
       return say(t('Saved'));
+    }
+    if (act === 'slack-forget') {
+      if (!await confirmDialog(t('Forget the Slack user token on this computer? Live search, ideas from reactions and Slack, for me stop until you sign in again. Nothing at Slack is changed.'))) return;
+      await api('POST', '/api/slack/disconnect');
+      S.settings = await api('GET', '/api/settings');
+      return say(t('User token forgotten.'));
+    }
+    if (act === 'slack-signin') {
+      const c = S.settings.slack || {}, port0 = c.oauthPort || 47680;
+      const box = (f, label, on) => `<label class="row" style="gap:6px"><input type="checkbox" data-sk-f value="${f}" ${on ? 'checked' : ''}> ${label}</label>`;
+      const got = await modal({ title: t('Sign in with Slack'), body: `<div class="stack">
+        <div class="hint">${t('In your own Slack app (api.slack.com/apps) → OAuth & Permissions: turn on PKCE (Slack cannot turn it off again), add the redirect URL below exactly, and leave token rotation off.')}</div>
+        <div class="field"><label>${t('Redirect URL')}</label><code id="sk-uri">http://localhost:${port0}/callback</code></div>
+        <div class="formgrid"><div class="field"><label for="sk-id">${t('Client ID')}</label><input id="sk-id" value="${esc(c.clientId || '')}" placeholder="1234567890.1234567890" autocomplete="off" spellcheck="false"></div><div class="field"><label for="sk-port">${t('Port')}</label><input id="sk-port" value="${port0}" inputmode="numeric"></div></div>
+        <div class="field"><label>${t('What the token is for')}</label><div class="stack tight">${box('search', t('Live search (search:read)'), true)}${box('reactions', t('Ideas from reactions (reactions:read)'), c.ideaReactions)}${box('me', t('Direct messages and mentions (Slack, for me)'), (c.userScopes || []).includes('im:history'))}</div></div>
+        <div class="small" id="sk-msg" style="color:var(--danger)"></div></div>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" data-ok>${t('Sign in')}</button>`,
+      onMount: (dl, close) => {
+        const port = dl.querySelector('#sk-port');
+        port.oninput = () => { dl.querySelector('#sk-uri').textContent = `http://localhost:${port.value.trim() || 47680}/callback`; };
+        dl.querySelector('[data-ok]').onclick = () => {
+          const clientId = dl.querySelector('#sk-id').value.trim(), features = [...dl.querySelectorAll('[data-sk-f]:checked')].map((x) => x.value);
+          if (!clientId || !features.length) { dl.querySelector('#sk-msg').textContent = t('Fill in the client ID and tick at least one.'); return; }
+          close({ clientId, oauthPort: Number(port.value) || 47680, features });
+        };
+      } });
+      if (!got) return;
+      let c2;
+      try { c2 = await api('POST', '/api/slack/connect', got); } catch (e) { return say(e.message, true); }
+      done(t('Finish the sign-in in your browser.'));
+      if (!c2.opened && c2.authUrl) window.open(c2.authUrl, '_blank', 'noopener');
+      const ev = await new Promise((resolve) => { const h = (e) => { if (['slack.connected', 'slack.error'].includes(e.detail?.type)) { window.removeEventListener('wb:event', h); resolve(e.detail); } }; window.addEventListener('wb:event', h); setTimeout(() => { window.removeEventListener('wb:event', h); resolve({ type: 'timeout' }); }, 5 * 60_000); });
+      if (ev.type === 'slack.error') return say(ev.data?.message || t('Sign-in failed'), true);
+      if (ev.type !== 'slack.connected') return say(t('The sign-in did not finish.'), true);
+      S.settings = await api('GET', '/api/settings');
+      return say(ev.data?.team ? t('Signed in to Slack ({team}).', { team: ev.data.team }) : t('Signed in to Slack.'));
     }
     if (act === 'outlook-add') {
       const ov = await api('GET', '/api/outlook/status');

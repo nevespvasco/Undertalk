@@ -151,7 +151,7 @@ const DEFAULTS = {
   linear: { apiKey: '', teamId: '', teamName: '' },
   obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
   github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
-  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb', clientId: '', oauthPort: 47680, userScopes: [] },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) for live search, ideas and "Slack, for me", pasted or from "Sign in with Slack" (src/connectors/slack-auth.js, ADR 0021): clientId of that same app (not secret: PKCE), oauthPort the fixed redirect port, userScopes what Slack granted
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
   digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
@@ -255,6 +255,10 @@ function validate(key, value) {
       const e = String(merged.ideaEmoji ?? '').trim().replace(/^:|:$/g, '').toLowerCase();
       merged.ideaEmoji = e === '\u{1F4A1}' ? 'bulb' : /^[a-z0-9_+-]{1,60}$/.test(e) ? e : 'bulb';
       merged.ideaReactions = merged.ideaReactions === true;
+      merged.clientId = String(merged.clientId ?? '').trim().slice(0, 100);
+      const port = Number(merged.oauthPort);
+      merged.oauthPort = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 47680;
+      merged.userScopes = Array.isArray(merged.userScopes) ? [...new Set(merged.userScopes.map(String).filter((x) => /^[a-z]+(:[a-z.]+)+$/.test(x)))].slice(0, 50) : [];
     }
     if (key === 'obsidian') merged.ideasFolder = String(merged.ideasFolder ?? '').trim().replace(/^[\\/]+|[\\/]+$/g, '').slice(0, 200);   // corrected, not refused: where the vault may be written is checked when writing
     if (key === 'digest') {
