@@ -149,12 +149,37 @@ test('brief web composer: one row per search with its tick, who and the words in
   assert.equal(html.match(/data-wq-on=/g).length, 3);
   assert.match(html, /data-wq-on="0" checked/);
   assert.doesNotMatch(html, /data-wq-on="2" checked/, 'an email alone is not ticked');
-  assert.match(html, /This meeting[\s\S]*value="&quot;Pombal AI Talks&quot; 2026"/);
+  assert.match(html, /This meeting[\s\S]*&quot;Pombal AI Talks&quot; 2026/);
   assert.match(html, /too vague/);
   assert.match(html, /Sent to DuckDuckGo only when you press Search\. Nothing is kept\. If it does not answer, Wikipedia is asked instead\./);
   assert.match(html, /data-web-go >[\s\S]*Search \(2\)/, 'the button counts the ticked searches');
   assert.match(html, /data-wq-add/);
   assert.doesNotMatch(html, /data-wq-del/, 'suggested searches are unticked, not removed');
+});
+
+test('brief web: likely profiles sit above the other links, with why, and a post says how long ago', async () => {
+  const { webSection } = await load();
+  const html = webSection({ asked: 1, queries: [{ who: 'Ana Silva', q: QA }], results: [
+    { title: 'Other Ana', uri: 'https://linkedin.com/in/ana-silva-2', snippet: 'Teacher', who: 'Ana Silva', q: QA },
+    { title: 'Ana Silva', uri: 'https://linkedin.com/in/ana-silva', snippet: 'Acme', who: 'Ana Silva', q: QA, kind: 'profile', confidence: 'high', signals: ['Name in the title', 'The address is their name', 'Their company is mentioned'] },
+    { title: 'Shipping', uri: 'https://x.com/ana-silva/status/99', snippet: 'A note', who: 'Ana Silva', q: QA, kind: 'post', theirs: true, published: '2026-11-29T12:00:00.000Z' },
+    { title: 'Maybe', uri: 'https://github.com/maybe-ana', snippet: 'Works at Acme', who: 'Ana Silva', q: QA, kind: 'profile', confidence: 'possible', signals: ['Their company is mentioned'] },
+    { title: 'A thread', uri: 'https://x.com/someone/status/1', snippet: 'Ana Silva is mentioned', who: 'Ana Silva', q: QA, kind: 'post' },
+    { title: 'News', uri: 'https://news.example/a', snippet: 'Joins', who: 'Ana Silva', q: QA },
+  ], errors: [] }, { ...h, now: Date.UTC(2026, 11, 2, 12) });
+  const at = (uri) => html.indexOf(`href="${uri}"`);
+  assert.ok(at('https://linkedin.com/in/ana-silva') < at('https://github.com/maybe-ana'), 'very likely before possibly');
+  assert.ok(at('https://github.com/maybe-ana') < at('https://linkedin.com/in/ana-silva-2'), 'likely profiles before the other links');
+  assert.ok(at('https://linkedin.com/in/ana-silva-2') < at('https://x.com/ana-silva/status/99'));
+  assert.ok(at('https://x.com/ana-silva/status/99') < at('https://news.example/a'));
+  assert.match(html, /Likely profiles/);
+  assert.match(html, /Very likely the same person · Name in the title · The address is their name · Their company is mentioned/);
+  assert.match(html, /Possibly the same person · Their company is mentioned/);
+  assert.match(html, /Their post · 3 days ago/);
+  assert.match(html, /class="web-kind">Post</);
+  const namesake = html.slice(at('https://linkedin.com/in/ana-silva-2'), at('https://x.com/ana-silva/status/99'));
+  assert.doesNotMatch(namesake, /web-why|same person/);
+  assert.doesNotMatch(html.slice(at('https://news.example/a')), /web-kind|web-why/);
 });
 
 test('brief web composer: nothing ticked → Search is disabled; an added search can be removed; what you typed is escaped', async () => {
