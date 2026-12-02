@@ -290,7 +290,7 @@ function promiseAdapter({ assertions, notes = null, shared = null }) {
 // live, so a source that is switched off or narrowed (no body kept) contributes nothing. The ref is the file and the words, not the line.
 // Done here only, unless the source's grant lists `vault.checkTask`: then ticking also PROPOSES the edit of the line (`writeInput`, #97,
 // docs/adr/0011-writes-outside-the-app.md); nothing is written until it is approved. Shareable only by both of that source's grants.
-function obsidianAdapter({ items, can }) {
+function obsidianAdapter({ items, access }) {
   // every task line of every readable vault item: { it, src, x, ref }
   const each = (fn) => {
     const srcs = new Map();
@@ -299,7 +299,7 @@ function obsidianAdapter({ items, can }) {
       if (!it?.meta?.tasks?.length) continue;
       if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
       const src = srcs.get(it.sourceId);
-      if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+      if (!access.visible(src)) continue;
       for (const x of it.meta.tasks) fn(it, src, x, taskRef(it.path || it.externalId || it.id, x.text));
     }
   };
@@ -309,7 +309,7 @@ function obsidianAdapter({ items, can }) {
       const out = [];
       each((it, src, x, ref) => {
         const due = x.due || x.scheduled;
-        const shareable = !!can(src, 'ai.remote', { item: it }) && !!can(src, 'mcp', { item: it });
+        const shareable = access.may('ai.remote', 'source', src, { item: it, toRemote: true }) && access.may('mcp', 'source', src, { item: it });
         out.push({ ref, refs: refsIn(x.text), title: x.text, dueAt: due ? new Date(`${due}T23:59:59`).getTime() : null, owner: 'me', href: `#/documents/${it.id}`, done: !!x.done, doneAt: x.doneOn ? new Date(`${x.doneOn}T12:00:00`).getTime() : null, shareable, meta: { meeting: it.title } });
       });
       return out;
@@ -320,7 +320,7 @@ function obsidianAdapter({ items, can }) {
       let found = null;
       each((it, src, x, ref) => {
         if (found || task.key !== `obsidian:${ref}` || !!x.done === !!done) return;
-        if (can(src, 'action.vault.checkTask')) found = { kind: 'vault.checkTask', input: { itemId: it.id, line: x.line, done: !!done } };
+        if (access.may('action.vault.checkTask', 'source', src)) found = { kind: 'vault.checkTask', input: { itemId: it.id, line: x.line, done: !!done } };
       });
       return found;
     },
@@ -332,7 +332,7 @@ function obsidianAdapter({ items, can }) {
 // clears it when the review is given or the issue closed. Ticking it here only hides it here; GitHub is never written (no grant for that).
 // Its reference is the issue's address, so the same issue sent as a promise (`github.issue` action) shows once.
 const ON_ME_WORDS = { review: 'Review', assigned: 'Assigned', 'mine-blocked': 'Blocked' };
-function githubAdapter({ items, can }) {
+function githubAdapter({ items, access }) {
   return {
     id: 'github', label: 'GitHub',
     collect() {
@@ -343,12 +343,12 @@ function githubAdapter({ items, can }) {
         if (!it || !why) continue;
         if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, items.source(it.sourceId));
         const src = srcs.get(it.sourceId);
-        if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= Date.now())) continue;
+        if (!access.visible(src)) continue;
         const url = it.uri || '';
         out.push({
           ref: it.externalId || it.id, refs: refsIn(url), title: `${ON_ME_WORDS[why]}: ${it.title || it.externalId || ''}`.trim(), dueAt: null, owner: 'me',
           href: /^https?:/i.test(url) ? url : `#/documents/${it.id}`, done: false, doneAt: null,
-          shareable: !!can(src, 'ai.remote', { item: it }) && !!can(src, 'mcp', { item: it }), meta: { onMe: why },
+          shareable: access.may('ai.remote', 'source', src, { item: it, toRemote: true }) && access.may('mcp', 'source', src, { item: it }), meta: { onMe: why },
         });
       }
       return out;

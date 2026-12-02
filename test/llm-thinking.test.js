@@ -2,6 +2,7 @@
 // A reasoning model (qwen3 on Ollama) can spend a short reply cap thinking and end with no answer. That must never turn
 // into a silent empty title: the client asks for no thinking where it can, retries once, and otherwise says why.
 const test = require('node:test');
+const { accessFor } = require('./helpers');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { open } = require('../src/core/db');
@@ -87,7 +88,7 @@ function setup(url) {
   const notes = new Notes(db, bus);
   const settings = new Settings(db, bus);
   settings.update({ llm: { provider: 'ollama', baseUrl: url, model: 'qwen3:8b' } });
-  return { notes, ai: new AiService({ notes, templates: new Templates(db), settings, llm: new LlmClient(() => settings.get('llm')), bus }) };
+  return { notes, ai: new AiService({ notes, templates: new Templates(db), settings, llm: new LlmClient(() => settings.get('llm')), bus, access: accessFor(db, { notes }) }) };
 }
 
 test('autoTitle titles a recorded meeting from its transcript, without thinking', async (t) => {

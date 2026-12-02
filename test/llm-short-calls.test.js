@@ -2,6 +2,7 @@
 // Short, structured or latency-sensitive AI calls ask the server not to think first (reasoning 'off': Ollama's reasoning_effort none).
 // With qwen3 or deepseek, thinking ate the reply cap: extraction windows were dropped and the meeting window was never read.
 const test = require('node:test');
+const { allowAll } = require('./helpers');
 const assert = require('node:assert/strict');
 const { extractAssertions } = require('../src/brain/extract');
 const { narrate } = require('../src/brain/brief');
@@ -25,13 +26,13 @@ test("extraction of decisions and commitments asks for no thinking", async () =>
 test('the brief narration asks for no thinking', async () => {
   const llm = stub(() => 'You decided to drop the free tier [1].');
   const brief = { people: [], owe: [], waiting: [], decisions: [{ text: 'Drop the free tier', source: { noteId: 'n' }, segmentId: 1 }], mail: [], related: [] };
-  assert.ok(await narrate(llm, brief));
+  assert.ok(await narrate(llm, brief, { mayShare: () => true }));   // nothing is shared unless narrate() is told it may be
   assert.equal(llm.calls[0].reasoning, 'off');
 });
 
 test('a translation batch asks for no thinking', async () => {
   const llm = stub(() => '[1] Olá');
-  const t = new Translator({ notes: { db: null }, settings: { get: () => ({}) }, llm, bus: null });
+  const t = new Translator({ notes: { db: null }, settings: { get: () => ({}) }, llm, bus: null, access: allowAll() });
   await t.ask([{ id: 1, text: 'Hello' }], 'pt', [], undefined);
   assert.equal(llm.calls[0].reasoning, 'off');
 });

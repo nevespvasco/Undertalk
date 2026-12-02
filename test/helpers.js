@@ -29,4 +29,15 @@ function tmpDir(prefix = 'wb-', t = null) {
   return d;
 }
 
-module.exports = { ROOT, testModels, tmpDir, fixture: (n) => path.join(__dirname, 'fixtures', n) };
+// An Access (src/access) over a database a test already has, for the classes that must be given one. With no sources in it everything
+// that has no source of its own is allowed, as before; pass `items` / `notes` / `llmConfig` when the test needs more.
+function accessFor(db, { items = null, notes = null, llmConfig = () => null, providerOf } = {}) {
+  const { Access } = require('../src/access');
+  const { ItemStore } = require('../src/items/store');
+  return new Access({ items: items || new ItemStore(db), notes, llmConfig, ...(providerOf ? { providerOf } : {}) });
+}
+
+// For a test that is not about access and builds a class with stubbed parts: everything is allowed.
+const allowAll = () => ({ may: () => true, mayAct: () => true, visible: () => true });
+
+module.exports = { ROOT, testModels, tmpDir, accessFor, allowAll, fixture: (n) => path.join(__dirname, 'fixtures', n) };

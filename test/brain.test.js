@@ -361,12 +361,13 @@ test('an AI-phrased brief may only cite the facts it was given, and falls back t
   assert.ok(facts.length >= 3 && facts.every((f, i) => f.n === i + 1));
   let seen = '';
   await withLlm(t, app, (m) => { seen = m.at(-1).content; return 'You decided to drop the free tier [3] and Rui owes you the sheet [2], also something invented [42].'; });
-  const out = await narrate(app.scheduler.client('chat'), brief);
+  const allow = { mayShare: () => true };   // narrate() shares nothing unless it is told what may be shared (docs/adr/0028-access-module.md)
+  const out = await narrate(app.scheduler.client('chat'), brief, allow);
   assert.ok(!out.text.includes('[42]'), 'a number that was not given is removed');
   assert.match(out.text, /\[2\]/);
   assert.match(seen, /<facts>[\s\S]*Decided: Drop the free tier/);
   await withLlm(t, app, 'A nice summary with no citations at all.');
-  assert.equal(await narrate(app.scheduler.client('chat'), brief), null, 'an unsourced summary is not used');
+  assert.equal(await narrate(app.scheduler.client('chat'), brief, allow), null, 'an unsourced summary is not used');
   assert.equal(await narrate(app.scheduler.client('chat'), { people: [], owe: [], waiting: [], decisions: [], related: [] }), null, 'nothing to phrase');
 });
 
@@ -516,4 +517,12 @@ test('AI lanes: the notes and the title go on the summary lane, the meeting anal
   assert.equal(lanes().at(-1), 'background');
   await app.ai.chat(n.id, 'What was decided?');
   assert.equal(lanes().at(-1), 'chat');
+});
+
+test('an AI-phrased brief shares no meeting facts unless told they may be shared', async () => {
+  const { narrate } = require('../src/brain/brief');
+  const llm = { async complete() { throw new Error('the model must not be asked'); } };
+  const brief = { people: [], owe: [], waiting: [], decisions: [{ text: 'Drop the free tier', source: { noteId: 'n' }, segmentId: 1 }], mail: [], related: [] };
+  assert.equal(await narrate(llm, brief), null, 'no mayShare: the meeting fact is held back, so there is nothing to phrase');
+  assert.equal(await narrate(llm, brief, { mayShare: () => false }), null, 'a refusal is a refusal');
 });

@@ -10,19 +10,30 @@
 // treats it as local), 'any' (a server the person chose; it is redacted first where the caller supports it).
 // An item may override its source's ai_reach (items.ai_reach) to keep one thread local while it stays searchable.
 const { isThisComputer } = require('../core/policy');
-const { WRITE_KINDS } = require('../brain/writes');
 
 const READ_LEVELS = ['none', 'metadata', 'part', 'all'];
+// Kinds of action that change something outside Undertalk (docs/adr/0011-writes-outside-the-app.md). Each needs the source's grant to list
+// it (off by default) and each single write waits for approval in the Inbox: they may not be listed as automatic actions, and no rule
+// proposes them on its own to be run. Every handler of one of these says `writes: true`; test/access-write-kinds.test.js keeps both in step.
+const WRITE_KINDS = new Set(['vault.checkTask', 'vault.projectNote', 'notion.projectNote', 'slack.postMeeting']);
 const AI_REACH = ['local', 'ask', 'any'];
 const OPS = ['read.meta', 'read.body', 'search.live', 'ai.remote', 'mcp', 'export'];
 const parse = (s, d) => { try { return typeof s === 'string' ? JSON.parse(s) : (s ?? d); } catch { return d; } };
+
+// How much of a source may be read. A row as stored has one (the column is NOT NULL, default 'all'); one that somehow has none, or an
+// unknown one, is read as 'all' as the stored rule says, and no source at all reads nothing.
+const levelOf = (source) => {
+  if (!source) return 'none';
+  const v = source.readLevel || source.read_level;
+  return READ_LEVELS.includes(v) ? v : 'all';
+};
 
 // The grant of a source row as stored (sources.*) or as ItemStore returns it (camelCase): always the same shape.
 function grantOf(source) {
   if (!source) return null;
   const aiReach = source.aiReach || source.ai_reach || (source.sensitivity === 'private' ? 'local' : 'any');
   return {
-    readLevel: READ_LEVELS.includes(source.readLevel || source.read_level) ? (source.readLevel || source.read_level) : 'all',
+    readLevel: levelOf(source),
     filter: parse(source.filter, {}) || {},
     actions: parse(source.actions, []) || [],
     autoActions: parse(source.autoActions ?? source.auto_actions, []) || [],
@@ -35,6 +46,14 @@ function grantOf(source) {
 }
 
 const expired = (g, now) => g.expiresAt != null && g.expiresAt <= now;
+
+// Why a sync may not read at all right now, or null. Same words as Gmail's, so the Sources page can show them the same way.
+function blockedReason(source, now = Date.now()) {
+  const g = grantOf(source);
+  if (!g || g.readLevel === 'none') return 'nothing may be read';
+  if (expired(g, now)) return 'access expired';
+  return null;
+}
 
 // Who may see this item's content: the item's own override, else its source's. The stricter of the two never loosens: an item marked
 // 'local' stays local under an 'any' source, but an item cannot open up what its source keeps local.
@@ -92,4 +111,4 @@ function grantColumns(patch = {}) {
 // A grant to show (Sources page, Access page): plain words per level.
 const publicGrant = (source) => { const g = grantOf(source); return g && { ...g, expired: expired(g, Date.now()) }; };
 
-module.exports = { can, grantOf, grantColumns, publicGrant, reachOf, READ_LEVELS, AI_REACH, OPS };
+module.exports = { can, grantOf, grantColumns, publicGrant, reachOf, levelOf, blockedReason, WRITE_KINDS, READ_LEVELS, AI_REACH, OPS };

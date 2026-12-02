@@ -18,11 +18,14 @@ const EXPIRE_MS = 7 * 86_400_000;   // a proposal nobody decided on in a week is
 
 class Actions {
   // handlers: { kind: { label, build(input, deps) -> { title, args }, run(args, deps) -> result } }
-  // allowed(kind, args) -> false when the source's grant no longer allows this action (src/access/grants.js); checked when proposing
+  // access.mayAct(kind, args) -> false when the source's grant no longer allows this action (src/access/index.js); checked when proposing
   // AND again when running, so narrowing a grant stops a proposal that is still waiting.
   // onRun({ kind, args, ok, error, result, detail }): told after every run (the access log). detail is the handler's own words for it
   // (h.logDetail(args, result)): where and what kind of change, never the content.
-  constructor({ db, bus = null, handlers = {}, deps = {}, now = () => Date.now(), allowed = null, expireMs = EXPIRE_MS, onRun = null }) { Object.assign(this, { db, bus, handlers, deps, now, allowed, expireMs, onRun }); }
+  constructor({ db, bus = null, handlers = {}, deps = {}, now = () => Date.now(), access, expireMs = EXPIRE_MS, onRun = null }) {
+    if (!access) throw new Error('Actions needs access (src/access)');
+    Object.assign(this, { db, bus, handlers, deps, now, access, expireMs, onRun });
+  }
 
   get(id) { return row(this.db.prepare('SELECT * FROM actions WHERE id = ?').get(id)); }
   pending() { this.expire(); return this.db.prepare("SELECT * FROM actions WHERE state = 'pending' ORDER BY created_at").all().map(row); }
@@ -45,7 +48,7 @@ class Actions {
     if (h.ready && !h.ready(this.deps)) throw err(`${h.label} is not connected yet.`, 412);
     const built = h.build(input, this.deps);
     const { title, args } = built;
-    if (this.allowed && !this.allowed(kind, args)) throw err(`What ${h.label} may do does not include this. Change it in Access first.`, 403);
+    if (!this.access.mayAct(kind, args)) throw err(`What ${h.label} may do does not include this. Change it in Access first.`, 403);
     const flags = built.outbound ? audit({ outbound: built.outbound, context: { ...(built.context || {}), typed: Array.isArray(input.typedRecipients) ? input.typedRecipients : [], provenance, sourceId: args.sourceId } }) : [];
     const id = newId();
     this.db.prepare('INSERT INTO actions (id, kind, title, args, origin, assertion_id, created_at, expires_at, flags, provenance, args_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -67,7 +70,7 @@ class Actions {
     if (stored && stored !== argsHash(a.args)) { this.db.prepare("UPDATE actions SET state = 'rejected', decided_at = ?, error = ? WHERE id = ? AND state = 'pending'").run(this.now(), 'its arguments changed after they were shown', id); this.bus?.publish('actions.changed', { id }); throw err('The action was changed after it was shown, so it was not run.', 409); }
     const h = this.handlers[a.kind];
     if (!h) throw err(`unknown action "${a.kind}"`, 409);
-    if (this.allowed && !this.allowed(a.kind, a.args)) {
+    if (!this.access.mayAct(a.kind, a.args)) {
       this.db.prepare("UPDATE actions SET state = 'rejected', decided_at = ?, error = ? WHERE id = ? AND state = 'pending'").run(this.now(), 'no longer allowed by Access', id);
       this.bus?.publish('actions.changed', { id });
       throw err(`What ${h.label} may do no longer includes this, so it was not run.`, 403);

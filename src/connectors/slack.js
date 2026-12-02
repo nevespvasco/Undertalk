@@ -10,7 +10,8 @@
 //   all:      every channel the Slack app is in (public and private, up to 300), minus the same list
 const { request } = require('./http');
 const { learnSlack } = require('./identities');
-const { DAY, startOfDay, saveDays, add, levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, filterNever, channelBlocked, forgetChannel } = require('./chat');
+const { DAY, startOfDay, saveDays, add, skippedRun, cursorsFor, cursorPatch, filterNever, channelBlocked, forgetChannel } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const BASE = 'https://slack.com/api';
 const every = 15 * 60_000;

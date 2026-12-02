@@ -3,6 +3,7 @@
 // it cannot close the tags it sits in, the retrieved context is not part of the system message, and action items
 // are cleaned of links and markup before they are exported anywhere.
 const test = require('node:test');
+const { accessFor } = require('./helpers');
 const assert = require('node:assert/strict');
 const { open } = require('../src/core/db');
 const { Bus } = require('../src/core/events');
@@ -49,7 +50,7 @@ function setup() {
   const bus = new Bus();
   const notes = new Notes(db, bus), settings = new Settings(db, bus), templates = new Templates(db);
   const llm = new LlmClient(() => settings.get('llm'));
-  return { notes, settings, ai: new AiService({ notes, templates, settings, llm, bus }) };
+  return { notes, settings, ai: new AiService({ notes, templates, settings, llm, bus, access: accessFor(db, { notes }) }) };
 }
 
 test('chat: retrieved material rides in a user message, never in the system message', async (t) => {

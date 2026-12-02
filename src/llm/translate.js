@@ -32,8 +32,9 @@ function parseTranslations(reply, ids) {
 }
 
 class Translator {
-  constructor({ notes, settings, llm, bus }) {
-    Object.assign(this, { notes, settings, llm, bus });
+  constructor({ notes, settings, llm, bus, access }) {
+    if (!access) throw new Error('Translator needs access (src/access)');
+    Object.assign(this, { notes, settings, llm, bus, access });
     this.jobs = new Map();   // `${noteId}|${lang}` -> { total, done, ctl, promise }
     this.queue = [];         // live: lines waiting, [{ noteId, id, text, lang }]
     this.recent = new Map(); // live: the last lines translated of each note, as context for the next
@@ -100,8 +101,8 @@ class Translator {
   }
 
   // Translate every line of a note that has no translation into `lang` yet. -> { total, done, failed }
-  // mayShare(kind, id): set by the app from the access grants; a meeting kept on this computer is never sent to a remote server
-  shareable(noteId) { return this.mayShare ? this.mayShare('note', noteId) : true; }
+  // a meeting kept on this computer is never sent to a remote server (Access decides)
+  shareable(noteId) { return this.access.may('ai.remote', 'note', noteId); }
 
   async translateNote(noteId, lang, { signal, onProgress } = {}) {
     if (!this.shareable(noteId)) throw Object.assign(new Error('This meeting comes from a source you keep on this computer, and the AI server is not on this computer.'), { status: 409, code: 'local-only' });

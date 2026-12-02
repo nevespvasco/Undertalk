@@ -8,7 +8,8 @@
 // never-read list, because a search by a person's token can reach more than the app was given (DMs, channels the app is not in).
 const { request } = require('../../connectors/http');
 const { clean, channelsOf, peopleOf, readMessages, toMessages, slackUri, BASE } = require('../../connectors/slack');
-const { DAY, day, dayItem, levelOf, blockedReason, neverMatcher, filterNever, channelBlocked } = require('../../connectors/chat');
+const { DAY, day, dayItem, neverMatcher, filterNever, channelBlocked } = require('../../connectors/chat');
+const { levelOf, blockedReason } = require('../../access/grants');
 
 const MAX_CHANNEL_QUERIES = 8;     // search.messages is a "tier 2" method (about 20 a minute): a handful of channels per question
 const needsToken = () => Object.assign(new Error('Slack\'s search needs a user token with search:read (Settings → Integrations → Slack → "User token for search"). The app token cannot search.'), { code: 'needs-user-token' });

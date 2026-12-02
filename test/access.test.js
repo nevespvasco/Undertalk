@@ -14,7 +14,7 @@ const { Actions } = require('../src/brain/actions');
 const { narrate } = require('../src/brain/brief');
 const { BrainReader } = require('../src/mcp/server');
 const { startFakeLlm } = require('./fake-llm');
-const { tmpDir } = require('./helpers');
+const { tmpDir, accessFor } = require('./helpers');
 
 const fakePlatform = () => ({
   id: 'fake', session: 'test', capture: { mic: 'renderer', system: 'renderer' },
@@ -171,7 +171,7 @@ test('approving is claimed once: a double click runs an action one time; a narro
   let runs = 0, allowedNow = true, now = 1000;
   let release;
   const gate = new Promise((r) => { release = r; });
-  const actions = new Actions({ db: app.db, now: () => now, allowed: () => allowedNow, handlers: { 'test.send': { label: 'Test', build: (i) => ({ title: 'Send it', args: i }), run: async () => { runs++; await gate; return { ok: true }; } } } });
+  const actions = new Actions({ db: app.db, now: () => now, access: { mayAct: () => allowedNow }, handlers: { 'test.send': { label: 'Test', build: (i) => ({ title: 'Send it', args: i }), run: async () => { runs++; await gate; return { ok: true }; } } } });
   const a = actions.propose('test.send', { to: 'ana@x.pt' });
   const first = actions.approve(a.id);
   await assert.rejects(actions.approve(a.id), (e) => e.status === 409, 'the second click is refused');
@@ -248,10 +248,11 @@ test('a source kept on this computer does not go to an AI server on the local ne
 test('to an AI server on the local network, excerpts are redacted like for any server that is not this computer', async () => {
   const { AiService } = require('../src/llm/service');
   const { Settings } = require('../src/core/settings');
-  const settings = new Settings(open(':memory:'), null);
+  const db = open(':memory:');
+  const settings = new Settings(db, null);
   settings.update({ llm: { baseUrl: 'http://192.168.1.20:11434/v1', model: 'm' }, redactRemote: true });
   const seen = [];
-  const svc = new AiService({ settings, llm: { complete: async (messages) => { seen.push(JSON.stringify(messages)); return '{"scores":[]}'; } } });
+  const svc = new AiService({ settings, access: accessFor(db), llm: { complete: async (messages) => { seen.push(JSON.stringify(messages)); return '{"scores":[]}'; } } });
   await svc.rerank('who wrote?', [{ text: 'mail from ana.secret@example.com about the plan' }, { text: 'second' }]);
   assert.ok(seen.length && !seen[0].includes('ana.secret@example.com'), 'the address did not leave in the clear');
 });
@@ -259,7 +260,7 @@ test('to an AI server on the local network, excerpts are redacted like for any s
 // ---- audit 2026-11-28 (P3 grants): every action kind and every export asks the source's grant ----
 test('an action for a service with a connected source needs that source to allow it; one with no source row works as before', async (t) => {
   const { app } = await boot(t);
-  const allowed = app.actions.allowed;
+  const allowed = (kind, args) => app.access.mayAct(kind, args);
   assert.equal(allowed('slack.post', {}), true, 'no Slack source: approved each time, as before');
   const slack = app.items.addSource({ kind: 'slack', name: 'Work Slack', config: {} });
   app.items.setGrant(slack.id, { readLevel: 'all', actions: [] });

@@ -9,7 +9,7 @@ const { Settings } = require('../src/core/settings');
 const { AccessLog } = require('../src/access/log');
 const { Briefs, factsOf } = require('../src/brain/brief');
 const { DatabaseSync } = require('node:sqlite');
-const { tmpDir } = require('./helpers');
+const { tmpDir, allowAll } = require('./helpers');
 const { createApp } = require('../src/server/app');
 const { createServer } = require('../src/server/http');
 
@@ -161,7 +161,7 @@ test('a provider that fails is an error line, not an exception; the access log r
 });
 
 test('the brief: build({ web: true }) adds the web section and its facts cite their pages', async () => {
-  const briefs = new Briefs({ notes: { get: () => null }, entities: { refresh() {}, resolve: () => null, itemsOf: () => [] }, assertions: { meId: () => 'me', list: () => [] }, index: null });
+  const briefs = new Briefs({ notes: { get: () => null }, entities: { refresh() {}, resolve: () => null, itemsOf: () => [] }, assertions: { meId: () => 'me', list: () => [] }, index: null, access: allowAll() });
   const without = await briefs.build({ title: 'T', attendees: [] });
   assert.equal(without.web, undefined, 'nothing goes out without the flag');
   briefs.web = new WebResearch({
@@ -444,7 +444,7 @@ test('the brief offers the suggested searches with no question going out, and le
   let calls = 0;
   const briefs = new Briefs({
     notes: { get: () => null }, entities: { refresh() {}, resolve: ({ email }) => (email === 'me@x.com' ? 'me' : null), itemsOf: () => [] },
-    assertions: { meId: () => 'me', list: () => [] }, index: null,
+    assertions: { meId: () => 'me', list: () => [] }, index: null, access: allowAll(),
     web: new WebResearch({ settings: { get: () => ({ provider: 'brave', braveApiKey: 'k' }) }, fetchImpl: async () => { calls++; return res({}); } }),
   });
   const b = await briefs.build({ title: 'Pombal AI Talks #1', location: 'Pombal', attendees: [{ name: 'Me', email: 'me@x.com' }, { name: 'Ana Silva', email: 'ana@acme.pt' }] });

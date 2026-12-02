@@ -11,7 +11,8 @@
 const { request, nextLink } = require('./http');
 const { learnGithub } = require('./identities');
 const { syncOnMe } = require('./github-on-me');
-const { levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, neverMatcher, listOf } = require('./chat');
+const { skippedRun, cursorsFor, cursorPatch, neverMatcher, listOf } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const BASE = 'https://api.github.com';
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
