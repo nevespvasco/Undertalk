@@ -37,6 +37,11 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const { path, flavour, name, sensitivity, exclude } = object(body);
     return app.sources.add({ path, flavour, name, sensitivity, exclude: Array.isArray(exclude) ? exclude.map(String) : [], grant });
   });
+  // the Obsidian folder from Settings: one source per vault in it (src/connectors/manager.js addObsidian)
+  r('POST', '/api/sources/obsidian', async ({ body }) => {
+    const b = object(body);
+    return app.sources.addObsidian({ path: b.path, meetingsFolder: typeof b.meetingsFolder === 'string' ? b.meetingsFolder : '', grant: b.grant && typeof b.grant === 'object' ? object(b.grant) : {} });
+  });
   // check a folder before adding it (is it readable, is it an Obsidian vault, how many notes)
   // Discord's own data package (a ZIP): the messages you wrote, one item per channel per day. Private by default.
   r('POST', '/api/sources/discord-export', async ({ req }) => {
@@ -124,8 +129,10 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // ---- items (the Library's notes and files) ----
   r('GET', '/api/items', async ({ query }) => ({
     total: app.items.count(),
-    items: app.items.list({ sourceId: query.source || undefined, q: query.q || undefined, limit: Math.max(1, Math.min(200, Number(query.limit) || 60)), offset: Math.max(0, Number(query.offset) || 0) }),
+    items: app.items.list({ sourceId: query.source || undefined, folder: query.source && query.folder !== undefined ? String(query.folder) : undefined, q: query.q || undefined, limit: Math.max(1, Math.min(200, Number(query.limit) || 60)), offset: Math.max(0, Number(query.offset) || 0) }),
   }));
+  // the top folders of one folder or vault, with how many notes each holds (Notes & files, per vault)
+  r('GET', '/api/items/folders', async ({ query }) => { source(query.source); return app.items.folders(query.source); });
   // keep one item stricter than its source ('local' / 'ask'), or back to its source's rule (null)
   r('PATCH', '/api/items/:id/reach', async ({ params, body }) => {
     const it = app.items.item(params.id);

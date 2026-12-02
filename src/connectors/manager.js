@@ -3,7 +3,7 @@
 // meeting), watches them for edits, and scans again every so often to catch what a watcher can miss.
 const fs = require('node:fs');
 const path = require('node:path');
-const { FolderConnector } = require('./folder');
+const { FolderConnector, findVaults, inside, toRel } = require('./folder');
 
 const RECONCILE_MS = 10 * 60_000;
 const LANE = 'sources';
@@ -86,6 +86,35 @@ class SourceManager {
     this.watch(source);
     this.enqueueSync(source.id);
     return source;
+  }
+
+  // The Obsidian folder from Settings › Integrations, read: one source per vault. A folder that holds several vaults (each with its
+  // own .obsidian) becomes one source per vault, so each shows on its own and links back to its own vault; notes in the outer
+  // folder but outside those vaults become one more source. meetingsFolder (where Undertalk writes meetings, relative to path) is left
+  // out of the vault it lies in, but never a whole vault: what Undertalk wrote is skipped anyway by its frontmatter (folder.js).
+  // Folders already read are reported in `already`, not added again. specs/obsidian-vaults.
+  addObsidian({ path: dir, meetingsFolder = '', grant = {} } = {}) {
+    let root;
+    try { root = fs.realpathSync(path.resolve(String(dir || ''))); } catch { throw err(`The folder does not exist: ${dir}`); }
+    if (!fs.statSync(root).isDirectory()) throw err(`This is not a folder: ${root}`);
+    const meetings = String(meetingsFolder || '').trim() ? path.resolve(root, String(meetingsFolder).trim()) : null;
+    const leaveOut = (p) => (meetings && meetings !== p && inside(p, meetings) ? [toRel(p, meetings)] : []);
+    const vaults = findVaults(root);
+    const targets = vaults.map((v) => ({ path: v.path, exclude: leaveOut(v.path) }));
+    if (!vaults.length) targets.push({ path: root, exclude: leaveOut(root) });
+    else {
+      const outer = { path: root, exclude: [...vaults.map((v) => toRel(root, v.path)), ...leaveOut(root).filter((r) => !vaults.some((v) => inside(v.path, path.join(root, r))))] };
+      let loose = 0;
+      new FolderConnector({ source: { config: outer }, items: null }).walk(root, () => { loose++; });
+      if (loose) targets.push(outer);
+    }
+    const added = [], already = [];
+    for (const tg of targets) {
+      const twin = this.items.sources().find((s) => ['folder', 'obsidian'].includes(s.kind) && s.config.path === tg.path);
+      if (twin) { already.push(twin); continue; }
+      added.push(this.add({ path: tg.path, flavour: 'obsidian', exclude: tg.exclude, grant }));
+    }
+    return { added, already };
   }
 
   // A service: the token is in Settings (sealed); what is added here is what to read (repositories, channels, a mail search).
