@@ -88,7 +88,7 @@ export async function render(main, { alive = () => true } = {}) {
       } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
       else if (a === 'idea-never') { await api('POST', `/api/ideas/${e.target.closest('[data-idea]').dataset.idea}/resurface`, { on: false }); await render(main); }
       else if (a === 'day-brief') { const ev = JSON.parse(e.target.closest('[data-brief]').dataset.brief); await openBrief(ev); }
-      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, location: ev.location || '', attendees: ev.attendees }); }
+      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, location: ev.location || '', attendees: ev.attendees, url: ev.url || '', description: ev.description || '' }); }
       else if (a === 'nm-start') await startFromForm();
       else if (a === 'nm-upload') await openImport();
     } catch (err) { fail(err); }
@@ -138,7 +138,11 @@ async function startFromForm() {
 function eventCard(e, prefs, now) {
   const live = now >= e.start - 5 * 60000 && now < e.end;
   const capture = S.settings.captureCalendar === 'all' || (S.settings.captureCalendar === 'selected' && prefs[e.id]);
-  const ev = esc(JSON.stringify({ title: e.summary, uid: e.uid, start: e.start, location: e.location || '', attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: e.url || '' }));
+  const ev = esc(JSON.stringify({
+    title: e.summary, uid: e.uid, start: e.start, location: e.location || '',
+    attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+    url: e.url || '', description: String(e.description || '').slice(0, 2000),
+  }));
   const people = (e.attendees || []).map((a) => a.name || a.email).filter(Boolean);
   return `<div class="card today-item ${live ? 'now' : ''}" data-ev="${ev}">
     <div class="t ellipsis">${esc(e.summary || t('Untitled event'))}</div>

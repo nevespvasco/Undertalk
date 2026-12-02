@@ -2,6 +2,8 @@
 // HTTP routes for the brain layer: sources (folders, vaults) and their items, people merges, and the AI-run ledger.
 // Registered by http.js BEFORE the knowledge routes, so /api/people/proposals is not read as a person's key.
 
+const { suggestQueries, eventPageUrl, accountOfProfile } = require('../search/web');
+
 module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   const object = (b) => { if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'expected a JSON object'); return b; };
   const wrap = (fn) => async (ctx) => {
@@ -253,10 +255,62 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     // web: the "Research on the internet" button — only then do the title and names leave the machine (src/search/web.js)
     // queries: the searches the brief's composer shows, as you left them; they go out exactly as given (src/search/web.js cleans and caps them)
     const queries = Array.isArray(b.queries) ? b.queries : undefined;
-    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, location: typeof b.location === 'string' ? b.location.slice(0, 300) : '', attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true, queries });
+    const url = typeof b.url === 'string' && /^https?:\/\//i.test(b.url.trim()) ? b.url.trim().slice(0, 500) : '';
+    const description = typeof b.description === 'string' ? b.description.slice(0, 2000) : '';
+    const brief = await app.briefs.build({
+      title: b.title || '', start: b.start || null,
+      location: typeof b.location === 'string' ? b.location.slice(0, 300) : '',
+      url, description,
+      attendees: Array.isArray(b.attendees) ? b.attendees : [],
+    }, { live: b.live === true, web: b.web === true, queries });
+    markKept(brief.web);
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
     if (b.narrate && (!brief.empty || brief.web) && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;
+  });
+  // The web panel on the brief, a meeting note and a person's page (ui/web-panel.js). Suggesting works the searches out locally and sends
+  // nothing; searching sends exactly the ticked searches, only on that click (src/search/web.js cleans and caps them).
+  const subject = (b) => ({
+    title: typeof b.title === 'string' ? b.title.slice(0, 300) : '', start: b.start || null,
+    location: typeof b.location === 'string' ? b.location.slice(0, 300) : '',
+    url: typeof b.url === 'string' && /^https?:\/\//i.test(b.url.trim()) ? b.url.trim().slice(0, 500) : '',
+    description: typeof b.description === 'string' ? b.description.slice(0, 2000) : '',
+    attendees: Array.isArray(b.attendees) ? b.attendees : [],
+  });
+  // A profile that is already some person's account says whose (keptBy), so the panel shows "Saved" instead of offering it again
+  const markKept = (web) => {
+    for (const row of web?.results || []) {
+      const owner = row.account ? app.entities.byIdentity('account', row.account) : null;
+      if (owner) row.keptBy = app.entities.summary(owner)?.name || '';
+    }
+    return web;
+  };
+  r('POST', '/api/web/suggest', async ({ body }) => {
+    const event = subject(object(body));
+    const page = eventPageUrl(event);
+    return { queries: suggestQueries(event), ...(page ? { eventPage: page } : {}) };
+  });
+  r('POST', '/api/web/search', async ({ body }) => {
+    const b = object(body);
+    return markKept(await app.webResearch.research(subject(b), { queries: Array.isArray(b.queries) ? b.queries : undefined }));
+  });
+  // "This is them": a found profile kept on a person already known, as an account identity. Never makes a person, never moves an account
+  // that is someone else's; the way back is DELETE below.
+  r('POST', '/api/people/profiles', async ({ body }) => {
+    const b = object(body);
+    const account = accountOfProfile(String(b.uri || ''));
+    if (!account) throw new HttpError(400, 'That is not the address of a profile on a known platform.');
+    const id = app.entities.resolve({ name: String(b.name || ''), email: String(b.email || ''), create: false });
+    if (!id) throw new HttpError(404, 'person not found');
+    const owner = app.entities.byIdentity('account', account);
+    if (owner && owner !== id) throw new HttpError(409, `That account already belongs to ${app.entities.summary(owner)?.name || 'someone else'}.`);
+    app.entities.addIdentity(id, 'account', account);
+    return { ok: true, account, key: app.entities.summary(id)?.key || '' };
+  });
+  r('DELETE', '/api/people/:key/profiles/:account', async ({ params }) => {
+    const id = app.entities.find(params.key);
+    if (!id || !app.entities.removeIdentity(id, 'account', params.account)) throw new HttpError(404, 'profile not found');
+    return { ok: true };
   });
   // who would answer "Research on the internet" right now (the button's hint; the settings panel's picker)
   r('GET', '/api/web-search', async () => ({ ...app.webResearch.available(), llmSearch: app.webResearch.llmCanSearch() }));

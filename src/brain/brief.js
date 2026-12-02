@@ -6,7 +6,7 @@
 const BRIEF_NOTES = 3;
 const { extractJson } = require('../llm/insights');
 const { neutralizeTags } = require('../llm/prompts');
-const { suggestQueries } = require('../search/web');
+const { suggestQueries, eventPageUrl } = require('../search/web');
 
 const NARRATE = `You write a short briefing (at most 110 words) for a person about to enter a meeting, from numbered facts.
 - Use ONLY the facts given. Add nothing, guess nothing, invent no dates, names or numbers.
@@ -24,7 +24,7 @@ class Briefs {
     return { noteId: a.noteId, segmentId: a.segmentId, startMs: a.startMs, title: n?.title || '', at: a.occurredAt };
   }
 
-  // event: { title, start, location?, attendees: [{ name, email }] }
+  // event: { title, start, location?, url?, description?, attendees: [{ name, email }] }
   // queries: the web searches as the brief's composer left them ([{ who, q, on }]); only used with web: true
   async build(event, { live = false, web = false, queries } = {}) {
     this.entities.refresh();
@@ -77,8 +77,16 @@ class Briefs {
     // what "Search the web" would ask, worked out here with nothing sent: the composer shows it before anything goes out.
     // You are never one of the people searched for.
     const webSuggest = this.web ? suggestQueries(event, { skip: (a) => !!me && this.entities.resolve({ name: a.name || String(a.email || '').split('@')[0], email: a.email, create: false }) === me }) : [];
+    const webEventPage = this.web ? eventPageUrl(event) || undefined : undefined;
     const unknown = (event.attendees || []).length - ids.size;
-    return { title: event.title || '', start: event.start || null, location: event.location || '', people, webSuggest, owe, waiting, decisions, related, mail: mail.slice(0, 8), liveMail: liveMail.slice(0, 6), unknown, project, ...(webOut ? { web: webOut } : {}), empty: (!project || project.empty) && !people.length && !owe.length && !waiting.length && !decisions.length && !related.length && !mail.length };
+    return {
+      title: event.title || '', start: event.start || null, location: event.location || '',
+      url: event.url || '', description: event.description || '',
+      people, webSuggest, ...(webEventPage ? { webEventPage } : {}), owe, waiting, decisions, related,
+      mail: mail.slice(0, 8), liveMail: liveMail.slice(0, 6), unknown, project,
+      ...(webOut ? { web: webOut } : {}),
+      empty: (!project || project.empty) && !people.length && !owe.length && !waiting.length && !decisions.length && !related.length && !mail.length,
+    };
   }
 }
 

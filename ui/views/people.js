@@ -1,5 +1,7 @@
 // People: everyone who spoke in (or was invited to) your meetings — what they said, which topics they care
 // about, how much they talk, and the action items they own.
+import { mountWebPanel } from '../web-panel.js';
+import { profileOfAccount } from '../web-results.js';
 import { $, api, t, esc, icon, go, debounce, empty, fmtDate, fmtClock, fmtDur, avatar, meetingRow, modal, fail, done, tip } from '../lib.js';
 
 // why two people are proposed for a merge, in words (the server sends a short code-like reason)
@@ -42,6 +44,7 @@ async function personPage(main, key) {
       <section class="panel"><div class="panel-head"><h3>${icon('quote')} ${t('What they said')}</h3></div>${p.quotes.length ? `<div class="stack tight">${p.quotes.map((q) => `<a class="quote" href="#/note/${q.noteId}?tab=transcript&seg=${q.segmentId}"><div class="q">“${esc(q.text)}”</div><div class="src">${esc(q.noteTitle || t('Untitled meeting'))} · ${fmtDate(q.at, { day: 'numeric', month: 'short' })} ${fmtClock(q.startMs)}</div></a>`).join('')}</div>` : `<div class="small muted">${t('No named transcript lines yet.')}</div>`}</section>
       <section class="panel"><div class="panel-head"><h3>${icon('video')} ${t('Meetings')}</h3></div>${p.notes.length ? `<div class="list">${p.notes.map((n) => meetingRow(n)).join('')}</div>` : `<div class="small muted">—</div>`}</section></div>
       <aside class="note-aside">
+        <section class="panel" id="p-web"><div class="panel-head"><h3>${icon('globe')} ${t('On the web')}</h3></div><div id="p-kept"></div><div id="p-websearch" class="web-panel"></div></section>
         <section class="panel"><div class="panel-head"><h3>${icon('network')} ${t('Topics')}</h3></div>${p.topics.length ? `<div class="chips">${p.topics.map((x) => `<a class="chip" href="#/topic/${x.id}">${esc(x.name)} <span class="faint">${x.count}</span></a>`).join('')}</div>` : `<div class="small muted">${t('None yet.')}</div>`}</section>
         <section class="panel"><div class="panel-head"><h3>${icon('checksq')} ${t('Action items')}</h3></div>${p.actions.length ? `<div class="stack tight">${p.actions.slice(0, 15).map((a) => `<a class="quote" href="#/note/${a.noteId}?tab=summary"><div class="q small">${a.done ? '✓ ' : ''}${esc(a.text)}</div><div class="src">${esc(a.noteTitle || '')}${a.due ? ` · ${esc(a.due)}` : ''}</div></a>`).join('')}</div>` : `<div class="small muted">${t('None assigned.')}</div>`}</section>
       </aside></div></div>`;
@@ -52,7 +55,27 @@ async function personPage(main, key) {
     box.innerHTML = `<div class="panel-head"><h3>${icon('clock')} ${t('Timeline')} ${tip(`${t('Meetings, mail and messages in one line. Mail only shows here when its source allows it, and only for people you have met.')} <a href="#/access">${t('Access & privacy')}</a>`)}</h3><span class="xsmall muted">${tl.meetings} ${t('meetings')} · ${tl.mail} ${t('mail and messages')}${tl.lastContact ? ` · ${t('last contact')} ${fmtDate(tl.lastContact, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span></div>
       ${tl.entries.length ? `<div class="stack tight">${tl.entries.map((e) => `<a class="row small" style="gap:10px;align-items:center" href="${esc(href(e))}"><span class="muted" style="width:88px">${fmtDate(e.at, { day: 'numeric', month: 'short', year: '2-digit' })}</span>${icon(ic[e.type] || 'file', 'sm')}<span class="grow ellipsis">${esc(e.title)}</span>${e.sourceName ? `<span class="badge">${esc(e.sourceName)}</span>` : ''}</a>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}`;
   }).catch(() => { main.querySelector('#p-timeline')?.remove(); });
-  main.onclick = (e) => {
+  // what is kept of them on the web (profiles they were confirmed to have), and a way to look them up; nothing is sent until Search
+  const drawKept = () => {
+    const kept = (p.identities || []).filter((i) => i.kind === 'account').map((i) => ({ account: i.value, ...profileOfAccount(i.value) })).filter((x) => x.uri);
+    $('#p-kept', main).innerHTML = kept.length ? `<div class="web-chips" style="margin-bottom:10px">${kept.map((k) => `<span class="web-chip kept"><a class="web-chip-main" href="${esc(k.uri)}" target="_blank" rel="noopener noreferrer" title="${esc(k.label)}"><span class="web-plat">${esc(k.mark)}</span><span class="web-handle">${esc(k.handle)}</span><span class="web-ext">${icon('external', 'sm')}</span></a><button type="button" class="btn ghost icon xs" data-unkeep="${esc(k.account)}" aria-label="${esc(t('Remove {name}', { name: `${k.label} ${k.handle}` }))}" title="${esc(t('Remove'))}">${icon('x', 'sm')}</button></span>`).join('')}</div>`
+      : `<div class="xsmall muted" style="margin-bottom:10px">${t('No profiles kept yet. Look them up, then press “This is them” on the right one.')}</div>`;
+  };
+  drawKept();
+  const subject = { attendees: [{ name: p.name, email: p.emails[0] || '' }] };
+  mountWebPanel($('#p-websearch', main), {
+    bare: true, title: t('Look up on the web'),
+    suggest: () => api('POST', '/api/web/suggest', subject),
+    search: (queries) => api('POST', '/api/web/search', { ...subject, queries }),
+    person: (who) => (!who || who === p.name ? { name: p.name, email: p.emails[0] || '', key: p.key } : null),
+    onKept: async () => { try { p.identities = (await api('GET', `/api/people/${encodeURIComponent(key)}`)).identities; drawKept(); } catch (e) { fail(e); } },
+  });
+  main.onclick = async (e) => {
+    const un = e.target.closest('[data-unkeep]');
+    if (un) {
+      try { await api('DELETE', `/api/people/${encodeURIComponent(p.key)}/profiles/${encodeURIComponent(un.dataset.unkeep)}`); p.identities = p.identities.filter((i) => !(i.kind === 'account' && i.value === un.dataset.unkeep)); drawKept(); } catch (err) { fail(err); }
+      return;
+    }
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'back') history.length > 1 ? history.back() : go('#/people');
     if (b?.dataset.act === 'search') window.wb.openPalette(p.name);
@@ -65,7 +88,7 @@ async function personPage(main, key) {
 // who this person is known as: names, e-mail addresses, saved voices; and who was merged into them (with the way back)
 const identitiesHtml = (p) => {
   const ids = p.identities || [];
-  const names = ids.filter((i) => i.kind === 'name').map((i) => i.value), voices = ids.filter((i) => i.kind === 'voice').length, accounts = ids.filter((i) => i.kind === 'account').map((i) => i.value);
+  const names = ids.filter((i) => i.kind === 'name').map((i) => i.value), voices = ids.filter((i) => i.kind === 'voice').length, accounts = ids.filter((i) => i.kind === 'account' && !profileOfAccount(i.value)).map((i) => i.value);   // web profiles are shown in "On the web"
   const merged = p.merged || [];
   if (names.length < 2 && !voices && !accounts.length && !merged.length) return '';
   return `<div class="panel mb small"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><span class="muted">${t('Also known as')}</span>${names.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}${accounts.map((a) => `<span class="chip" title="${t('Platform account')}">${icon('users', 'sm')} ${esc(a)}</span>`).join('')}${voices ? `<span class="chip">${icon('mic', 'sm')} ${voices === 1 ? t('a saved voice') : t('{n} saved voices', { n: voices })}</span>` : ''}</div>

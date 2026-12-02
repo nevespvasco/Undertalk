@@ -193,7 +193,7 @@ async function nowCards(d) {
       <h2 class="ins-card-title">${esc(next.summary || t('Untitled event'))}</h2>
       <div class="ins-route"><div><b>${fmtHour(next.start)}</b><span>${live ? t('started') : mins < 90 ? t('in {n} min', { n: mins }) : esc(relDay(next.start))}</span></div><span class="ins-line" aria-hidden="true"><i></i></span><div class="end"><b>${fmtHour(next.end)}</b><span>${esc(fmtDur(next.end - next.start))}</span></div></div>
       ${people.length ? `<div class="row ins-people">${avatarStack(people)}<span class="small muted ellipsis">${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ` +${people.length - 3}` : ''}</span></div>` : ''}`,
-      actions: [{ label: t('Prepare'), icon: 'doc', primary: true, act: 'brief', data: JSON.stringify({ title: next.summary, start: next.start, attendees: (next.attendees || []).map((a) => ({ name: a.name, email: a.email })) }) }, { label: t('Calendar'), href: '#/calendar' }] });
+      actions: [{ label: t('Prepare'), icon: 'doc', primary: true, act: 'brief', data: JSON.stringify({ title: next.summary, start: next.start, location: next.location || '', attendees: (next.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: next.url || '', description: String(next.description || '').slice(0, 2000) }) }, { label: t('Calendar'), href: '#/calendar' }] });
   }
   const last = ms[0];
   if (last) {

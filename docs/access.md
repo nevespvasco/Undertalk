@@ -72,9 +72,14 @@ Wikipedia (no key), Brave Search (your own key, kept as a secret), or your AI se
 you turned that off; the composer says so, and the brief says when it happened. Results that do not mention the quoted
 words are left out behind a count you can open. What is
 found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
-that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023, ADR 0025). A profile is called theirs only
+that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023, ADR 0025, ADR 0026). A profile is called theirs only
 when the page itself agrees — the company is mentioned, or the profile address is the person's name — and the brief
-shows which of those it used. That judgement stays on this machine: it reads the pages that already came back.
+shows which of those it used. That judgement stays on this machine: it reads the pages that already came back. When
+the invite (or a search hit) is a Meetup event page, that one public page may be opened on the same Search click to
+read host names for further searches; the log records `web.fetch` with the host only, never the path. The same panel also
+appears on a meeting's note page and on a person's page (ADR 0027), with the same rule: nothing is sent before Search.
+Pressing **This is them** on a profile keeps that public address on a person already known, locally, as one of their
+accounts — it sends nothing, it never creates a person, and the person's page lists it with a Remove button.
 
 ## Linking mail to people and meetings
 

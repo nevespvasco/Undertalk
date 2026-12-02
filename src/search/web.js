@@ -4,6 +4,8 @@
 // Nothing is ever searched by itself: the brief's "Research on the internet" button is the only caller, so a name
 // leaves this machine only when the person clicks it (the "Look in my mail now" pattern, docs/access.md).
 // Results are never stored, indexed or turned into items; the access log records that a question went out, never the words.
+// On the same Search click, at most one public Meetup *event* page may be fetched (calendar link or a search hit) to read
+// host names for a second wave of person searches within the five-query budget (docs/adr/0026-meetup-event-page.md).
 const { extractJson } = require('../llm/insights');
 const { providerOf } = require('../llm/providers');
 const { neutralizeTags } = require('../llm/prompts');
@@ -35,8 +37,9 @@ const stripTags = (s) => String(s).replace(/<[^>]*>/g, '');
 // What a search service sends as text can carry markup (Brave wraps the matched words in <strong>): text only.
 const plain = (s) => unescapeHtml(stripTags(s || '')).replace(/\s+/g, ' ').trim();
 
-// Wikimedia asks automated clients to say who they are (meta.wikimedia.org/wiki/User-Agent_policy).
+// Wikimedia asks automated clients to say who they are (meta.wikimedia.org/wiki/User-Agent_policy). Same string for Meetup.
 const WIKI_UA = `Undertalk/${version} (https://github.com/nevespvasco/Undertalk)`;
+const APP_UA = WIKI_UA;
 
 // A SearXNG address the person typed: http(s) only, without a trailing slash; '' when it is not one.
 const searxBase = (u) => {
@@ -122,6 +125,107 @@ function personQuery(name, company) {
   return [quoted, company].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
 }
 
+// Meeting search: place and year still help, and when we do not already have the event page, lean towards Meetup
+// so Brave prefers /group/events/id over /find/… directories.
+function meetingQuery(name, place, year, { hasEventPage = false } = {}) {
+  const quoted = `"${name}"`;
+  const placeYear = [place, year].filter(Boolean).join(' ');
+  if (hasEventPage) return [quoted, placeYear].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
+  const bias = placeYear ? `(${placeYear} OR site:meetup.com)` : 'site:meetup.com';
+  const full = `${quoted} ${bias}`;
+  if (full.length <= MAX_QUERY_LEN) return full;
+  return [quoted, placeYear].filter(Boolean).join(' ').slice(0, MAX_QUERY_LEN);
+}
+
+// A Meetup event URL already on the invite (or found in its description). Tracking params stripped.
+const MEETUP_EVENT_RE = /https?:\/\/(?:www\.)?meetup\.com\/[^/\s"'<>]+\/events\/\d+/gi;
+const MEETUP_TRACK = new Set(['recid', 'recsource', 'searchid', 'eventorigin']);
+
+function cleanMeetupEventUrl(raw) {
+  let url;
+  try { url = new URL(String(raw || '')); } catch { return ''; }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'meetup.com') return '';
+  const path = url.pathname.replace(/\/+$/, '');
+  if (!/^\/[^/]+\/events\/\d+$/i.test(path)) return '';
+  return `https://www.meetup.com${path}`;
+}
+
+function eventPageUrl(event) {
+  for (const text of [event?.url, event?.description, event?.location]) {
+    const hay = String(text || '');
+    for (const m of hay.matchAll(MEETUP_EVENT_RE)) {
+      const clean = cleanMeetupEventUrl(m[0]);
+      if (clean) return clean;
+    }
+  }
+  return '';
+}
+
+function meetupPath(uri) {
+  try {
+    const u = new URL(uri);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    if (host !== 'meetup.com') return null;
+    return u.pathname.replace(/\/+$/, '') || '/';
+  } catch { return null; }
+}
+
+const isMeetupDirectory = (uri) => { const p = meetupPath(uri); return !!(p && /^\/find(\/|$)/i.test(p)); };
+const isMeetupEvent = (uri) => { const p = meetupPath(uri); return !!(p && /^\/[^/]+\/events\/\d+$/i.test(p)); };
+
+function addPersonName(out, seen, name, skip = []) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!n || n.length < 2 || n.length > 80 || n.includes('@') || /meetup/i.test(n)) return;
+  const key = fold(n).trim();
+  if (!key || seen.has(key)) return;
+  for (const s of skip) {
+    const sk = fold(s).trim();
+    // exact only: a one-letter meeting title must not wipe every host whose name contains that letter
+    if (sk && key === sk) return;
+  }
+  seen.add(key);
+  out.push(n);
+}
+
+// Hosts (and Person organizers / performers) from a Meetup event HTML page. Soft: bad JSON → [].
+function peopleFromMeetupHtml(html, { skip = [] } = {}) {
+  const out = [];
+  const seen = new Set();
+  const next = /<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i.exec(html || '');
+  if (next) {
+    try {
+      const walk = (x) => {
+        if (!x || typeof x !== 'object') return;
+        if (Array.isArray(x)) { for (const i of x) walk(i); return; }
+        if (Array.isArray(x.eventHosts)) {
+          for (const h of x.eventHosts) if (h && typeof h.name === 'string') addPersonName(out, seen, h.name, skip);
+        }
+        for (const v of Object.values(x)) walk(v);
+      };
+      walk(JSON.parse(next[1]));
+    } catch { /* fall through to lighter patterns */ }
+  }
+  if (!out.length) {
+    const block = /"eventHosts"\s*:\s*\[([^\]]*)\]/.exec(html || '');
+    if (block) {
+      for (const m of block[1].matchAll(/"name"\s*:\s*"((?:\\.|[^"\\])*)"/g)) {
+        try { addPersonName(out, seen, JSON.parse(`"${m[1]}"`), skip); } catch { addPersonName(out, seen, m[1], skip); }
+      }
+    }
+  }
+  for (const m of String(html || '').matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const d = JSON.parse(m[1]);
+      if (d?.['@type'] !== 'Event') continue;
+      const people = [...(Array.isArray(d.organizer) ? d.organizer : d.organizer ? [d.organizer] : []),
+        ...(Array.isArray(d.performer) ? d.performer : d.performer ? [d.performer] : [])];
+      for (const p of people) if (p?.['@type'] === 'Person' && p.name) addPersonName(out, seen, p.name, skip);
+    } catch { /* ignore one bad block */ }
+  }
+  return out.slice(0, MAX_PEOPLE);
+}
+
 // ---- Whose page is this? Local, after the results are already back. No extra request, nothing stored.
 // A profile joins the "likely" list only with corroboration: the company is on the page, or the profile address
 // is exactly their name. Either alone is "possibly"; both, or the name in the title as well, or the same page
@@ -138,6 +242,7 @@ const letters = (s) => fold(s).replace(/ /g, '');
 const isTrack = (key, host) => {
   const k = String(key || '').toLowerCase();
   if (k.startsWith('utm_') || TRACK.has(k)) return true;
+  if (host === 'meetup.com' && MEETUP_TRACK.has(k)) return true;
   return (host === 'x.com' || host === 'twitter.com') && (k === 's' || k === 't' || k === 'ref');
 };
 
@@ -212,6 +317,23 @@ function readUrl(uri) {
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   const social = socialOf(host, url.pathname.replace(/\/+$/, '') || '/');
   return { uri: shown, kind: social.kind, handle: social.handle };
+}
+
+// A profile address as the account it stands for ("linkedin:ana-silva", "github:ana", "x:ana", "bsky:ana.bsky.social"), the form
+// people's identities use (src/graph/entities.js). Nothing for a post, a repository, a reserved path or a site we do not know.
+const ACCOUNT_PLATFORM = { 'linkedin.com': 'linkedin', 'github.com': 'github', 'x.com': 'x', 'twitter.com': 'x', 'bsky.app': 'bsky' };
+function accountOfProfile(uri) {
+  let url;
+  try { url = new URL(uri); } catch { return ''; }
+  if (!/^https?:$/.test(url.protocol)) return '';
+  let host = url.hostname.toLowerCase().replace(/^www\./, '');
+  if (host.endsWith('.linkedin.com')) host = 'linkedin.com';
+  const platform = ACCOUNT_PLATFORM[host];
+  if (!platform) return '';
+  const { kind, handle } = socialOf(host, url.pathname.replace(/\/+$/, '') || '/');
+  if (kind !== 'profile' || !handle) return '';
+  const account = `${platform}:${handle.toLowerCase()}`;
+  return /^[a-z0-9-]{1,24}:[\w.@:-]{1,120}$/.test(account) ? account : '';
 }
 
 const nameIn = (text, name) => {
@@ -298,20 +420,23 @@ function finish(row) {
   row.kind = 'profile';
   row.confidence = (handleHit && (company || nameTitle)) || (company && nameTitle) || nQueries > 1 ? 'high' : 'possible';
   row.signals = signals;
+  const account = accountOfProfile(row.uri);
+  if (account) row.account = account;   // what "This is them" would keep on the person
   return row;
 }
 
-// event: { title, location?, start?, attendees: [{ name, email }] }; skip(attendee): true for you (never searched for)
+// event: { title, location?, start?, url?, description?, attendees: [{ name, email }] }; skip(attendee): true for you (never searched for)
 // -> [{ id, who, q, on, why? }] — who is what the results are grouped under; on: ticked in the composer
 function suggestQueries(event, { skip = () => false } = {}) {
   const out = [];
   const title = String(event.title || '').trim();
   const name = cleanTitle(title);
+  const page = eventPageUrl(event);
   if (name) {
     const place = placeOf(event.location);
     const year = Number(event.start) > 0 ? new Date(Number(event.start)).getUTCFullYear() : null;
     const placeNew = place && !fold(name).includes(fold(place));
-    out.push({ id: 'meeting', who: title, q: [`"${name}"`, placeNew ? place : '', year || ''].filter(Boolean).join(' '), on: true });
+    out.push({ id: 'meeting', who: title, q: meetingQuery(name, placeNew ? place : '', year, { hasEventPage: !!page }), on: true });
   }
   const seen = new Set();
   for (const a of event.attendees || []) {
@@ -390,22 +515,23 @@ class WebResearch {
     return { provider: 'duckduckgo', ok: true, label: 'DuckDuckGo' };
   }
 
-  // event: { title, location?, start?, attendees: [{ name, email }] }
+  // event: { title, location?, start?, url?, description?, attendees: [{ name, email }] }
   // queries: the searches the brief showed and you may have changed ([{ who, q, on? }]); without them, the suggested ones.
-  // -> { provider, asked, queries: [{ who, q }], results: [{ title, uri, snippet, who, q }], hidden: [...], errors, error? }
+  // -> { provider, asked, queries, results, hidden, errors, error?, eventPage?, suggestedPeople? }
   // asked: how many questions went out, so the brief can tell "nothing found" from "none of them got an answer".
-  // hidden: results that do not mention the quoted words of their search (an "AI talks" page for "Pombal AI Talks").
+  // hidden: results that do not mention the quoted words, or Meetup /find/ directories.
+  // eventPage: the Meetup event URL opened (or known) on this click; suggestedPeople: hosts with no query slot left.
   // Never throws: a provider that fails leaves an error line and the results that did come back.
   async research(event, { queries } = {}) {
     const avail = this.available();
     if (!avail.ok) return { provider: avail.provider, results: [], hidden: [], errors: [], error: avail.reason };
-    const questions = cleanQueries(queries === undefined ? suggestQueries(event) : queries);
+    let questions = cleanQueries(queries === undefined ? suggestQueries(event) : queries);
     const out = { provider: avail.provider, asked: questions.length, queries: questions, results: [], hidden: [], errors: [] };
     if (avail.fallback) out.fallback = avail.fallback;
     const log = (provider, detail) => this.accessLog?.add({ op: 'web.search', detail: `${provider}: ${detail}` });
-    // the questions go out together (a click should not wait five round trips); the merge keeps the question order.
-    // A question the chosen service did not answer goes to Wikipedia when the fallback is on; its failure is still said.
-    const asked = await Promise.all(questions.map(async ({ q, who }) => {
+    const fetchLog = (detail) => this.accessLog?.add({ op: 'web.fetch', detail });
+
+    const askOne = async ({ q, who }) => {
       let error;
       try {
         const hits = await this.ask(avail.provider, q);
@@ -424,9 +550,9 @@ class WebResearch {
         log('wikipedia', 'failed (fallback)');
         return { who, q, hits: [], error };
       }
-    }));
+    };
+
     // Same canonical page from two searches is one row, counted twice ("found through more than one search").
-    // A search that failed never reaches here, so it cannot pull down a page another search did return.
     const people = peopleByWho(event);
     const shown = new Map();
     const hidden = new Map();
@@ -451,7 +577,6 @@ class WebResearch {
         return;
       }
       prev._queries.add(`${row.who}\0${row.q}`);
-      // keep it under the person when one of the searches was theirs (the meeting search often comes back first)
       if (person && !prev._person) {
         prev.who = row.who;
         prev.q = row.q;
@@ -460,21 +585,84 @@ class WebResearch {
       if (!prev.published && row.published) prev.published = row.published;
       if (!prev.via && row.via) prev.via = row.via;
     };
-    for (const { who, q, hits, error, fallback, via } of asked) {
-      if (error) out.errors.push(fallback ? { who, q, error, fallback: true } : { who, q, error });
-      for (const h of hits) {
-        if (!/^https?:\/\//i.test(h.uri || '')) continue;
-        const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(h.published ? { published: h.published } : {}), ...(via ? { via } : {}) };
-        const onTopic = mentions(q, h);
-        absorb(onTopic ? shown : hidden, onTopic ? orderShown : orderHidden, row, onTopic);
+    const mergeAsked = (asked) => {
+      for (const { who, q, hits, error, fallback, via } of asked) {
+        if (error) out.errors.push(fallback ? { who, q, error, fallback: true } : { who, q, error });
+        for (const h of hits) {
+          if (!/^https?:\/\//i.test(h.uri || '')) continue;
+          const row = { title: h.title, uri: h.uri, snippet: h.snippet || '', who, q, ...(h.published ? { published: h.published } : {}), ...(via ? { via } : {}) };
+          // Meetup /find/… is a directory, never the event — leave it out even when the title words appear in the snippet
+          const onTopic = !isMeetupDirectory(h.uri) && mentions(q, h);
+          absorb(onTopic ? shown : hidden, onTopic ? orderShown : orderHidden, row, onTopic);
+        }
+      }
+    };
+
+    // Wave 1: the composer's searches, in parallel.
+    mergeAsked(await Promise.all(questions.map(askOne)));
+
+    // Resolve the Meetup event page: calendar first, else a real /events/<id> hit from wave 1.
+    let page = eventPageUrl(event);
+    if (!page) {
+      for (const r of orderShown) {
+        if (isMeetupEvent(r.uri)) { page = cleanMeetupEventUrl(r.uri); break; }
       }
     }
-    // a page hidden for one search but shown for another is shown once, not also listed as hidden.
-    // The hidden copy did not corroborate anything: only searches that kept the page count.
+    if (page) {
+      out.eventPage = page;
+      const meeting = questions.find((x) => x.who === String(event.title || '').trim()) || questions[0];
+      if (meeting && !shown.has(canonKey(page))) {
+        absorb(shown, orderShown, {
+          title: String(event.title || 'Meetup event').trim() || 'Meetup event',
+          uri: page, snippet: 'Event page on Meetup', who: meeting.who, q: meeting.q, via: 'Meetup',
+        }, true);
+      }
+    }
+
+    // Wave 2: open that one public page, read hosts, spend remaining query slots on them.
+    if (page) {
+      const skip = [
+        event.title, cleanTitle(event.title),
+        ...questions.map((x) => x.who),
+        ...[...(event.attendees || [])].map((a) => a.name || String(a.email || '').split('@')[0]),
+      ].filter(Boolean);
+      let hosts = [];
+      try {
+        hosts = await this.fetchMeetupPeople(page, { skip });
+        fetchLog('meetup.com: ok');
+      } catch {
+        fetchLog('meetup.com: failed');
+        hosts = [];
+      }
+      const remaining = Math.max(0, MAX_QUERIES - questions.length);
+      const toSearch = hosts.slice(0, remaining);
+      const leftover = hosts.slice(remaining);
+      if (leftover.length) out.suggestedPeople = leftover.map((name) => ({ name, why: 'Named on the Meetup event page' }));
+      if (toSearch.length) {
+        for (const name of toSearch) people.set(name.toLowerCase(), { name, company: '' });
+        const wave2 = toSearch.map((name) => ({ who: name, q: personQuery(name, '') }));
+        questions = [...questions, ...wave2];
+        out.queries = questions;
+        out.asked = questions.length;
+        mergeAsked(await Promise.all(wave2.map(askOne)));
+      }
+    }
+
     for (const key of [...hidden.keys()]) if (shown.has(key)) hidden.delete(key);
     out.results = orderShown.map(finish).slice(0, this.total);
     out.hidden = orderHidden.filter((r) => hidden.has(canonKey(r.uri))).map(finish).slice(0, this.total);
     return out;
+  }
+
+  // One GET of a Meetup event page; names only. Throws on network/HTTP so the caller can log and continue.
+  async fetchMeetupPeople(uri, { skip = [] } = {}) {
+    const page = cleanMeetupEventUrl(uri);
+    if (!page) return [];
+    const res = await this.fetch(page, {
+      headers: { Accept: 'text/html', 'User-Agent': APP_UA }, signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`Meetup answered ${res.status}`);
+    return peopleFromMeetupHtml(await res.text(), { skip });
   }
 
   ask(provider, q) {
@@ -585,4 +773,7 @@ class WebResearch {
   }
 }
 
-module.exports = { WebResearch, LLM_SEARCH, MAX_PEOPLE, MAX_QUERIES, suggestQueries, cleanQueries };
+module.exports = {
+  WebResearch, LLM_SEARCH, MAX_PEOPLE, MAX_QUERIES, suggestQueries, cleanQueries,
+  eventPageUrl, cleanMeetupEventUrl, peopleFromMeetupHtml, accountOfProfile, isMeetupDirectory, isMeetupEvent, meetingQuery, personQuery,
+};

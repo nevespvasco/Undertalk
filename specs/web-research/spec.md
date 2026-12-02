@@ -4,7 +4,7 @@
   pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark).
   Editable searches and the rebuilt dialog: see "Searches you can see and change" below
 - Owner: —
-- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `docs/adr/0023-editable-web-searches.md`, `docs/adr/0025-people-social-web.md`, `src/brain/brief.js`, `src/search/live.js`
+- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `docs/adr/0022-free-web-search.md`, `docs/adr/0023-editable-web-searches.md`, `docs/adr/0025-people-social-web.md`, `docs/adr/0027-confirmed-web-profiles.md`, `docs/adr/0026-meetup-event-page.md`, `src/brain/brief.js`, `src/search/live.js`
 
 ## Goal
 
@@ -29,7 +29,7 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   never as an exception; results are never stored, never indexed, never turned into items
 - [x] A search that never got an answer is never shown as "nothing found" or "found by": when every question failed the
   section is one warning with the reason said once, **Try again** and **Search settings** (straight to the Internet research
-  panel); when some failed, what came back is shown with a warning naming who could not be searched (`test/brief-web.test.js`)
+  panel); when some failed, what came back is shown with a warning naming who could not be searched (`test/web-results.test.js`)
 - [x] Results are grouped under who they are about ("About this meeting", then each person), each a row with the page's
   title, its site and a two-line snippet; the button shows "Searching the web…" while the dialog stays open
 - [x] The access log records that a question went out (`web.search`, provider and how many results), never the words
@@ -40,7 +40,7 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   failed is asked of Wikipedia; the brief shows a note ("DuckDuckGo did not answer, so Wikipedia was asked instead", the
   reason once, Try again) instead of "could not search", and credits who answered ("Searched with DuckDuckGo and
   Wikipedia"); the button's hint says Wikipedia may be asked; the fallback question is logged (`test/web-research.test.js`,
-  `test/brief-web.test.js`)
+  `test/web-results.test.js`)
 - [x] en + pt strings
 
 ### Searches you can see and change (the "AI talks" results)
@@ -50,7 +50,7 @@ past-month filter made it news-only.
 
 - [x] **Search the web** opens a composer first: one row per search (tick, who it is about, the words in a field),
   "Add a search", and **Search**; nothing is sent before Search is pressed. At most 5 searches at once
-  (`test/brief-web.test.js`)
+  (`test/web-results.test.js`)
 - [x] The suggestions are worked out locally and come with every brief (`webSuggest`): the title without its numbering
   (`#1`, `Ep. 3`, `(2/4)`, "Invitation:", emoji) as a quoted phrase, plus the place from the event's location when it is a
   place (not a link or a call service, not already in the title) and the year; each person as their quoted name plus
@@ -88,20 +88,35 @@ second request. What comes back is read locally: the same profile is one row (tr
 - [x] The short note's facts include the "very likely" / "possibly" sentence, so a citation can say it. Nothing is stored
 - [x] en + pt strings
 
+### Meetup event page
+
+Public meetups often have no calendar attendees. The real event page has the hosts; directory pages do not.
+
+- [x] The brief receives the calendar `url` and a short `description` (capped); a Meetup `/…/events/<id>` link there
+  is normalised (tracking stripped) and shown in the composer (`test/web-research.test.js`)
+- [x] Meeting suggestions lean with `site:meetup.com` when that event page is not already known; `meetup.com/find/…`
+  hits are hidden even when the title words appear in the snippet
+- [x] On the same Search click, at most one GET of that Meetup event page (calendar link, else a search hit). Hosts
+  from the page fill remaining query slots as person searches; overflow becomes `suggestedPeople` for Edit searches.
+  Soft-fail leaves search results only. Logged as `web.fetch` without the path (`docs/adr/0026-meetup-event-page.md`)
+- [x] en + pt strings
+
 ## Out of scope
 
 - Searching the web automatically when a brief opens, or on a schedule
-- Opening a result's page and summarising it; keeping results as items
+- Opening arbitrary result pages or summarising them; keeping results as items
 - Web search in Ask or ⌘K (only the brief)
+- Luma / Eventbrite parsers (Meetup event URLs first)
 
 ## Constraints
 
 - Privacy / access: names and the meeting title leave the machine only on an explicit click (the "Look in my mail
   now" pattern). The AI-server provider sends them to the configured AI server only. Results are public data and
-  carry no grant; when phrased by the AI they go only where the brief's other facts may go
+  carry no grant; when phrased by the AI they go only where the brief's other facts may go. One Meetup event page
+  may be fetched on that same click when its URL is already on the invite or already in the search results
 - Platforms: plain `fetch` (Node ≥ 24), no new dependency
 - Performance / size: at most 5 questions per research (1 title + 4 people), one HTTP request each, sent together
-  (plus up to two Wikipedia requests for a question that falls back)
+  (plus up to two Wikipedia requests for a question that falls back, plus at most one Meetup event page GET)
 
 ## Plan
 

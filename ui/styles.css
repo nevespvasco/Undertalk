@@ -305,39 +305,83 @@ button.badge:hover { filter: brightness(.96); }
 .brief-nothing { padding: 14px; border: 1px dashed var(--line); border-radius: var(--r-lg); text-align: center; }
 .brief-foot { text-align: center; }
 .brief-note .ai { padding-left: 2px; line-height: 1.55; }
-.brief-web.busy { opacity: .85; }
 
-/* the web card: the searches before they go out (one row each: tick, who, the words), then what came back, grouped by search */
+/* the web panel (ui/web-panel.js, ui/web-results.js): on the brief, a meeting note and a person's page.
+   The searches before they go out (one row each: tick, who, the words), then what came back: one tab per subject, and in a tab
+   profiles as chips, posts, pages, and the words sent folded away. */
+.web-panel { min-width: 0; display: grid; gap: 10px; }
+.web-panel.busy { opacity: .85; }
+.web-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.web-head h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.web-head h3 > .ic { color: var(--faint); }
+.web-head .btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.web-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .web-compose { display: grid; gap: 10px; min-width: 0; }
 .wq-list { display: grid; gap: 8px; min-width: 0; }
 .wq-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .wq-row > input[type=checkbox] { margin-top: 9px; accent-color: var(--primary); width: 16px; height: 16px; flex: none; }
 .wq-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .wq-who { font-size: 12px; font-weight: 600; color: var(--text-2); }
-.wq-q { width: 100%; min-height: 38px; height: auto; padding: 7px 10px; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 13px; line-height: 1.4; resize: none; field-sizing: content; max-height: 8.5em; overflow: auto; }
+.wq-q { width: 100%; min-height: 38px; height: auto; padding: 7px 10px; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 13px; line-height: 1.4; resize: none; field-sizing: content; max-height: 12em; overflow: auto; }
 .wq-row.off .wq-who, .wq-row.off .wq-q { opacity: .55; }
 .wq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wq-foot .grow { order: -1; flex: 1 1 100%; min-width: 0; }   /* where it goes, on its own line above the buttons */
 .wq-foot [data-web-cancel] { margin-left: auto; }
 .web-research { display: grid; gap: 12px; min-width: 0; }
-.web-group { display: grid; gap: 4px; min-width: 0; }
-.web-qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
-.web-who { font-size: 13px; font-weight: 600; }
-.web-qtext { font-size: 11.5px; color: var(--muted); background: var(--sunken); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; min-width: 0; }
+/* tabs: who the results are about, each with how many */
+.web-tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 1px; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.web-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 220px; padding: 7px 10px; margin-bottom: -1px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; border-radius: var(--r-sm) var(--r-sm) 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.web-tab:hover { background: var(--accent-softer); }
+.web-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.web-tab[aria-selected=true] { color: var(--accent-text); border-bottom-color: var(--primary); }
+.web-tab.empty:not([aria-selected=true]) { color: var(--faint); font-weight: 500; }
+.web-count { min-width: 18px; padding: 0 5px; border-radius: 99px; background: var(--accent-soft); color: var(--muted); font-size: 11px; font-weight: 650; text-align: center; line-height: 18px; }
+.web-tab[aria-selected=true] .web-count { background: var(--voice-soft); color: var(--accent-text); }
+.web-warn { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+.web-subject { display: grid; gap: 12px; min-width: 0; }
+.web-subject[hidden] { display: none; }
+.web-sec { display: grid; gap: 4px; min-width: 0; }
+.web-sub { font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+/* a likely profile: platform mark, handle, how sure; "This is them" beside it */
+.web-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 8px; min-width: 0; }
+.web-chip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; padding: 3px 6px 3px 3px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); min-width: 0; }
+.web-chip.high { border-color: var(--accent-line); }
+.web-chip.kept { border-color: var(--ok); background: var(--ok-soft); }
+.web-chip-main { display: inline-flex; align-items: center; flex: 1 1 auto; gap: 7px; min-width: 0; padding-right: 6px; color: inherit; text-decoration: none; border-radius: 99px; }
+.web-chip-main:hover .web-handle, .web-chip-main:focus-visible .web-handle { text-decoration: underline; }
+.web-plat { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 99px; background: var(--accent-soft); color: var(--text-2); font-size: 11px; font-weight: 700; flex: none; }
+.web-handle { font-size: 13px; font-weight: 600; color: var(--accent-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.web-level { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.web-dot { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--muted); flex: none; box-sizing: border-box; }
+.web-chip.high .web-dot { background: var(--ok); border-color: var(--ok); }
+.web-chip.possible .web-dot { background: transparent; border-color: var(--warn); }
+.web-saved { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600; color: var(--ok); white-space: nowrap; margin-left: auto; }
+.web-saved + .linkish { color: var(--muted); }
+.web-other { padding: 0 6px; }
 .web-hits { display: grid; min-width: 0; }
 a.web-hit { display: grid; gap: 1px; padding: 7px 8px; margin: 0 -8px; border-radius: var(--r); color: inherit; text-decoration: none; min-width: 0; }
 a.web-hit:hover, a.web-hit:focus-visible { background: var(--accent-softer); }
 a.web-hit.off { opacity: .6; }
-.web-sub { font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin: 2px 0 0; }
 .web-t { font-weight: 600; font-size: 13.5px; color: var(--accent-text, var(--text)); overflow-wrap: anywhere; }
 .web-kind { font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
-.web-why { font-size: 12px; color: var(--text-2); }
-a.web-hit.likely { box-shadow: inset 3px 0 0 var(--accent); }
 .web-ext { display: inline-flex; margin-left: 5px; opacity: .45; vertical-align: -2px; }
-a.web-hit:hover .web-ext { opacity: 1; }
+a.web-hit:hover .web-ext, .web-chip-main:hover .web-ext, .web-event:hover .web-ext { opacity: 1; }
 .web-s { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .web-host { color: var(--text-2); font-weight: 500; }
+.web-more { justify-self: start; color: var(--muted); }
+.web-event { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); color: var(--text); text-decoration: none; font-size: 13px; min-width: 0; }
+.web-event:hover { background: var(--accent-softer); }
+.web-event > .ic { color: var(--faint); flex: none; }
 .web-empty { padding: 4px 0; }
+/* the words that were sent: there when you want them, out of the way when you do not */
+.web-how { font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.web-how > summary { cursor: pointer; font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.web-how > summary::-webkit-details-marker { display: none; }
+.web-how > summary::before { content: '▸'; font-size: 10px; transition: transform .12s; }
+.web-how[open] > summary::before { transform: rotate(90deg); }
+.web-how > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.web-how-body { display: grid; gap: 6px; padding-top: 6px; min-width: 0; }
+.web-qtext { justify-self: start; font-size: 11.5px; color: var(--muted); background: var(--sunken); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; min-width: 0; }
 .web-hidden { justify-self: start; }
 .web-foot { padding-top: 2px; }
 .web-problem > svg { color: var(--warn); flex: none; }
