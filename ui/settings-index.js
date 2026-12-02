@@ -14,6 +14,7 @@ export const SETTINGS_INDEX = [
   {"sec":"general","title":"Appearance","kind":"panel"},
   {"sec":"general","title":"Language","panel":"Appearance","kind":"row"},
   {"sec":"general","title":"Theme","panel":"Appearance","kind":"row"},
+  {"sec":"general","title":"Workspace","panel":"Appearance","kind":"row"},
   {"sec":"general","title":"Start page","panel":"Appearance","kind":"row"},
   {"sec":"general","title":"Compact sidebar","panel":"Appearance","kind":"row"},
   {"sec":"general","title":"Updates","kind":"panel"},

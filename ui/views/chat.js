@@ -33,18 +33,20 @@ const bubble = (m) => `<div class="bubble ${m.role}">${m.role === 'user' ? esc(m
 const emptyHtml = (suggestions) => `<div class="chat-empty"><span class="ic-wrap">${icon('sparkles')}</span><div class="muted small">${t('Ask a question, or start from one of these:')}</div>
   <div class="chips">${suggestions.map((q) => `<button class="chip" data-q="${esc(q)}">${icon('sparkles', 'sm')}${esc(q)}</button>`).join('')}</div></div>`;
 
-// onLayout: called after the chat is drawn (again), so a page that sizes the box itself (the meeting page) can do so
-export function renderChat(root, history, { noteId, suggestions, placeholder, onLayout }) {
+// onLayout: called after the chat is drawn (again), so a page that sizes the box itself (the meeting page) can do so.
+// input: false leaves out the chat's own text box, for a page that asks from its own (Insights' search bar); handle.send is
+// then how it asks, and stays right after "Clear chat" draws the chat again.
+export function renderChat(root, history, { noteId, suggestions, placeholder, onLayout, input = true, handle }) {
   root.innerHTML = `${history.length ? `<div class="chat-tools"><button class="btn ghost xs" type="button" data-clear="1">${icon('trash', 'sm')}${t('Clear chat')}</button></div>` : ''}<div class="chat-wrap"><div class="chat boxed" id="chatlog" tabindex="0">${history.length ? history.map(bubble).join('') : emptyHtml(suggestions)}</div>
       <button type="button" class="jump-latest" id="chat-jump" hidden title="${t('Go to the newest message')}" aria-label="${t('Go to the newest message')}">${icon('chevdown', 'sm')}</button></div>
     ${!S.state?.llmConfigured ? `<div class="banner mt-s small">${icon('sparkles')}<div class="grow">${t('Chat needs an AI model (Ollama or any OpenAI-compatible server).')}</div><a class="btn xs" href="#/settings/ai">${t('Set up AI')}</a></div>` : ''}
-    <form class="chat-input" id="chatform"><textarea rows="1" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"></textarea>
-      <button class="btn primary icon" type="submit" aria-label="${t('Send')}">${icon('arrowright')}</button></form>`;
-  const form = $('#chatform', root), ta = $('textarea', form), log = $('#chatlog', root);
+    ${input ? `<form class="chat-input" id="chatform"><textarea rows="1" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"></textarea>
+      <button class="btn primary icon" type="submit" aria-label="${t('Send')}">${icon('arrowright')}</button></form>` : ''}`;
+  const form = $('#chatform', root), ta = form && $('textarea', form), log = $('#chatlog', root);
   const fol = follow(log, $('#chat-jump', root));
   log.follow = fol;
-  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; };
-  ta.addEventListener('input', grow);
+  const grow = () => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; };
+  ta?.addEventListener('input', grow);
   const send = async (q) => {
     if (!q.trim()) return;
     // one AI request at a time: say why instead of silently dropping the question
@@ -52,7 +54,7 @@ export function renderChat(root, history, { noteId, suggestions, placeholder, on
     $('.chat-empty', log)?.remove();
     log.insertAdjacentHTML('beforeend', bubble({ role: 'user', content: q }));
     const out = document.createElement('div'); out.className = 'bubble assistant typing'; log.append(out);
-    ta.value = ''; grow();
+    if (ta) ta.value = ''; grow();
     fol.end();
     let text = '';
     S.streaming = { chat: true };
@@ -69,8 +71,9 @@ export function renderChat(root, history, { noteId, suggestions, placeholder, on
       history.push({ role: 'user', content: q }, { role: 'assistant', content: text, sources });
     } catch (e) { out.remove(); fail(e); } finally { S.streaming = null; }
   };
-  form.addEventListener('submit', (e) => { e.preventDefault(); send(ta.value).catch(fail); });
-  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ta.value).catch(fail); } });
+  form?.addEventListener('submit', (e) => { e.preventDefault(); send(ta.value).catch(fail); });
+  ta?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(ta.value).catch(fail); } });
+  if (handle) handle.send = send;
   root.onclick = async (e) => {
     const chip = e.target.closest('[data-q]');
     if (chip) send(chip.dataset.q).catch(fail);
@@ -84,7 +87,7 @@ export function renderChat(root, history, { noteId, suggestions, placeholder, on
         await composeMail({ itemId: id, title: t('Reply'), provenance: [...new Set([...prov].map((x) => x.dataset.prov).filter(Boolean))], origin: 'ask' });
       } catch (err) { fail(err); }
     }
-    if (e.target.closest('[data-clear]')) { if (!await confirmDialog(t('Clear this conversation? The questions and answers are deleted and cannot be brought back.'), { ok: t('Clear chat'), title: t('Clear chat') })) return; await api('DELETE', `/api/chat${noteId ? `?noteId=${noteId}` : ''}`); history.length = 0; renderChat(root, history, { noteId, suggestions, placeholder, onLayout }); }
+    if (e.target.closest('[data-clear]')) { if (!await confirmDialog(t('Clear this conversation? The questions and answers are deleted and cannot be brought back.'), { ok: t('Clear chat'), title: t('Clear chat') })) return; await api('DELETE', `/api/chat${noteId ? `?noteId=${noteId}` : ''}`); history.length = 0; renderChat(root, history, { noteId, suggestions, placeholder, onLayout, input, handle }); }
   };
   onLayout?.();
   requestAnimationFrame(() => fol.end());

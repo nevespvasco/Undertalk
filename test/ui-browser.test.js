@@ -232,3 +232,102 @@ test('pickers: a list that opens under the pointer takes the release without clo
   await sleep(200);
   assert.equal(await b.evaluate(`!!document.querySelector('dialog[open]')`), false, 'a click on the backdrop closes the dialog');
 });
+
+// ---------- the two workspaces (specs/insights-workspace) ----------
+function seedInsights(app) {
+  const now = Date.now();
+  for (let i = 0; i < 6; i++) {
+    const n = app.notes.create({ title: i ? `Sync ${i}` : 'Pricing review', status: 'done', createdAt: now - i * 3 * 86400000, attendees: [{ name: 'Rui Costa', email: 'rui@x.pt' }], summary: 'We agreed to move the pricing change to February.' });
+    app.knowledge.addNoteTopic(n.id, 'Pricing');
+    if (i < 2) app.knowledge.addAction(n.id, { text: `Send the deck ${i}`, owner: 'Rui Costa' });
+  }
+}
+
+test('workspaces: Insights from the rail, its widgets and the card draw, Studio comes back, and the choice is kept', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
+  assert.equal(app.settings.get('workspace'), 'insights', 'the choice is saved');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('#sidebar')).display`), 'none', 'no side menu in Insights');
+  // every default widget drew something (no skeleton left, no error)
+  await b.waitFor(`![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 8000);
+  const ids = await b.evaluate(`[...document.querySelectorAll('.ins-widget')].map((w) => w.dataset.widget)`);
+  assert.deepEqual(ids, [...app.settings.get('insightsLayout').left, ...app.settings.get('insightsLayout').right]);
+  assert.equal(await b.evaluate(`document.querySelector('[data-widget="todo"]').textContent.includes('Send the deck 0')`), true);
+  assert.equal(await b.evaluate(`document.querySelector('[data-widget="topics"]').textContent.includes('Pricing')`), true);
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-widget .ins-none .ic')`), false, 'no widget failed');
+  // the card turns
+  const first = await b.evaluate(`document.querySelector('.ins-card-title').textContent`);
+  await b.clickOn('.ins-pager [data-card="1"]');
+  assert.notEqual(await b.evaluate(`document.querySelector('.ins-card-title').textContent`), first);
+  // back to Studio: the doors are there again
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`location.hash === '#/' && getComputedStyle(document.querySelector('#sidebar')).display !== 'none' && !!document.querySelector('.rail .door')`);
+  assert.equal(app.settings.get('workspace'), 'studio');
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: the search bar finds as you type, opens a result with the keyboard, and Enter asks', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('#ins-q')`);
+  await b.clickOn('#ins-q');
+  await b.insertText('pricing');
+  await b.waitFor(`!document.querySelector('#ins-hits').hidden && document.querySelectorAll('#ins-hits .ins-hit[data-i]').length > 0`);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').getAttribute('aria-expanded')`), 'true');
+  assert.equal(await b.evaluate(`!!document.querySelector('#ins-hits [data-ask]')`), true, 'asking the AI is always offered');
+  await b.press('ArrowDown', 'ArrowDown', 40);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').getAttribute('aria-activedescendant')`), 'ins-hit-0');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`location.hash.startsWith('#/note/')`);
+  // back, and Enter with nothing chosen asks: the conversation takes the middle with the question in it
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('#ins-q')`);
+  await b.clickOn('#ins-q');
+  await b.insertText('What did we decide?');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`document.querySelector('.insights').dataset.stage === 'chat' && [...document.querySelectorAll('#chatlog .bubble.user')].some((x) => x.textContent === 'What did we decide?')`);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').value`), '', 'the bar is cleared for the next question');
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-stagetabs:not([hidden])')`), true, 'and the way back to the card is shown');
+  // no AI server runs here: the one error is that it cannot be reached (shown to the person by fail())
+  assert.deepEqual(b.errors.filter((e) => !/Cannot reach the LLM server/.test(e)), []);
+});
+
+test('workspaces: a widget is added, moved and removed, and the layout is kept', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  // as the page itself saves it (the page's own copy of the settings follows)
+  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ['stats', 'todo'], right: [] } }); return true; })`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 2`);
+  await b.clickOn('[data-act="customise"]');
+  await b.waitFor(`!!document.querySelector('.insights.editing [data-add="right"]')`);
+  await b.clickOn('[data-add="right"]');
+  await b.waitFor(`!!document.querySelector('dialog[open] [data-pick="topics"]')`);
+  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 16, 'the gallery offers every widget not on the page (18 known, 2 shown)');
+  await settled(b, 'dialog[open] [data-pick="topics"]');
+  await b.clickOn('dialog[open] [data-pick="topics"]');
+  await b.waitFor(`!!document.querySelector('[data-side="right"] [data-widget="topics"]')`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: ['stats', 'todo'], right: ['topics'] });
+  await b.clickOn('[data-widget="todo"] [data-move="up"]');
+  await b.waitFor(`document.querySelector('[data-side="left"] .ins-widget')?.dataset.widget === 'todo'`);
+  await b.clickOn('[data-widget="stats"] [data-move="across"]');
+  await b.waitFor(`document.querySelector('[data-side="right"] .ins-widget')?.dataset.widget === 'stats'`);
+  // dragged with the mouse: from the top of the left side to the top of the right, above stats
+  await b.evaluate(`(() => {
+    const dt = new DataTransfer(), w = document.querySelector('[data-widget="todo"]'), to = document.querySelector('[data-side="right"] [data-widget="stats"]');
+    const r = to.getBoundingClientRect(), y = r.top + 2;
+    w.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    to.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+    to.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+    return true; })()`);
+  await b.waitFor(`[...document.querySelectorAll('[data-side="right"] .ins-widget')].map((w) => w.dataset.widget).join() === 'todo,stats,topics'`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: [], right: ['todo', 'stats', 'topics'] });
+  await b.clickOn('[data-widget="todo"] [data-move="across"]');
+  await b.waitFor(`document.querySelector('[data-side="left"] .ins-widget')?.dataset.widget === 'todo'`);
+  await b.clickOn('[data-widget="topics"] [data-remove]');
+  await b.waitFor(`!document.querySelector('[data-widget="topics"]')`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: ['todo'], right: ['stats'] });
+  assert.deepEqual(b.errors, []);
+});

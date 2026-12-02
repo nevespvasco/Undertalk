@@ -33,6 +33,7 @@ import * as wrapup from './views/wrapup.js';
 import * as projects from './views/projects.js';
 import * as ideas from './views/ideas.js';
 import * as rules from './views/rules.js';
+import * as insights from './views/insights.js';
 import { openBrief } from './brief.js';
 import { setupOnFirstRun } from './views/setup.js';
 import { DOORS, door, doorOf, isCurrent } from './nav.js';
@@ -51,7 +52,18 @@ export function applyTheme() {
   document.documentElement.dataset.theme = S.settings.theme;
   setLang(S.settings.language);
   appEl.classList.toggle('collapsed', !!S.settings.sidebarCollapsed);
+  appEl.classList.toggle('ws-insights', inInsights());
   const sk = $('.skip'); if (sk) sk.textContent = t('Skip to content');
+}
+
+// ---------- the two workspaces (specs/insights-workspace) ----------
+// Studio: the four doors, for recording, importing, setting up and writing. Insights: no side menu, one clean page of search,
+// widgets and Ask. The same pages open in both; only the frame around them changes.
+const inInsights = () => S.settings?.workspace === 'insights';
+export async function setWorkspace(ws, { stay = false } = {}) {
+  if (S.settings.workspace !== ws) S.settings = await api('PUT', '/api/settings', { workspace: ws });
+  applyTheme(); renderTopbar();
+  if (!stay) go(ws === 'insights' ? '#/insights' : '#/');
 }
 
 // ---------- drawer (phone/tablet sidebar) ----------
@@ -62,7 +74,7 @@ function setDrawer(open) {
 
 // ---------- routing ----------
 const ROUTES = {
-  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, wrapup, projects, project: projects, ideas, rules,
+  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, wrapup, projects, project: projects, ideas, rules, insights,
 };
 // Each page gets a signal that aborts when the next one starts, and alive(): a slow page that comes back after the user has
 // moved on must not draw over the new one (views check alive() after their awaits; route() drops what a stale one throws).
@@ -85,6 +97,7 @@ async function route() {
   if (!keepDrawer) setDrawer(false);   // a door tapped in the drawer opens its list there; a page link closes the drawer
   keepDrawer = false;
   renderSidebar();
+  if (inInsights()) renderTopbar();   // its tabs mark the page on screen
   main.scrollTop = 0; main.classList.remove('fit');
   // Every page starts with none of the previous page's handlers: views set main.onclick & co., and one left behind would answer
   // the next page's buttons (a Briefings "delete" handler once fired on Action items).
@@ -146,6 +159,7 @@ export function renderSidebar() {
       <a class="rail-logo" href="#/" title="Undertalk" aria-label="Undertalk">${logo()}</a>
       ${DOORS.map((d) => `<a class="door" href="${d.href}" ${d.id === open.id ? 'aria-current="page"' : ''} title="${esc(t(d.hint))}">${icon(d.icon)}<span>${esc(t(d.label))}</span></a>`).join('')}
       <span class="rail-spacer"></span>
+      <button class="door ws-door" data-act="ws-insights" title="${esc(t('Switch to Insights: search, widgets and Ask on one clean page'))}">${icon('graph')}<span>${t('Insights')}</span></button>
       <button class="door rec-door${rec ? ' live' : ''}" data-act="${rec ? 'rec-open' : 'record'}" title="${esc(rec ? t('Go to the meeting being recorded') : t('Start recording a meeting'))}"><span class="rec-bubble">${rec ? '<span class="dot-rec"></span>' : icon('mic')}</span><span>${rec ? t('Recording') : t('Record')}</span></button>
       <button class="door rail-small" data-act="collapse" aria-pressed="${!collapsed}" title="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}" aria-label="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}">${icon('sidebar')}</button>
       <button class="rail-user" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}" aria-label="${esc(name)}">${avatar(name)}</button>
@@ -180,6 +194,7 @@ sidebar.addEventListener('click', async (e) => {
     else if (a === 'side-toggle') { const k = e.target.closest('[data-group]').dataset.group; try { localStorage.setItem(`wb.side.${k}`, sideClosed(k) ? '1' : '0'); } catch { /* remembered for this view only */ } renderSidebar(); }
     else if (a === 'side-all') { const k = e.target.closest('[data-group]').dataset.group; if (!sideAll.delete(k)) sideAll.add(k); renderSidebar(); if (sideAll.has(k)) sidebar.querySelector(`[data-group="${k}"] .side-list`)?.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'record') void startRecording(null);   // startRecording reports its own errors
+    else if (a === 'ws-insights') await setWorkspace('insights');
     else if (a === 'search-settings') openPalette('', { kind: 'settings' });
     else if (a === 'rec-open') go(`#/note/${S.rec.noteId}`);
     else if (a === 'collapse') { S.settings = await api('PUT', '/api/settings', { sidebarCollapsed: !S.settings.sidebarCollapsed }); applyTheme(); }
@@ -201,15 +216,29 @@ sidebar.addEventListener('contextmenu', (e) => {
 });
 
 // ---------- topbar ----------
+// What is live (a recording, dictation, a detected call) is shown in both workspaces: a microphone in use is never invisible.
+const liveInds = (rec, det) => `${S.dictation === 'listening' ? `<button class="live-ind" data-top="dictation" title="${t('Dictation is listening. Click to stop.')}"><span class="dot-rec"></span><span class="t">${t('Dictating')}</span></button>` : ''}
+    ${rec ? `<button class="live-ind" data-top="live"><span class="dot-rec"></span><span class="t">${t('Recording')}</span></button>` : det ? `<button class="live-ind detected" data-top="detected" aria-label="${esc(`${callLabel(S.detector) || t('Meeting')} · ${t('live')} — ${t('Take notes')}`)}">${icon('video', 'sm')}<span class="t">${esc(callLabel(S.detector) || t('Meeting'))} · ${t('live')}</span></button>` : ''}`;
+// Insights' top bar: a few quiet places on the left, search and the way back to Studio on the right
+const INSIGHT_TABS = [['#/insights', 'Insights', 'graph', ['insights']], ['#/meetings', 'Meetings', 'video', ['meetings', 'note']], ['#/people', 'People', 'users', ['people', 'person']], ['#/topics', 'Topics', 'hash', ['topics', 'topic']], ['#/chat', 'Ask AI', 'sparkles', ['chat']]];
 export function renderTopbar() {
   const rec = S.rec.active;
   const det = S.detector?.active && !rec;
+  if (inInsights()) {
+    topbar.innerHTML = `<nav class="ins-tabs" aria-label="${t('Insights')}"><a class="ins-logo" href="#/insights" aria-label="Undertalk">${logo()}</a>
+        ${INSIGHT_TABS.map(([h, l, ic, views]) => `<a class="ins-tab" href="${h}" ${views.includes(S.view?.name) ? 'aria-current="page"' : ''}>${icon(ic, 'sm')}<span>${t(l)}</span></a>`).join('')}</nav>
+      <span class="spacer"></span>
+      ${liveInds(rec, det)}
+      <button class="btn ghost sm" data-top="search" title="${t('Search meetings, topics, people, quotes…')}" aria-label="${t('Search')}">${icon('search', 'sm')}<kbd>${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd></button>
+      <button class="btn soft sm" data-top="studio" title="${esc(t('Switch to Studio: record, import, set up and write'))}">${icon('sidebar', 'sm')}<span>${t('Studio')}</span></button>`;
+    renderSidebar();
+    return;
+  }
   topbar.innerHTML = `
     <button class="btn ghost icon menu-btn" data-top="drawer" aria-label="${t('Menu')}" aria-controls="sidebar" aria-expanded="${appEl.classList.contains('drawer')}">${icon('menu')}</button>
     <button class="searchpill" data-top="search">${icon('search')}<span>${t('Search meetings, topics, people, quotes…')}</span><kbd>${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd></button>
     <span class="spacer"></span>
-    ${S.dictation === 'listening' ? `<button class="live-ind" data-top="dictation" title="${t('Dictation is listening. Click to stop.')}"><span class="dot-rec"></span><span class="t">${t('Dictating')}</span></button>` : ''}
-    ${rec ? `<button class="live-ind" data-top="live"><span class="dot-rec"></span><span class="t">${t('Recording')}</span></button>` : det ? `<button class="live-ind detected" data-top="detected" aria-label="${esc(`${callLabel(S.detector) || t('Meeting')} · ${t('live')} — ${t('Take notes')}`)}">${icon('video', 'sm')}<span class="t">${esc(callLabel(S.detector) || t('Meeting'))} · ${t('live')}</span></button>` : ''}
+    ${liveInds(rec, det)}
     <button class="btn" data-top="import" title="${t('Import')}" aria-label="${t('Import')}">${icon('upload')}<span class="lbl-sm">${t('Import')}</span></button>
     ${rec ? '' : translateChip('data-top="translate"')}
     ${rec ? '' : `<button class="btn primary" data-top="record">${icon('mic')}<span class="lbl-sm">${t('Record')}</span></button>`}`;
@@ -227,6 +256,7 @@ topbar.addEventListener('click', async (e) => {
     translateMenu(e.target.closest('[data-top]'), { noteId: noteId && !(S.rec.active && S.rec.noteId === noteId) ? noteId : undefined }).catch(fail);
   }
   else if (a === 'record') void startRecording(null);
+  else if (a === 'studio') setWorkspace('studio').catch(fail);
   else if (a === 'live') go(`#/note/${S.rec.noteId}`);
   else if (a === 'detected') recordDetected(S.detector).catch(fail);
 });
@@ -376,7 +406,7 @@ async function boot() {
     renderTopbar();
     connectEvents();
     // Settings › Appearance › Start page: open on the meetings list instead of Home (only when the app opens on Home)
-    if (S.settings.startPage === 'meetings' && /^#?\/?$/.test(location.hash)) history.replaceState(null, '', '#/meetings');   // no hashchange: route() below reads it
+    if (/^#?\/?$/.test(location.hash) && (inInsights() || S.settings.startPage === 'meetings')) history.replaceState(null, '', inInsights() ? '#/insights' : '#/meetings');   // Insights opens on itself   // no hashchange: route() below reads it
     route().catch(fail);
     void setupOnFirstRun();   // the first launch only, and only if something needs attention
   } catch (e) {
@@ -384,5 +414,5 @@ async function boot() {
     main.innerHTML = `<div class="page"><div class="banner warn mt">${icon('alert')}<div class="grow">${esc(e.message)} — ${e instanceof ApiError && e.status === 401 ? t('open the app from its launcher or the printed login URL.') : t('is the server running?')}</div></div></div>`;
   }
 }
-Object.assign(window, { wb: { openImport, openExport, openPalette, go, startRec: () => startRecording(null) } });
+Object.assign(window, { wb: { openImport, openExport, openPalette, go, startRec: () => startRecording(null), setWorkspace } });
 boot().catch(fail);
