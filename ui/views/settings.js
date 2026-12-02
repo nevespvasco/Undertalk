@@ -360,12 +360,16 @@ const SECTION = {
         ${togTip('set-rerank', S.settings.rerank, t('Let the AI order the excerpts'), t('For each question, the AI server rates which excerpts answer it best before they are used. One extra request per question; it only changes the order.'))}
         <div class="small muted" id="ix-detail"></div></section>
       <section class="panel"><div class="panel-head"><h3>${t('Internet research')} ${tip(t('Before a meeting, its brief can look the meeting and the people coming up on the public web (“Research on the internet”). Nothing is ever searched by itself: it happens only when you click the button in a brief, and only the meeting’s title and the people’s names are sent to the provider chosen here. What is found is shown, never kept.'))}</h3></div>
-        ${rowTip(t('Provider'), t('DuckDuckGo needs no key. Brave Search uses your own key (brave.com/search/api). Your AI server answers only if it can search the web (OpenRouter, xAI or the OpenAI API).'), `<select id="ws-provider">
+        ${rowTip(t('Provider'), t('DuckDuckGo needs no key but often refuses automated questions. SearXNG is a search engine you run yourself (for example with Docker): no key, and it asks several engines for you. Wikipedia needs no key and never refuses, but only knows well-known people, companies and events. Brave Search uses your own key (brave.com/search/api). Your AI server answers only if it can search the web (OpenRouter, xAI or the OpenAI API).'), `<select id="ws-provider">
           <option value="duckduckgo" ${ws.provider === 'duckduckgo' ? 'selected' : ''}>${t('DuckDuckGo (no key needed)')}</option>
+          <option value="searxng" ${ws.provider === 'searxng' ? 'selected' : ''}>${t('SearXNG (no key needed)')}</option>
+          <option value="wikipedia" ${ws.provider === 'wikipedia' ? 'selected' : ''}>${t('Wikipedia (no key needed)')}</option>
           <option value="brave" ${ws.provider === 'brave' ? 'selected' : ''}>Brave Search</option>
           <option value="llm" ${ws.provider === 'llm' ? 'selected' : ''} ${wsAvail && !wsAvail.llmSearch ? 'disabled' : ''}>${t('My AI server')}</option>
         </select>`)}
         ${ws.provider === 'brave' ? field('ws-key', t('Brave Search API key'), `<input type="password" id="ws-key" value="${esc(ws.braveApiKey)}" autocomplete="off">`) : ''}
+        ${ws.provider === 'searxng' ? `${field('ws-searx', t('SearXNG address'), `<input type="url" id="ws-searx" value="${esc(ws.searxngUrl || '')}" placeholder="http://localhost:8080" autocomplete="off" spellcheck="false">`)}<div class="xsmall muted">${t('Its JSON answers must be on: add json under search → formats in its settings.yml.')}</div>` : ''}
+        ${ws.provider !== 'wikipedia' ? togTip('ws-wiki', ws.wikipediaFallback !== false, t('When it does not answer, ask Wikipedia'), t('If the service above refuses or cannot be reached, the same question (the meeting’s title or a person’s name) goes to Wikipedia instead, so the brief still shows something. The brief says when this happened.')) : ''}
         ${ws.provider === 'llm' && wsAvail && !wsAvail.ok ? `<div class="xsmall muted">${esc(wsAvail.reason || '')}</div>` : ''}</section>`;
   },
   // Translation (src/llm/translate.js): off until switched on. The languages chosen are the ones a meeting offers, in this order; the
@@ -471,6 +475,7 @@ function bind(main, sec, body) {
     'dg-enabled': (v) => ({ digest: { enabled: v } }), 'dg-time': (v) => ({ digest: { time: v } }), 'dg-wrap': (v) => ({ digest: { wrap: v } }), 'dg-wraptime': (v) => ({ digest: { wrapTime: v } }), 'dg-weekdays': (v) => ({ digest: { weekdaysOnly: v } }), 'dg-obsidian': (v) => ({ digest: { obsidian: v } }), 'dg-note': (v) => ({ digest: { dailyNote: String(v).trim() || 'YYYY-MM-DD' } }), 'dg-slack': (v) => ({ digest: { slack: v } }), 'dg-slackuser': (v) => ({ digest: { slackUser: String(v).trim() } }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'ws-provider': (v) => ({ webSearch: { provider: v } }), 'ws-key': (v) => ({ webSearch: { braveApiKey: String(v).trim() } }),
+    'ws-searx': (v) => ({ webSearch: { searxngUrl: String(v).trim() } }), 'ws-wiki': (v) => ({ webSearch: { wikipediaFallback: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
     'as-enabled': (v) => ({ assistant: { enabled: v } }), 'as-mode': (v) => ({ assistant: { mode: v } }), 'as-trigger': (v) => ({ assistant: { trigger: v } }), 'as-reveal': (v) => ({ assistant: { revealMs: Number(v) } }),
     'as-words': (v) => ({ assistant: { words: Number(v) } }), 'as-lang': (v) => ({ assistant: { language: v } }), 'as-summary': (v) => ({ assistant: { liveSummaryMin: Number(v) } }), 'as-terms': (v) => ({ assistant: { termCards: v } }), 'as-remote': (v) => ({ assistant: { allowRemote: v } }),

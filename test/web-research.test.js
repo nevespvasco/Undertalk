@@ -31,7 +31,8 @@ const makeSettings = (dataDir, patch = {}) => {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
   const s = new Settings(db, null);
-  s.update({ webSearch: { provider: 'duckduckgo', braveApiKey: '' }, ...patch });
+  // the Wikipedia fallback is off unless a test turns it on: the older tests are about the chosen service alone
+  s.update({ ...patch, webSearch: { provider: 'duckduckgo', braveApiKey: '', wikipediaFallback: false, ...patch.webSearch } });
   return s;
 };
 
@@ -192,7 +193,7 @@ test('over HTTP: the availability endpoint and POST /api/brief { web: true } (th
   const call = (method, path, body) => realFetch(`${url}${path}`, { method, headers: { 'Content-Type': 'application/json', 'x-wb-token': token }, body: body ? JSON.stringify(body) : undefined }).then((r) => r.json());
 
   const avail = await call('GET', '/api/web-search');
-  assert.deepEqual(avail, { provider: 'brave', ok: true, label: 'Brave Search', llmSearch: false });
+  assert.deepEqual(avail, { provider: 'brave', ok: true, label: 'Brave Search', fallback: 'Wikipedia', llmSearch: false }, 'Wikipedia is the fallback by default, so the hint can say so');
 
   const plain = await call('POST', '/api/brief', { title: 'Pombal AI Talks #1', attendees: [{ name: 'Ana Silva', email: 'a@x.com' }] });
   assert.equal(plain.web, undefined, 'opening a brief never searches the web by itself');
@@ -206,4 +207,139 @@ test('over HTTP: the availability endpoint and POST /api/brief { web: true } (th
   const key = JSON.parse(app.db.prepare("SELECT value FROM settings WHERE key = 'webSearch'").get().value);
   assert.equal(key.braveApiKey.startsWith('sealed:') || key.braveApiKey === 'BSA-key', true, 'stored once, as a secret when a keystore exists');
   assert.equal(app.settings.publicView().webSearch.braveApiKey, '********', 'masked to the UI');
+});
+
+// ---- Free providers with no key: a SearXNG of your own, Wikipedia, and Wikipedia when the chosen one does not answer ----
+
+const wikiPage = (pages) => res({ pages });
+const fetchErr = (code) => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) });
+
+test('settings: SearXNG and Wikipedia are providers; the SearXNG address and the Wikipedia fallback have defaults', (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
+  const s = new Settings(db, null);
+  assert.equal(s.get('webSearch').provider, 'duckduckgo');
+  assert.equal(s.get('webSearch').searxngUrl, 'http://localhost:8080');
+  assert.equal(s.get('webSearch').wikipediaFallback, true);
+  s.update({ webSearch: { provider: 'searxng' } });
+  assert.equal(s.get('webSearch').provider, 'searxng');
+  s.update({ webSearch: { provider: 'wikipedia' } });
+  assert.equal(s.get('webSearch').provider, 'wikipedia');
+  s.update({ webSearch: { provider: 'nonsense' } });
+  assert.equal(s.get('webSearch').provider, 'duckduckgo', 'an unknown provider is corrected, not refused');
+});
+
+test('SearXNG: asks your own instance for JSON, needs no key, keeps only web links', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return res({ results: [
+      { url: 'https://pombal.example/talks', title: 'Pombal AI Talks', content: 'A meetup about AI.', engine: 'bing' },
+      { url: 'javascript:alert(1)', title: 'bad', content: '' },
+    ] });
+  };
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'searxng', searxngUrl: 'http://localhost:8888/' } }), fetchImpl });
+  const avail = wr.available();
+  assert.equal(avail.ok, true);
+  assert.equal(avail.provider, 'searxng');
+  assert.match(avail.label, /SearXNG/);
+  assert.match(avail.label, /localhost:8888/, 'the hint says where the names go');
+  const out = await wr.research({ title: 'Pombal AI Talks #1', attendees: [] });
+  assert.equal(urls[0], 'http://localhost:8888/search?q=Pombal%20AI%20Talks%20%231&format=json', 'one slash, the JSON format');
+  assert.deepEqual(out.results, [{ title: 'Pombal AI Talks', uri: 'https://pombal.example/talks', snippet: 'A meetup about AI.', who: 'Pombal AI Talks #1' }]);
+});
+
+test('SearXNG: no address or not a web address is not available; refusals say what to change', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const off = {};
+  const none = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'searxng', searxngUrl: '', ...off } }) });
+  assert.equal(none.available().ok, false);
+  assert.match(none.available().reason, /SearXNG/);
+  const ftp = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'searxng', searxngUrl: 'ftp://box', ...off } }) });
+  assert.equal(ftp.available().ok, false);
+
+  const settings = makeSettings(dataDir, { webSearch: { provider: 'searxng', searxngUrl: 'http://localhost:8080', ...off } });
+  const json403 = await new WebResearch({ settings, fetchImpl: async () => res('Forbidden', { status: 403 }) }).research({ title: 'T', attendees: [] });
+  assert.match(json403.errors[0].error, /json/i, 'a 403 is the JSON format being off');
+  assert.match(json403.errors[0].error, /settings\.yml/);
+  const limited = await new WebResearch({ settings, fetchImpl: async () => res('', { status: 429 }) }).research({ title: 'T', attendees: [] });
+  assert.match(limited.errors[0].error, /429|limit/i);
+  const down = await new WebResearch({ settings, fetchImpl: async () => { throw fetchErr('ECONNREFUSED'); } }).research({ title: 'T', attendees: [] });
+  assert.match(down.errors[0].error, /Could not reach SearXNG at http:\/\/localhost:8080/);
+  assert.match(down.errors[0].error, /running/);
+});
+
+test('Wikipedia: the official API, no key, a User-Agent that names the app; pages link to the article, excerpts lose their tags', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url, ua: opts?.headers?.['User-Agent'] || '' });
+    return wikiPage([{ key: 'Pombal,_Portugal', title: 'Pombal, Portugal', excerpt: 'a city in <span class="searchmatch">Pombal</span> &amp; more', description: 'Municipality in Portugal' }]);
+  };
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'wikipedia' } }), fetchImpl });
+  assert.deepEqual(wr.available(), { provider: 'wikipedia', ok: true, label: 'Wikipedia' });
+  const out = await wr.research({ title: 'Pombal', attendees: [] });
+  assert.match(calls[0].url, /^https:\/\/en\.wikipedia\.org\/w\/rest\.php\/v1\/search\/page\?q=Pombal&limit=5$/);
+  assert.match(calls[0].ua, /^Undertalk\/\d+\.\d+\.\d+ \(https:\/\/github\.com\/nevespvasco\/Undertalk\)/);
+  assert.deepEqual(out.results[0], { title: 'Pombal, Portugal', uri: 'https://en.wikipedia.org/wiki/Pombal%2C_Portugal', snippet: 'Municipality in Portugal · a city in Pombal & more', who: 'Pombal' });
+});
+
+test('Wikipedia: in Portuguese it asks pt.wikipedia first and English only when that found nothing', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const hosts = [];
+  const fetchImpl = async (url) => {
+    const host = new URL(url).host; hosts.push(host);
+    return host.startsWith('pt.') ? wikiPage([]) : wikiPage([{ key: 'Ana_Silva', title: 'Ana Silva', excerpt: '', description: '' }]);
+  };
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { language: 'pt', webSearch: { provider: 'wikipedia' } }), fetchImpl });
+  const out = await wr.research({ title: '', attendees: [{ name: 'Ana Silva' }] });
+  assert.deepEqual(hosts, ['pt.wikipedia.org', 'en.wikipedia.org']);
+  assert.equal(out.results[0].uri, 'https://en.wikipedia.org/wiki/Ana_Silva');
+});
+
+test('fallback: a question the chosen service did not answer goes to Wikipedia; the failure is kept and marked as covered', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE access_log (id INTEGER PRIMARY KEY, at INTEGER, source_id TEXT, op TEXT, detail TEXT)');
+  const log = new AccessLog(db);
+  const fetchImpl = async (url) => (url.includes('duckduckgo')
+    ? res('<html></html>', { status: 202 })
+    : wikiPage([{ key: 'Pombal', title: 'Pombal', excerpt: 'town', description: '' }]));
+  const wr = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { wikipediaFallback: true } }), fetchImpl, accessLog: log });
+  assert.equal(wr.available().fallback, 'Wikipedia', 'the hint can say who is asked when the chosen one does not answer');
+  const out = await wr.research({ title: 'Pombal', attendees: [] });
+  assert.equal(out.fallback, 'Wikipedia');
+  assert.equal(out.results.length, 1);
+  assert.equal(out.results[0].via, 'Wikipedia');
+  assert.equal(out.errors.length, 1, 'DuckDuckGo not answering is still said');
+  assert.equal(out.errors[0].fallback, true, '…but Wikipedia answered that question');
+  assert.match(out.errors[0].error, /202/);
+  assert.ok(log.list().some((e) => /wikipedia: 1 results \(fallback\)/.test(e.detail)), 'the fallback question is logged too');
+  assert.ok(log.list().every((e) => !/Pombal/.test(e.detail)), 'never the words');
+});
+
+test('fallback: off asks only the chosen service; Wikipedia failing too leaves the first reason; no fallback from Wikipedia itself', async (t) => {
+  const dataDir = tmpDir('wb-web-'); t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const urls = [];
+  const held = async (url) => { urls.push(url); return url.includes('duckduckgo') ? res('', { status: 202 }) : res('', { status: 503 }); };
+
+  const off = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'duckduckgo', wikipediaFallback: false } }), fetchImpl: held });
+  assert.equal(off.available().fallback, undefined);
+  const a = await off.research({ title: 'T', attendees: [] });
+  assert.ok(urls.every((u) => !u.includes('wikipedia')), 'Wikipedia is never asked when the fallback is off');
+  assert.equal(a.errors[0].fallback, undefined);
+
+  urls.length = 0;
+  const both = await new WebResearch({ settings: makeSettings(dataDir, { webSearch: { wikipediaFallback: true } }), fetchImpl: held }).research({ title: 'T', attendees: [] });
+  assert.ok(urls.some((u) => u.includes('wikipedia')));
+  assert.match(both.errors[0].error, /202/, 'the reason shown is the chosen service’s');
+  assert.equal(both.errors[0].fallback, undefined, 'nothing covered it');
+
+  urls.length = 0;
+  const wiki = new WebResearch({ settings: makeSettings(dataDir, { webSearch: { provider: 'wikipedia', wikipediaFallback: true } }), fetchImpl: held });
+  assert.equal(wiki.available().fallback, undefined);
+  await wiki.research({ title: 'T', attendees: [] });
+  assert.equal(urls.length, 1, 'Wikipedia is not asked twice');
 });
