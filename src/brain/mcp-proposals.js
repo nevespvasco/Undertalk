@@ -5,7 +5,6 @@
 // the arguments exactly as for one made in the app), marked origin "mcp:<client>". Nothing here runs anything: that needs the user's approval.
 const path = require('node:path');
 const { drain, MAX_AGE_MS } = require('../mcp/queue');
-const { allowedFor } = require('../mcp/allowed');
 const { ACTION_KINDS } = require('../mcp/propose');
 
 const HOUR = 3_600_000;
@@ -15,8 +14,9 @@ const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 const clean = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 class McpProposals {
-  constructor({ dir, settings, actions, projects, assertions, notes, items, accessLog = null, now = () => Date.now() }) {
-    Object.assign(this, { dir, settings, actions, projects, assertions, notes, items, accessLog, now });
+  constructor({ dir, settings, actions, projects, assertions, notes, items, access, accessLog = null, now = () => Date.now() }) {
+    if (!access) throw new Error('McpProposals needs access (src/access)');
+    Object.assign(this, { dir, settings, actions, projects, assertions, notes, items, access, accessLog, now });
     this.timer = null;
   }
 
@@ -51,7 +51,7 @@ class McpProposals {
 
   make(entry, origin) {
     const input = entry.input && typeof entry.input === 'object' ? entry.input : {};
-    const ok = allowedFor(this.items);
+    const ok = (kind, id) => this.access.may('mcp', kind, id);
     if (entry.tool === 'propose_task') {
       let basedOn = null, provenance = [];
       if (input.source) {

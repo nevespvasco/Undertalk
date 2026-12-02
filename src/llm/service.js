@@ -1,6 +1,5 @@
 'use strict';
 const prompts = require('./prompts');
-const { can } = require('../access/grants');
 const { extractJson } = require('./insights');
 const { neutralizeTags } = prompts;
 const retrieve = require('./retrieve');
@@ -66,8 +65,10 @@ function restoring(red, onDelta) {
 class AiService {
   // llm: an LlmScheduler (the notes and titles on its 'summary' lane, the meeting analysis on 'background', Ask, topic briefs, reply
   // drafts and the reranking of Ask's excerpts on 'chat': somebody is waiting for those), or one plain client for everything.
-  constructor({ notes, templates, settings, llm, bus, knowledge }) {
-    Object.assign(this, { notes, templates, settings, bus, knowledge });
+  // access: src/access (may this meeting, item or source go to the AI server in use?); required, so a missing one is a crash, not a yes
+  constructor({ notes, templates, settings, llm, bus, knowledge, access }) {
+    if (!access) throw new Error('AiService needs access (src/access)');
+    Object.assign(this, { notes, templates, settings, bus, knowledge, access });
     const lane = (p) => (typeof llm?.client === 'function' ? llm.client(p) : llm);
     this.llm = lane('chat');
     this.lanes = { summary: lane('summary'), background: lane('background') };
@@ -75,9 +76,9 @@ class AiService {
 
   configured() { return !!this.settings.get('llm').baseUrl; }
 
-  // May this meeting be shown to the AI server in Settings? `mayShare(kind, id)` is set by the app from the access grants
-  // (src/access/grants.js): a meeting imported from a source kept on this computer only goes to a server on this computer.
-  mayShareNote(noteId) { return this.mayShare ? this.mayShare('note', noteId) : true; }
+  // May this meeting be shown to the AI server in Settings? Access decides (src/access/index.js): a meeting imported from a source kept
+  // on this computer only goes to a server on this computer.
+  mayShareNote(noteId) { return this.access.may('ai.remote', 'note', noteId); }
   assertShareable(noteId) {
     if (!this.mayShareNote(noteId)) throw Object.assign(new Error('This meeting comes from a source you keep on this computer, and the AI server in Settings is not on this computer. Use a local AI server, or change what that source allows in Access.'), { status: 409, code: 'local-only' });
   }
@@ -214,7 +215,7 @@ class AiService {
     if (!this.index) return [];
     try {
       const rerank = !!this.settings?.get('rerank');
-      let hits = await this.index.search(question, { limit: (rerank ? limit * 2 : limit) + skip.size, allow: (k, id) => (k !== 'note' || !skip.has(id)) && (this.mayShare ? this.mayShare(k, id) : true) });
+      let hits = await this.index.search(question, { limit: (rerank ? limit * 2 : limit) + skip.size, allow: (k, id) => (k !== 'note' || !skip.has(id)) && this.access.may('ai.remote', k, id) });
       if (rerank && hits.length > 1) hits = await this.rerank(question, hits, { signal });
       return hits.slice(0, limit).map((h, i) => ({ ...h, n: i + 1, untrusted: h.kind === 'item' ? this.isUntrusted(this.items?.source?.(h.sourceId)?.kind, this.items?.item?.(h.id)?.meta) : false }));
     } catch { return []; }
@@ -251,7 +252,7 @@ class AiService {
     if (!it) throw Object.assign(new Error('That thread is gone.'), { status: 404 });
     const src = this.items.source(it.sourceId);
     const llmConfig = this.settings.get('llm');
-    if (!can(src, 'ai.remote', { item: it, llmConfig })) throw Object.assign(new Error('This mail stays on this computer and the AI server is not on this computer. Write the reply yourself, or use a local AI server.'), { status: 409, code: 'local-only' });
+    if (!this.access.may('ai.remote', 'source', src, { item: it, llmConfig })) throw Object.assign(new Error('This mail stays on this computer and the AI server is not on this computer. Write the reply yourself, or use a local AI server.'), { status: 409, code: 'local-only' });
     const red = !isThisComputer(llmConfig.baseUrl) && this.settings.get('redactRemote') ? new Redactor() : null;
     const thread = neutralizeTags(String(it.text || '').slice(-6000));
     const user = `<thread>\n${red ? red.apply(thread) : thread}\n</thread>\n\nWhat the user wants to say: ${instruction ? neutralizeTags(red ? red.apply(instruction) : instruction) : '(nothing in particular: a short, polite, useful reply)'}`;
@@ -287,7 +288,7 @@ class AiService {
     const excerpts = [];
     for (const r of found.results) {
       const src = this.live.items.source(r.sourceId);
-      if (!src || !can(src, 'ai.remote', { llmConfig })) continue;     // "ask me each time" and local-only sources never go automatically
+      if (!this.access.may('ai.remote', 'source', src, { llmConfig })) continue;     // "ask me each time" and local-only sources never go automatically
       excerpts.push({ kind: 'live', id: `${r.sourceId}|${r.externalId}`, title: r.title, text: `${r.who ? `From ${r.who}. ` : ''}${r.snippet || ''}`, at: r.at, uri: r.uri, sourceId: r.sourceId, externalId: r.externalId, untrusted: this.isUntrusted(r.provider, { lastFrom: (/<([^>]+)>/.exec(r.who || '')?.[1] || r.who || '').toLowerCase() }) });
     }
     return { excerpts, searched: found.searched.filter((x) => !x.error).map((x) => ({ provider: x.provider, source: x.source, cached: x.cached, count: x.count, query: words })) };
@@ -296,7 +297,7 @@ class AiService {
   // Action items, decisions, promises, people, projects, topics, glossary, calendar and source documents the question is about.
   // ws is set in src/server/app.js; without it only the glossary and action items (both in the knowledge store) are reachable.
   async workspaceRecords(question, scope, now = Date.now()) {
-    const ws = { notes: this.notes, knowledge: this.knowledge, mayShare: this.mayShare, ...(this.workspace || {}) };
+    const ws = { notes: this.notes, knowledge: this.knowledge, mayShare: (k, id) => this.access.may('ai.remote', k, id), ...(this.workspace || {}) };
     try { return await workspaceRecords(question, ws, { scope, now }); } catch { return []; }
   }
 

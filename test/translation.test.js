@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const { accessFor } = require('./helpers');
 const assert = require('node:assert/strict');
 const { open } = require('../src/core/db');
 const { Bus } = require('../src/core/events');
@@ -85,7 +86,7 @@ function rig({ llm = scripted(), settings: over = {} } = {}) {
   settings.update({ llm: { baseUrl: 'http://127.0.0.1:1/v1', model: 'm' }, translation: { enabled: true, targets: ['en', 'es'], ...over } });
   const events = [];
   bus.subscribe((e) => events.push(e));
-  const translator = new Translator({ notes, settings, llm, bus });
+  const translator = new Translator({ notes, settings, llm, bus, access: accessFor(db, { notes }) });
   const n = notes.create({ title: 'Reunião' });
   const segs = notes.addSegments(n.id, [
     { speaker: 'them', startMs: 0, endMs: 1000, text: 'Bom dia a todos' },

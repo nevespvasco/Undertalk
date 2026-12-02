@@ -9,7 +9,7 @@ const { HANDLERS: SERVICES } = require('../src/brain/actions-services');
 const { HANDLERS: CORE } = require('../src/brain/actions');
 const { ObsidianVault } = require('../src/integrations/obsidian');
 const HANDLERS = { ...CORE, ...SERVICES };
-const { tmpDir } = require('./helpers');
+const { tmpDir, allowAll } = require('./helpers');
 
 const at = (y, mo, d, h, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 const MON = (h, m = 0) => at(2026, 11, 30, h, m);   // a Monday
@@ -43,7 +43,7 @@ test('tick runs once even when it is looked at many times, and the day is marked
   let clock = MON(8, 31), built = 0, saved = {};
   const settings = { get: () => cfg(saved), update: (p) => { Object.assign(saved, p.digest); } };
   const bus = { events: [], publish(type, data) { this.events.push({ type, data }); } };
-  const d = new Digest({ days: { build: async () => { built++; return DAY; } }, settings, bus, now: () => clock });
+  const d = new Digest({ days: { build: async () => { built++; return DAY; } }, settings, bus, access: allowAll(), now: () => clock });
   await Promise.all([d.tick(), d.tick(), d.tick()]);
   clock = MON(9);
   await d.tick();
@@ -54,7 +54,7 @@ test('tick runs once even when it is looked at many times, and the day is marked
 
 test('the notification carries counts only, never a title or a line', async () => {
   const bus = { events: [], publish(type, data) { this.events.push({ type, data }); } };
-  const d = new Digest({ days: { build: async () => DAY }, settings: { get: () => cfg(), update() {} }, bus, now: () => MON(9) });
+  const d = new Digest({ days: { build: async () => DAY }, settings: { get: () => cfg(), update() {} }, bus, access: allowAll(), now: () => MON(9) });
   await d.run();
   const ev = bus.events.find((e) => e.type === 'digest.ready');
   assert.deepEqual(ev.data.counts, { meetings: 1, waiting: 3, owed: 0, review: 2 });
@@ -65,7 +65,7 @@ test('the notification carries counts only, never a title or a line', async () =
 test('nothing outside the app is proposed unless its own switch is on; an empty day proposes and says nothing', async () => {
   const proposals = [];
   const actions = { propose: (kind, input, o) => { proposals.push({ kind, input, o }); return { id: `ac${proposals.length}` }; } };
-  const mk = (c, day = DAY) => new Digest({ days: { build: async () => day }, settings: { get: () => cfg(c) }, actions, bus: null, mayShare: (k, id) => id === 'n1', now: () => MON(9) });
+  const mk = (c, day = DAY) => new Digest({ days: { build: async () => day }, settings: { get: () => cfg(c) }, actions, bus: null, access: { may: (op, k, id) => id === 'n1' }, now: () => MON(9) });
   await mk({}).run();
   assert.equal(proposals.length, 0);
   await mk({ obsidian: true, dailyNote: 'Daily/YYYY-MM-DD' }).run();
@@ -151,7 +151,7 @@ test('the wrap-up notification: off by default, once a day after its own time, c
   let saved = {};
   const bus = { events: [], publish(type, data) { this.events.push({ type, data }); } };
   const W = { empty: false, sections: [{ id: 'done', lines: [{ text: 'Secret thing' }] }, { id: 'open', lines: [{ text: 'x' }, { text: 'y' }] }] };
-  const d = new Digest({ days: { wrapUp: async () => W }, settings: { get: () => cfg({ wrap: true, ...saved }), update: (p) => Object.assign(saved, p.digest) }, bus, now: () => MON(19) });
+  const d = new Digest({ days: { wrapUp: async () => W }, settings: { get: () => cfg({ wrap: true, ...saved }), update: (p) => Object.assign(saved, p.digest) }, bus, access: allowAll(), now: () => MON(19) });
   await Promise.all([d.tickWrap(), d.tickWrap()]);
   await d.tickWrap();
   const ev = bus.events.filter((e) => e.type === 'digest.wrap-ready');

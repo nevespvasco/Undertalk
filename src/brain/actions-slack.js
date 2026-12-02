@@ -117,6 +117,7 @@ const HANDLERS = {
   'slack.postMeeting': {
     label: 'Slack',
     provider: 'slack',
+    writes: true,   // changes something outside Undertalk (docs/adr/0011-writes-outside-the-app.md, WRITE_KINDS in src/access/grants.js)
     ready: ({ settings }) => !!settings.get('slack').token,
     // input: { noteId, sourceId, channel? } to post; { sourceId, remove: { channel, ts } } to take a message back
     build({ noteId, sourceId, channel, remove } = {}, deps) {

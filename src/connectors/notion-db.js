@@ -11,7 +11,8 @@
 //   metadata: the title, status, due date and when it changed; NO text and no owners (who it is assigned to is "who")
 //   part / all: the above plus the properties written out as text and the owners; the "never read" list (people, words) is applied first
 const { titleOf } = require('../integrations/notion');
-const { levelOf, blockedReason, skippedRun, neverMatcher } = require('./chat');
+const { skippedRun, neverMatcher } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const every = 15 * 60_000;
 const FULL_EVERY_MS = 24 * 3600_000;

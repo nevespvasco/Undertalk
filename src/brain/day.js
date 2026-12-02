@@ -86,7 +86,7 @@ function flagged(ctx, like, pick) {
     if (!it) continue;
     if (!srcs.has(it.sourceId)) srcs.set(it.sourceId, ctx.items.source(it.sourceId));
     const src = srcs.get(it.sourceId);
-    if (!src || !src.enabled || src.readLevel === 'none' || (src.expiresAt != null && src.expiresAt <= ctx.now)) continue;
+    if (!ctx.access.visible(src, ctx.now)) continue;
     const tag = pick(it);
     if (tag) out.push({ it, tag });
   }
@@ -194,14 +194,15 @@ const WRAP = [
 ];
 
 class Days {
-  constructor({ notes, assertions, inbox, reminders, projects, items = null, settings = null, mayShare = () => true, ideas = null, now = () => Date.now() }) {
-    Object.assign(this, { notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas, now });
+  constructor({ notes, assertions, inbox, reminders, projects, items = null, settings = null, access, ideas = null, now = () => Date.now() }) {
+    if (!access) throw new Error('Days needs access (src/access)');
+    Object.assign(this, { notes, assertions, inbox, reminders, projects, items, settings, access, ideas, now });
   }
 
   // events: today's calendar events (src/meetings/calendar.js); without a calendar there are none
   async build({ events = [] } = {}) {
     const now = this.now(), dayStart = dayStartOf(now);
-    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events, notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items, ideas: this.ideas };
+    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events, notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items, access: this.access, ideas: this.ideas };
     const sections = [];
     for (const s of SECTIONS) {
       let lines = [];
@@ -216,7 +217,7 @@ class Days {
 
   async wrapUp() {
     const now = this.now(), dayStart = dayStartOf(now);
-    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events: [], notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items };
+    const ctx = { now, dayStart, dayEnd: dayStart + DAY, events: [], notes: this.notes, assertions: this.assertions, inbox: this.inbox, reminders: this.reminders, projects: this.projects, items: this.items, access: this.access };
     const sections = [];
     for (const s of WRAP) {
       let lines = [];
@@ -236,7 +237,7 @@ class Days {
   async narrate(day, llm, { signal } = {}) {
     const local = isThisComputer(this.settings?.get('llm')?.baseUrl || '');
     const sourceOf = (ref) => (ref.kind === 'note' ? this.items?.sourceOfNote(ref.id)?.id : ref.kind === 'item' ? this.items?.item(ref.id)?.sourceId : null);
-    return narrate(llm, day, { mayShare: this.mayShare, local, sourceOf, signal });
+    return narrate(llm, day, { mayShare: (k, id) => this.access.may('ai.remote', k, id), local, sourceOf, signal });
   }
 }
 
@@ -251,7 +252,7 @@ function factsOf(day) {
 // what has none (calendar events, reminders, promises typed by hand) goes only to a server on this computer; a bare count always may.
 // A cited number that was not given is removed, and an answer that cites nothing is not used. The call is in the AI-run ledger
 // (task 'day-digest', with the ids of the sources it carried), never its text.
-async function narrate(llm, day, { mayShare = () => true, local = false, sourceOf = () => null, signal } = {}) {
+async function narrate(llm, day, { mayShare = () => false, local = false, sourceOf = () => null, signal } = {}) {
   const facts = factsOf(day).filter((x) => !x.ref || x.ref.kind === 'count' || ((x.ref.kind === 'note' || x.ref.kind === 'item') ? mayShare(x.ref.kind, x.ref.id) : local));
   if (!facts.length) return null;
   const body = facts.map((x) => `[${x.n}] ${neutralizeTags(x.text)}`).join('\n');

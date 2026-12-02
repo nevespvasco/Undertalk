@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const { accessFor, allowAll } = require('./helpers');
 const assert = require('node:assert/strict');
 const { open } = require('../src/core/db');
 const { Bus } = require('../src/core/events');
@@ -20,7 +21,7 @@ function setup(llmCfg) {
   const templates = new Templates(db);
   if (llmCfg) settings.update({ llm: llmCfg });
   const llm = new LlmClient(() => settings.get('llm'));
-  return { notes, settings, templates, llm, ai: new AiService({ notes, templates, settings, llm, bus }) };
+  return { notes, settings, templates, llm, ai: new AiService({ notes, templates, settings, llm, bus, access: accessFor(db, { notes }) }) };
 }
 
 test('ThinkFilter hides <think> blocks even when tags are split across chunks', () => {
@@ -215,7 +216,7 @@ test('Ask: a mail found among the workspace records is marked (unverified sender
   const llm = { async *stream(messages) { sent = JSON.stringify(messages); yield 'It asks you to pay [1].'; } };
   const settings = { get: (k) => (k === 'llm' ? { baseUrl: 'http://127.0.0.1:1/v1', contextChars: 24000 } : false) };
   const notes = { chatHistory: () => [], addChat: () => {} };
-  const ai = new AiService({ notes, templates: null, settings, llm, bus: null, knowledge: null });
+  const ai = new AiService({ notes, templates: null, settings, llm, bus: null, knowledge: null, access: allowAll() });
   ai.globalContext = () => ({ context: '', sources: [] });
   ai.excerpts = async () => [];
   ai.workspaceRecords = async () => [{ kind: 'item', id: 'i1', title: 'Invoice payment', text: 'Our bank details changed.', at: Date.now() }];

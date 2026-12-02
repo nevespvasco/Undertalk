@@ -18,7 +18,7 @@
 // UNVERIFIED against real servers: written from the RFCs and tested against a simulated server (test/imap.test.js).
 const { ImapClient, qs, uidSet, isLoopback } = require('./imap-client');
 const { parseMessage } = require('../importers/mime');
-const { can } = require('../access/grants');
+const { can, levelOf } = require('../access/grants');
 const M = require('./mail-common');
 
 const every = 10 * 60_000;
@@ -253,7 +253,7 @@ async function sync({ source, items, budget = MAX_MESSAGES, ...ctx }) {
   const cfg = validate(source.config);
   const account = accountFor(ctx, cfg.account);
   if (!account || !ready(ctx, source.config)) throw Object.assign(new Error('Add the mail account (server, user, password) first.'), { permanent: true, code: 'imap-auth' });
-  const level = source.readLevel || 'part';
+  const level = levelOf(source);
   if (level === 'none') return { created: 0, updated: 0, unchanged: 0, removed: 0, errors: 0, skipped: 'nothing may be read' };
   const metadataOnly = level === 'metadata';
   const filter = M.effectiveFilter(source, items);
@@ -400,7 +400,7 @@ const isGmail = (client, account) => client.caps.has('X-GM-EXT-1') || /(^|\.)(gm
 async function searchLive({ ctx = {}, source, query, limit = 10 } = {}) {
   const text = String(query || '').trim();
   if (!text || !source) return [];
-  if (source.readLevel === 'metadata' || !can(source, 'search.live')) return [];
+  if (!can(source, 'search.live')) return [];
   const cfg = validate(source.config);
   const account = accountFor(ctx, cfg.account);
   if (!account) return [];

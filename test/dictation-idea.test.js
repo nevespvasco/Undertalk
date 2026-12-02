@@ -8,6 +8,7 @@ const { EventEmitter } = require('node:events');
 const { Dictation } = require('../src/dictation/dictation');
 const { HoldController } = require('../src/dictation/hold');
 const { Ideas } = require('../src/brain/ideas');
+const { accessFor } = require('./helpers');
 
 const RATE = 16000;
 const tone = (ms, amp = 6000) => { const n = Math.round((ms / 1000) * RATE); const b = Buffer.alloc(n * 2); for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(amp * Math.sin((2 * Math.PI * 300 * i) / RATE)), i * 2); return b; };
@@ -138,7 +139,8 @@ test('the hold controller drives an idea take the same way (hold, and Escape)', 
 
 test('the real Ideas store: origin voice, the window title and Undo (remove)', async () => {
   const db = require('../src/core/db').open(':memory:');
-  const store = new Ideas({ db, projects: { get: () => null }, knowledge: null });
+  const items = new (require('../src/items/store').ItemStore)(db);
+  const store = new Ideas({ db, projects: { get: () => null }, knowledge: null, items, access: accessFor(db, { items }) });
   const i = store.add({ text: 'Offline mode', origin: 'voice', sourceApp: 'Roadmap - Firefox' });
   assert.equal(i.origin, 'voice');
   assert.equal(i.sourceApp, 'Roadmap - Firefox');

@@ -13,6 +13,7 @@ const discord = require('../src/connectors/discord');
 const github = require('../src/connectors/github');
 const poll = require('../src/connectors/poll');
 const chat = require('../src/connectors/chat');
+const { levelOf, blockedReason } = require('../src/access/grants');
 const { NotionClient } = require('../src/integrations/notion');
 const { LinearClient } = require('../src/integrations/linear');
 const { toEvent, busyEvent } = require('../src/meetings/google');
@@ -69,13 +70,17 @@ test('chat: the never-read list leaves out a channel, a person, an address domai
   assert.equal(chat.filterNever({}, { name: '#x' }, msgs), msgs);
 });
 
-test('chat: a source without a grant reads as "part"; none and an expired grant block the run', () => {
-  assert.equal(chat.levelOf({}), 'part');
-  assert.equal(chat.levelOf({ readLevel: 'metadata' }), 'metadata');
-  assert.equal(chat.blockedReason({ readLevel: 'none' }), 'nothing may be read');
-  assert.equal(chat.blockedReason({ readLevel: 'all', expiresAt: 5 }, 10), 'access expired');
-  assert.equal(chat.blockedReason({ readLevel: 'all', expiresAt: 50 }, 10), null);
-  assert.equal(chat.blockedReason({}), null);
+test('grants: a source row without a level reads as stored rows do ("all"), none and an expired grant block the run, no source reads nothing', () => {
+  assert.equal(levelOf({}), 'all');
+  assert.equal(levelOf({ readLevel: 'metadata' }), 'metadata');
+  assert.equal(levelOf({ read_level: 'part' }), 'part');
+  assert.equal(levelOf({ readLevel: 'bogus' }), 'all');
+  assert.equal(levelOf(null), 'none');
+  assert.equal(blockedReason({ readLevel: 'none' }), 'nothing may be read');
+  assert.equal(blockedReason({ readLevel: 'all', expiresAt: 5 }, 10), 'access expired');
+  assert.equal(blockedReason({ readLevel: 'all', expiresAt: 50 }, 10), null);
+  assert.equal(blockedReason({}), null);
+  assert.equal(blockedReason(null), 'nothing may be read');
 });
 
 // ---------------------------------------------------------------- Slack
@@ -208,10 +213,10 @@ test('Discord: at "all" every text channel of the server is read (not voice or c
   assert.equal(w.count(/\/guilds\/999999999999999999\/channels/), 1);
 });
 
-test('Discord: a source with no grant reads its channels as before; an expired one reads nothing', async (t) => {
+test('Discord: a source at level part reads its listed channels; an expired one reads nothing', async (t) => {
   const w = await discordWorld(t, { messages: () => [dmsg(0, 'ana', 'hello')] });
   const items = store();
-  const old = { ...live(items, 'discord', { channels: ['111111111111111111'] }, {}), readLevel: undefined };
+  const old = live(items, 'discord', { channels: ['111111111111111111'] }, grant('part'));
   assert.equal((await discord.sync({ source: old, items, settings: dsettings, ...base(w), now: () => at + 3600_000 })).created, 1);
   const gone = live(items, 'discord', { channels: ['111111111111111111'] }, grant('all', { expiresAt: 1 }));
   w.log.length = 0;
@@ -273,7 +278,7 @@ test('GitHub: at "all" every repository the token sees is read (paginated, archi
   assert.equal(r2.created, 4);
 });
 
-test('GitHub: an expired source and level "none" read nothing; no grant = as before', async (t) => {
+test('GitHub: an expired source and level "none" read nothing; level part reads the listed repositories', async (t) => {
   const w = await githubWorld(t, { 'o/r': [issue(1)] });
   const items = store();
   const cfg = settingsOf({ github: { token: 't' } });
@@ -281,7 +286,7 @@ test('GitHub: an expired source and level "none" read nothing; no grant = as bef
   assert.equal((await github.sync({ source: gone, items, settings: cfg, ...base(w), now: () => NOW })).skipped, 'access expired');
   assert.equal((await github.sync({ source: live(items, 'github', { repos: ['o/r'] }, grant('none')), items, settings: cfg, ...base(w), now: () => NOW })).skipped, 'nothing may be read');
   assert.equal(w.log.length, 0);
-  const old = { ...live(items, 'github', { repos: ['o/r'] }, {}), readLevel: undefined };
+  const old = live(items, 'github', { repos: ['o/r'] }, grant('part'));
   const r = await github.sync({ source: old, items, settings: cfg, ...base(w), now: () => NOW });
   assert.match(items.byExternal(old.id, 'o/r#1').text, /Body of 1/);
   assert.equal(r.created, 1);

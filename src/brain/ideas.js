@@ -5,6 +5,7 @@
 // read it; making it reachable would be a new, explicit grant (see the ADR), not a side effect of this module.
 const crypto = require('node:crypto');
 const { clusters, comparer } = require('./idea-similarity');
+const { neverRead } = require('../connectors/chat');
 
 const ORIGINS = ['typed', 'voice', 'slack', 'meeting'];
 const STATUSES = ['open', 'promoted', 'dropped'];
@@ -23,9 +24,20 @@ const title1 = (t) => String(t).split('\n')[0].slice(0, 80);
 
 class Ideas {
   // embed(texts) -> vectors | null: made on THIS computer or not at all (src/server/app.js); without it, or when it fails, words are compared.
-  // visible(idea) -> bool: an idea taken from a source follows that source's grant: when it may no longer be read, the idea is neither
-  // grouped nor brought back. perDay() -> how many old ideas may be brought back in a day (0 = none).
-  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, visible = () => true, perDay = () => 3, bus = null, tasks = null }) { Object.assign(this, { db, projects, knowledge, now, embed, visible, perDay, bus, tasks }); this.vecs = new Map(); }
+  // access + items: an idea taken from a source follows that source's grant (visible(idea)): when it may no longer be read, or the source's
+  // never-read list names its channel, person or words, the idea is neither grouped nor brought back (docs/adr/0015-idea-groups.md).
+  // perDay() -> how many old ideas may be brought back in a day (0 = none).
+  constructor({ db, projects, knowledge, now = () => Date.now(), embed = null, access, items, perDay = () => 3, bus = null, tasks = null }) {
+    if (!access || !items) throw new Error('Ideas needs access and items (src/access)');
+    Object.assign(this, { db, projects, knowledge, now, embed, access, items, perDay, bus, tasks });
+    this.vecs = new Map();
+  }
+
+  visible(idea) {
+    if (!idea.sourceRef) return true;
+    const s = idea.sourceId && this.items.source(idea.sourceId);
+    return !!s && this.access.may('read.body', 'source', s) && !neverRead(s.filter?.never, { channel: idea.sourceLabel, text: idea.text });
+  }
 
   changed(id) { this.bus?.publish('ideas.changed', { id }); }
 

@@ -7,7 +7,6 @@
 //   gmail.markRead marks threads read
 // Which Google permission each needs is in src/access/gmail-scopes.js; whether the SOURCE may do it is its grant (can(source, 'action.<kind>')).
 const { covers, ACTION_SCOPE } = require('../access/gmail-scopes');
-const { can } = require('../access/grants');
 
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
 const clean = (s) => String(s ?? '').replace(/\r/g, '').trim();

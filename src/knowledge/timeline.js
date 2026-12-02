@@ -7,7 +7,10 @@
 const KIND_LABEL = { email: 'mail', message: 'message', issue: 'issue', document: 'note' };
 
 class Timeline {
-  constructor({ db, notes, entities, items, projects = null, index = null, allow = () => true }) { Object.assign(this, { db, notes, entities, items, projects, index, allow }); }
+  constructor({ db, notes, entities, items, projects = null, index = null, allow = () => true, access }) {
+    if (!access) throw new Error('Timeline needs access (src/access)');
+    Object.assign(this, { db, notes, entities, items, projects, index, allow, access });
+  }
 
   sourceName(id) { return this.items.source(id)?.name || ''; }
 
@@ -16,7 +19,7 @@ class Timeline {
   }
 
   // allowed(sourceId): is this source on (not revoked or expired)?
-  visible(sourceId) { const s = this.items.source(sourceId); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); }
+  visible(sourceId) { return this.access.visible(sourceId); }
 
   person(entityId, { limit = 40 } = {}) {
     const meetings = this.entities.noteIds(entityId).map((nid) => this.notes.get(nid)).filter(Boolean).map((n) => ({ type: 'meeting', id: n.id, title: n.title || '(untitled)', at: n.startedAt || n.createdAt }));

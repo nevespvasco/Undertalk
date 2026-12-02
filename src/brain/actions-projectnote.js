@@ -74,6 +74,7 @@ const HANDLERS = {
   'vault.projectNote': {
     label: 'Obsidian vault',
     provider: 'vault',
+    writes: true,   // changes something outside Undertalk (docs/adr/0011-writes-outside-the-app.md, WRITE_KINDS in src/access/grants.js)
     ready: ({ items }) => items.sources().some((s) => VAULT_KINDS.includes(s.kind) && s.enabled),
     // input: { projectId } to bring the block up to date; { projectId, restore: lines | null } for an undo (null removes the block)
     build({ projectId, restore } = {}, deps) {
@@ -123,6 +124,7 @@ const HANDLERS = {
   'notion.projectNote': {
     label: 'Notion',
     provider: 'notion',
+    writes: true,   // changes something outside Undertalk (docs/adr/0011-writes-outside-the-app.md, WRITE_KINDS in src/access/grants.js)
     ready: ({ settings }) => !!settings.get('notion').token,
     build({ projectId, restore } = {}, deps) {
       const { project, note, source } = needNote(deps, projectId, 'notion');

@@ -8,7 +8,7 @@ const { Tasks, taskRef, groupOf } = require('../src/brain/tasks');
 const { createApp } = require('../src/server/app');
 const { createServer } = require('../src/server/http');
 const path = require('node:path');
-const { tmpDir, ROOT } = require('./helpers');
+const { tmpDir, ROOT, accessFor } = require('./helpers');
 
 const DAY = 86400_000;
 const NOW = new Date(2026, 11, 2, 10, 0, 0).getTime();   // a Wednesday morning
@@ -164,7 +164,6 @@ test('Obsidian adapter: a vault\'s checkbox tasks are listed live, stay private,
   const { ItemStore } = require('../src/items/store');
   const { FolderConnector } = require('../src/connectors/folder');
   const { obsidianAdapter } = require('../src/brain/tasks');
-  const { can } = require('../src/access/grants');
   const root = tmpDir('wb-tasks-vault-');
   fs.mkdirSync(path.join(root, 'P'));
   const file = path.join(root, 'P', 'plan.md');
@@ -174,7 +173,7 @@ test('Obsidian adapter: a vault\'s checkbox tasks are listed live, stay private,
   const st = new ItemStore(db);
   const src = st.addSource({ kind: 'obsidian', name: 'Vault', config: { path: root }, sensitivity: 'private' });
   await new FolderConnector({ source: src, items: st }).scan();
-  const tasks = new Tasks({ db, adapters: [obsidianAdapter({ items: st, can })], now: () => NOW });
+  const tasks = new Tasks({ db, adapters: [obsidianAdapter({ items: st, access: accessFor(db, { items: st }) })], now: () => NOW });
   const open1 = tasks.list();
   assert.deepEqual(open1.map((x) => x.title), ['Call Rui']);
   assert.equal(open1[0].group, 'week');

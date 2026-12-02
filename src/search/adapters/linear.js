@@ -1,7 +1,8 @@
 'use strict';
 // Live search of Linear issues, asked of Linear itself (its searchIssues). When a team is configured (Settings → Linear), only that
 // team's issues are returned: the answer is checked again here by the team's key, because Linear's search spans the whole workspace.
-const { levelOf, blockedReason, neverMatcher } = require('../../connectors/chat');
+const { neverMatcher } = require('../../connectors/chat');
+const { levelOf, blockedReason } = require('../../access/grants');
 const { linearItem } = require('../../connectors/poll');
 
 const readable = (source, now = Date.now()) => !blockedReason(source, now) && ['part', 'all'].includes(levelOf(source));

@@ -25,6 +25,7 @@ const HANDLERS = {
   'vault.checkTask': {
     label: 'Obsidian vault',
     provider: 'vault',
+    writes: true,   // changes something outside Undertalk (docs/adr/0011-writes-outside-the-app.md, WRITE_KINDS in src/access/grants.js)
     ready: ({ items }) => items.sources().some((s) => VAULT_KINDS.includes(s.kind) && s.enabled),
     // input: { itemId, line, done }; expectLine: for an undo, the line as it must be now (the stored copy is older than our own write)
     build({ itemId, line, done, expectLine } = {}, deps) {

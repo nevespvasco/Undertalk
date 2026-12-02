@@ -7,7 +7,6 @@ const { ObsidianVault } = require('./obsidian');
 const { postWebhook } = require('./webhook');
 const { isLanguage } = require('../llm/languages');
 const { toMarkdown } = require('../knowledge/meeting');
-const { can } = require('../access/grants');
 const { ideaToMarkdown, noteName, searchWords } = require('./ideas-export');
 
 const err = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
@@ -62,7 +61,7 @@ class Integrations {
     // a meeting whose source keeps it on this computer is not sent to another service (the 'export' grant). The Obsidian vault too:
     // it is a folder here, but vaults are often synced elsewhere
     const src = app.items?.sourceOfNote?.(noteId);
-    if (src && !can(src, 'export', { item: app.items.forNote?.(noteId) })) throw err('This meeting comes from a source you keep on this computer, so it is not sent to other services. Change what that source allows in Access.', 403, 'local-only');
+    if (src && !app.access.may('export', 'source', src, { item: app.items.forNote?.(noteId) })) throw err('This meeting comes from a source you keep on this computer, so it is not sent to other services. Change what that source allows in Access.', 403, 'local-only');
     const link = (l) => app.knowledge.addLink(noteId, l);
     if (target === 'notion') {
       const c = this.settings.get('notion');
@@ -121,7 +120,7 @@ class Integrations {
     if (!idea.sourceRef && !idea.sourceId) return null;                              // your own words: typed, spoken
     const src = idea.sourceId && this.app.items?.source(idea.sourceId);
     if (!src) return 'its source is gone';
-    if (!can(src, 'export')) return 'it comes from a source you keep on this computer (change what it allows in Access)';
+    if (!this.app.access.may('export', 'source', src)) return 'it comes from a source you keep on this computer (change what it allows in Access)';
     if (!this.app.ideas.visible(idea)) return 'its source no longer allows reading it';
     return null;
   }
@@ -137,7 +136,7 @@ class Integrations {
     const q = searchWords(idea.text);
     ctx.meetings = !q ? [] : app.notes.search(q, 8, { any: true }).map((h) => h.note)
       .filter((n) => (n.startedAt || n.createdAt) < idea.createdAt)
-      .filter((n) => { const s = app.items?.sourceOfNote?.(n.id); return !s || can(s, 'export', { item: app.items.forNote?.(n.id) }); })
+      .filter((n) => { const s = app.items?.sourceOfNote?.(n.id); return !s || app.access.may('export', 'source', s, { item: app.items.forNote?.(n.id) }); })
       .slice(0, 5).map((n) => ({ title: n.title || 'Untitled', startedAt: n.startedAt || n.createdAt }));
     return ctx;
   }
