@@ -77,6 +77,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Connector | Code that scans or watches a source (folder, vault, mail). |
 | Integration | Export or sync path (Notion, Linear, Obsidian, webhooks, calendar). |
 | Action | Proposed side effect (e.g. create a Linear issue) that runs only after Inbox approval. |
+| Chat key | How a Telegram chat is named, the same whatever read it: `u<id>` a person, `g<id>` a basic group, `c<id>` a supergroup or channel. One item per chat key per day. |
 
 ## Engineering process (in this repo)
 

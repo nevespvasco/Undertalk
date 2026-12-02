@@ -56,6 +56,18 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     app.bus.publish('sources.changed', { id: src.id });
     return { source: src.id, ...r };
   });
+  // Telegram Desktop's own export (a folder with result.json, the file, or a ZIP): list its chats to tick (no message text is returned),
+  // then add it as a source with the person's choices. Private by default; nothing is read from a chat that is not ticked.
+  r('POST', '/api/telegram/export/scan', async ({ body }) => {
+    const e = require('../connectors/telegram-export').readExport(String(object(body).path || ''));
+    return { me: e.me, stamp: e.stamp, chats: e.chats.map((c) => ({ key: c.key, type: c.type, name: c.name, messages: c.messages.length, lastAt: c.lastAt })) };
+  });
+  r('POST', '/api/sources/telegram-export', async ({ body }) => {
+    const b = object(body);
+    require('../connectors/telegram-export').readExport(String(b.path || ''));   // refuses what is not an export before anything is added
+    const grant = b.grant && typeof b.grant === 'object' ? object(b.grant) : {};
+    return app.sources.addRemote({ kind: 'telegram', name: String(b.name || 'Telegram export').slice(0, 120), config: { mode: 'export', path: b.path, chats: object(b.chats || {}), autoInclude: object(b.autoInclude || {}), defaults: object(b.defaults || {}) }, grant });
+  });
   // A Google Takeout / any .mbox file on this computer, read in place into a source ('mbox'): the level and the never-read list apply
   r('POST', '/api/sources/mbox', async ({ body }) => {
     const b = object(body);
