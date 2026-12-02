@@ -67,18 +67,31 @@ const NOT_A_PLACE = /:\/\/|\b(zoom|google meet|meet\.google|microsoft teams|team
 // Lowercase, accents off, every run of non-letters a space: "João-Gonçalves" and "joao goncalves" read the same.
 const fold = (s) => ` ${String(s || '').normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 
+// Separators a title starts or ends with once its numbering is gone ("Data Night — ", "| Pricing review").
+const EDGE = new Set([' ', '-', '–', '—', '|', ':', '·', ',', '.']);
+
+// Trims EDGE characters from both ends by walking the string: a regex like /[…]+$/ backtracks quadratically on a long run of
+// separators that does not reach the end, and titles come from other people's invites.
+const trimEdges = (s) => {
+  let a = 0;
+  let b = s.length;
+  while (a < b && EDGE.has(s[a])) a++;
+  while (b > a && EDGE.has(s[b - 1])) b--;
+  return s.slice(a, b);
+};
+
 // "Invitation: Founders Breakfast — Ep. 3 🚀" -> "Founders Breakfast"
 function cleanTitle(title) {
-  let s = String(title || '')
+  const s = String(title || '')
     .replace(/^\s*((updated |new )?invitation|convite( atualizado)?|invitación|einladung|accepted|aceite|reminder|lembrete)\s*:\s*/i, '')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ')
     .replace(/\[[^\]]*\]/g, ' ')
-    .replace(/\(\s*\d+\s*\/\s*\d+\s*\)/g, ' ')
-    .replace(/#\s*\d+\b/g, ' ')
-    .replace(/\b(ep|episode|episódio|epis[oó]dio|vol|volume|part|parte|session|sess[aã]o|edition|edi[cç][aã]o|no|nº|n\.º)\.?\s*\d+\b/giu, ' ')
-    .replace(/\s+/g, ' ').trim();
-  for (let prev = ''; prev !== s;) { prev = s; s = s.replace(/^[\s\-–—|:·,.]+|[\s\-–—|:·,.]+$/g, '').trim(); }
-  return s.replace(/"/g, '');
+    .replace(/\s+/g, ' ')   // one space between words first, so the patterns below need no \s* next to \d+
+    .replace(/\( ?\d+ ?\/ ?\d+ ?\)/g, ' ')
+    .replace(/# ?\d+\b/g, ' ')
+    .replace(/\b(ep|episode|episódio|epis[oó]dio|vol|volume|part|parte|session|sess[aã]o|edition|edi[cç][aã]o|no|nº|n\.º)\.? ?\d+\b/giu, ' ')
+    .replace(/\s+/g, ' ');
+  return trimEdges(s).replace(/"/g, '');
 }
 
 // "Biblioteca Municipal, 3100 Pombal, Portugal" -> "Pombal"; a link or "Zoom" -> ''
