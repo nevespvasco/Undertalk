@@ -127,6 +127,12 @@ const DEFAULTS = {
   autoAsks: true,                // what is asked of me in Slack DMs and mentions and in GitHub comments becomes a suggested task, each with its quote; only with what the access grant lets this AI server read (src/brain/asks.js)
   autoRemote: false,             // what runs by itself after a meeting (enhanced notes when autoSummarize, topics/terms/action items, decisions and commitments) also goes to an AI server that is NOT on this computer; off = only to a server on this computer (what the person starts by hand is not affected; names have their own speakerNamesFromTranscript)
   embeddingModel: '',            // an embedding model on the AI server (e.g. embeddinggemma): search by meaning as well as by words; '' = words only (src/search)
+  // Who answers "Research on the internet" in a meeting's brief (src/search/web.js). Nothing is asked until the button is
+  // clicked: the meeting's title and the attendees' names then go to the chosen provider, never anywhere else.
+  webSearch: {
+    provider: 'duckduckgo',      // duckduckgo (no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
+    braveApiKey: '',             // a secret: masked in the public view, never logged
+  },
   startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list)
   consentPreset: 'general',     // wording of the "this call is recorded" notice: 'general' | 'eu' | 'us' (see src/consent/notice.js)
   secretStorage: 'ask',         // what to do when the keystore is no real protection: 'ask' (keep as is, show a warning) | 'plaintext' (keep them in the clear, on purpose) | 'never' (do not save secrets)
@@ -171,9 +177,9 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
-const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'] };
+const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'] };
 const MASK = '********';
 
 // Apply f to every secret string inside one setting's value (sync or async f), keeping the rest as it is.
@@ -227,6 +233,7 @@ function validate(key, value) {
       else if (p.builtin) { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }   // its address and key are the app's own, not the person's
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
+    if (key === 'webSearch' && !['duckduckgo', 'brave', 'llm'].includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');

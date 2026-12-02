@@ -37,8 +37,13 @@ const SOURCE_WORDS = [
   [/\bdiscord\b/, ['discord', 'discord-export']],
   [/\bnotion\b/, ['notion']],
   [/\blinear\b/, ['linear']],
-  [/\b(documents?|docs|files?|pdfs?|folders?|documentos?|ficheiros?|arquivos?|pastas?)\b/, ['folder']],
+  [/\b(obsidian|vaults?|cofres?)\b/, ['obsidian']],
+  [/\b(documents?|docs|files?|pdfs?|folders?|documentos?|ficheiros?|arquivos?|pastas?)\b/, ['folder', 'obsidian']],   // a vault is a folder of files too
 ];
+// Sources whose pages, notes or issues can be imported as meetings (src/knowledge/importer.js), by name only ("files" names none of them)
+const IMPORTED = [['notion', /\bnotion\b/], ['obsidian', /\b(obsidian|vaults?|cofres?)\b/], ['linear', /\blinear\b/]];
+// -> the import sources a question names ("as minhas notas do Obsidian" -> ['obsidian'])
+const importedKinds = (question) => { const fq = fold(question); return IMPORTED.filter(([, re]) => re.test(fq)).map(([k]) => k); };
 
 // -> [{ kind, id, title, text, at, noteId?, segmentId?, startMs?, key?, uri?, source? }]
 // ws: { notes, knowledge, assertions, projects, items, entities, calendar, mayShare }; scope: from chatScope (when/terms)
@@ -180,19 +185,20 @@ async function workspaceRecords(question, ws = {}, { scope = {}, now = Date.now(
 
 // One line telling the AI what is connected, so a question about e-mail with no e-mail source gets "Gmail is not connected"
 // rather than "I found nothing". -> '' when the question names no kind of source.
-const SOURCE_NAMES = { gmail: 'e-mail (Gmail)', slack: 'Slack', github: 'GitHub', discord: 'Discord', 'discord-export': 'Discord', notion: 'Notion', linear: 'Linear', folder: 'documents from a folder' };
+const SOURCE_NAMES = { gmail: 'e-mail (Gmail)', slack: 'Slack', github: 'GitHub', discord: 'Discord', 'discord-export': 'Discord', notion: 'Notion', linear: 'Linear', obsidian: 'an Obsidian vault', folder: 'documents from a folder' };
 function sourceCoverage(question, ws = {}) {
   const fq = fold(question);
-  const asked = [...new Set(SOURCE_WORDS.filter(([re]) => re.test(fq)).flatMap(([, ks]) => ks))];
+  const asked = SOURCE_WORDS.filter(([re]) => re.test(fq)).map(([, ks]) => ks);
   if (!asked.length || !ws.items?.sources) return '';
   let all = [];
   try { all = ws.items.sources().filter((s) => s.kind !== 'native' && s.enabled !== false); } catch { return ''; }
   const have = all.map((s) => `${s.name || SOURCE_NAMES[s.kind] || s.kind} (${s.items || 0} item${s.items === 1 ? '' : 's'})`);
-  const missing = [...new Set(asked.filter((k) => !all.some((s) => s.kind === k)).map((k) => SOURCE_NAMES[k]))];
+  // a kind of source is missing when none of the kinds it can be is connected ("files": a folder or a vault will do)
+  const missing = [...new Set(asked.filter((ks) => !all.some((s) => ks.includes(s.kind))).map((ks) => SOURCE_NAMES[ks[0]]))];
   return [`Connected sources: ${have.length ? have.join(', ') : 'none besides meetings'}.`,
     missing.length && `Not connected: ${missing.join(', ')}. If the question needs it, say plainly that it is not connected to Undertalk yet and can be added in Integrations; do not pretend to have read it.`].filter(Boolean).join(' ');
 }
 
 const LABEL = { note: 'Meeting', item: 'Document', action: 'Action item', decision: 'Decision', commitment: 'Promise', person: 'Person', project: 'Project', topic: 'Topic', term: 'Glossary term', event: 'Calendar event', dictation: 'Dictation' };
 
-module.exports = { workspaceRecords, sourceCoverage, LABEL, WANTS, fold, named };
+module.exports = { workspaceRecords, sourceCoverage, importedKinds, LABEL, WANTS, fold, named };

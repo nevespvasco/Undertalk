@@ -37,6 +37,11 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     const { path, flavour, name, sensitivity, exclude } = object(body);
     return app.sources.add({ path, flavour, name, sensitivity, exclude: Array.isArray(exclude) ? exclude.map(String) : [], grant });
   });
+  // the Obsidian folder from Settings: one source per vault in it (src/connectors/manager.js addObsidian)
+  r('POST', '/api/sources/obsidian', async ({ body }) => {
+    const b = object(body);
+    return app.sources.addObsidian({ path: b.path, meetingsFolder: typeof b.meetingsFolder === 'string' ? b.meetingsFolder : '', grant: b.grant && typeof b.grant === 'object' ? object(b.grant) : {} });
+  });
   // check a folder before adding it (is it readable, is it an Obsidian vault, how many notes)
   // Discord's own data package (a ZIP): the messages you wrote, one item per channel per day. Private by default.
   r('POST', '/api/sources/discord-export', async ({ req }) => {
@@ -124,8 +129,10 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   // ---- items (the Library's notes and files) ----
   r('GET', '/api/items', async ({ query }) => ({
     total: app.items.count(),
-    items: app.items.list({ sourceId: query.source || undefined, q: query.q || undefined, limit: Math.max(1, Math.min(200, Number(query.limit) || 60)), offset: Math.max(0, Number(query.offset) || 0) }),
+    items: app.items.list({ sourceId: query.source || undefined, folder: query.source && query.folder !== undefined ? String(query.folder) : undefined, q: query.q || undefined, limit: Math.max(1, Math.min(200, Number(query.limit) || 60)), offset: Math.max(0, Number(query.offset) || 0) }),
   }));
+  // the top folders of one folder or vault, with how many notes each holds (Notes & files, per vault)
+  r('GET', '/api/items/folders', async ({ query }) => { source(query.source); return app.items.folders(query.source); });
   // keep one item stricter than its source ('local' / 'ask'), or back to its source's rule (null)
   r('PATCH', '/api/items/:id/reach', async ({ params, body }) => {
     const it = app.items.item(params.id);
@@ -222,11 +229,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/reminders/:id/:state', async ({ params }) => app.reminders.setState(params.id, params.state === 'dismiss' ? 'dismissed' : params.state));
   r('POST', '/api/brief', async ({ body, res }) => {
     const b = object(body);
-    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true });
+    // web: the "Research on the internet" button — only then do the title and names leave the machine (src/search/web.js)
+    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true });
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
-    if (b.narrate && !brief.empty && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
+    if (b.narrate && (!brief.empty || brief.web) && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;
   });
+  // who would answer "Research on the internet" right now (the button's hint; the settings panel's picker)
+  r('GET', '/api/web-search', async () => ({ ...app.webResearch.available(), llmSearch: app.webResearch.llmCanSearch() }));
 
   // ---- rules in plain words: parsed by the AI into a fixed structure, previewed, saved; they can only propose ----
   r('GET', '/api/rules', async () => app.rules.list());

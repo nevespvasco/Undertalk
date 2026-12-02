@@ -272,11 +272,14 @@ class ItemStore {
   }
 
   // Items that are not meetings (the Library's "Notes & files"), newest first. Meetings have their own page.
-  list({ sourceId, q, limit = 100, offset = 0, includeMeetings = false } = {}) {
+  // folder (with sourceId): only the items in that top folder of a folder or vault; '' = the ones at its top, outside any folder.
+  list({ sourceId, folder, q, limit = 100, offset = 0, includeMeetings = false } = {}) {
     const where = ['i.deleted_at IS NULL'];
     const args = [];
     if (!includeMeetings) where.push("i.kind <> 'meeting'");
     if (sourceId) { where.push('i.source_id = ?'); args.push(sourceId); }
+    if (sourceId && folder === '') where.push("instr(i.external_id, '/') = 0");
+    else if (sourceId && folder != null) { const f = `${String(folder).replace(/^\/+|\/+$/g, '')}/`; where.push('substr(i.external_id, 1, ?) = ?'); args.push(f.length, f); }
     const match = ftsQuery(q);
     const sql = match
       ? `SELECT i.*, s.name AS source_name, s.kind AS source_kind, '' AS snip FROM items_fts f JOIN items i ON i.rowid = f.rowid JOIN sources s ON s.id = i.source_id
@@ -284,6 +287,13 @@ class ItemStore {
       : `SELECT i.*, s.name AS source_name, s.kind AS source_kind, '' AS snip FROM items i JOIN sources s ON s.id = i.source_id WHERE ${where.join(' AND ')} ORDER BY i.occurred_at DESC LIMIT ? OFFSET ?`;
     const words = wordsOf(q);
     return this.db.prepare(sql).all(...(match ? [match] : []), ...args, limit, offset).map((r) => ({ ...itemRow(r), text: undefined, preview: r.text.slice(0, 280), snippet: match ? makeSnippet(r.text, words) : '', sourceName: r.source_name, sourceKind: r.source_kind }));
+  }
+
+  // The top folders of a folder or vault source with how many notes each holds: [{ folder, n }], the top of the vault ('') first.
+  folders(sourceId) {
+    return this.db.prepare(`SELECT CASE WHEN instr(external_id, '/') = 0 THEN '' ELSE substr(external_id, 1, instr(external_id, '/') - 1) END AS folder, COUNT(*) AS n
+      FROM items WHERE source_id = ? AND deleted_at IS NULL AND kind <> 'meeting' GROUP BY folder ORDER BY folder = '' DESC, folder COLLATE NOCASE`)
+      .all(sourceId).map((r) => ({ folder: r.folder, n: r.n }));
   }
 
   count({ includeMeetings = false } = {}) {

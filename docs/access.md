@@ -47,7 +47,9 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 
 ## Searching
 
-- **What is kept here** is searched as before (⌘K, the Library, Ask).
+- **What is kept here** is searched as before (⌘K, the Library, Ask). Naming a source in Ask ("my Obsidian notes", "o que há no
+  Notion") brings that source's notes even when its name is not in their text: a vault's files, and the notes imported from it as
+  meetings. Each source's access still decides what may go to the AI server.
 - **Live search** asks the service itself, so older mail is found too. Only sources whose access allows it are asked, only with the
   filter of that source added, and the answers are checked against it again. In ⌘K choose *Search … for “…”*; Ask does it by itself
   when the kept copy has little to say (Settings › `askLiveSearch`) and says so (“Searched Gmail for …”). A result you open is kept for
@@ -56,6 +58,16 @@ withdraws access (a token that expired, a password change), syncing pauses, what
   old one allowed. The access log records that a question went out, never what it was.
 - Not possible: Gmail under “only who and when” (Google refuses searches there), Discord (it has no search), Slack without a user
   token (`search:read`); the Slack DM source (`slack-me`) is never live-searched, Notion beyond titles.
+
+## Internet research
+
+A meeting's brief has **Research on the internet**: the public web is asked about the meeting's title and each person
+coming, so a first meeting with strangers is not an empty page. It runs **only when you click the button** — never
+when a brief opens, never on a schedule — and the button says exactly what will be sent (the title and the names) and
+to whom. The provider is chosen in Settings → AI: DuckDuckGo (no key), Brave Search (your own key, kept as a secret;
+asked for the past month), or your AI server when it can search the web (OpenRouter, xAI, the OpenAI API). What is
+found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
+that a question went out, never the words (ADR 0020).
 
 ## Linking mail to people and meetings
 
@@ -132,7 +144,8 @@ Zoom transcripts have their cards under Integrations.
   permission like the real one.
 - **Not tried against the real services** (Gmail, Slack, GitHub, Discord, Notion, Linear, Outlook, IMAP servers, the platforms'
   transcript APIs): that needs your own accounts. Expect a difference or two the first time; the card of a source says what the
-  service answered.
+  service answered. The same holds for internet research: Brave, DuckDuckGo and the AI servers' search switches are tested against
+  simulated answers, and DuckDuckGo's html page can change shape at any time — a failure shows as a message in the brief, never a crash.
 - **Google's rules:** the Gmail permissions (`metadata`, `readonly`, `compose`, `modify`) are “restricted”. A client left in
   Google's “Testing” mode makes tokens expire after 7 days; publish it (“In production”), and without Google's security review the
   app is unverified and capped at 100 users. That is why you may bring your own client.

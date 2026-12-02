@@ -30,26 +30,31 @@ const ago = (ms) => {
 
 export async function render(main, { alive = () => true } = {}) {
   let draft = { path: '', flavour: 'obsidian', check: null, busy: false, error: '', svc: null };
+  let vaultInfo;   // the Obsidian folder from Settings, looked at once: which vaults it holds (null when it cannot be read)
   const draw = async () => {
+    const vault = S.settings?.obsidian?.vaultPath;
+    if (vault && vaultInfo === undefined) vaultInfo = await api('POST', '/api/sources/check', { path: vault, flavour: 'obsidian' }).catch(() => null);
     const [sources, services] = await Promise.all([api('GET', '/api/sources'), api('GET', '/api/services').catch(() => [])]);
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
     main._sources = sources;
     const folders = sources.filter((s) => !s.config?.imported);
     const meetings = sources.filter((s) => s.config?.imported && s.items);
-    const vault = S.settings?.obsidian?.vaultPath;
-    const vaultTaken = vault && folders.some((s) => s.config.path === vault);
+    const vaults = vaultInfo?.vaults || [];
+    const vaultTaken = vault && (vaults.length ? vaults.every((v) => folders.some((s) => s.config.path === v.path)) : folders.some((s) => [vault, vaultInfo?.path].includes(s.config.path)));
     main.innerHTML = `<div class="page">
       <div class="page-head"><div><div class="h1row"><h1>${t('Folders & vaults')}</h1>${tip(t('Where Undertalk reads from, besides what you record. Your files stay exactly where they are: only their path, a fingerprint and the text (so you can search them) are kept here. Nothing is ever written to them.'))}</div><div class="sub">${t('Where Undertalk reads from, besides what you record. Nothing is written to your files.')}</div></div></div>
       <section class="panel mb">
         <div class="panel-head"><h3>${icon('folder')} ${t('Add notes from this computer')} ${tip(t('Markdown, text and PDF files are read. Folders named like .obsidian or .git are skipped, and so are meetings that Undertalk itself wrote into the vault.'))}</h3></div>
-        ${vault && !vaultTaken ? `<div class="banner mb">${icon('book')}<div class="grow"><b>${t('Your Obsidian vault')}</b><div class="small muted">${esc(vault)}</div></div><button class="btn sm primary" data-act="use-vault">${t('Read its notes')}</button></div>` : ''}
+        ${vault && !vaultTaken ? (vaults.length
+          ? `<div class="banner mb">${icon('book')}<div class="grow"><b>${t('Your Obsidian folder holds {n} vaults', { n: vaults.length })}</b><div class="small muted">${vaults.map((v) => `${esc(v.name)} (${t('{n} notes', { n: v.files })})`).join(' · ')}</div><div class="xsmall muted">${esc(vault)}</div></div><button class="btn sm primary" data-act="use-vault">${t('Read each vault')}</button></div>`
+          : `<div class="banner mb">${icon('book')}<div class="grow"><b>${t('Your Obsidian vault')}</b><div class="small muted">${esc(vault)}</div></div><button class="btn sm primary" data-act="use-vault">${t('Read its notes')}</button></div>`) : ''}
         <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end">
           <div class="field grow" style="min-width:260px;margin:0"><label for="src-path">${t('Folder')}</label><input id="src-path" value="${esc(draft.path)}" placeholder="/home/you/Documents/Notes" autocomplete="off" spellcheck="false"></div>
           <div class="field" style="margin:0"><label for="src-kind">${t('It is')}</label><select id="src-kind"><option value="obsidian" ${draft.flavour === 'obsidian' ? 'selected' : ''}>${t('An Obsidian vault')}</option><option value="folder" ${draft.flavour === 'folder' ? 'selected' : ''}>${t('A plain folder')}</option></select></div>
           <button class="btn" data-act="check" ${draft.busy ? 'disabled' : ''}>${t('Check')}</button>
           <button class="btn primary" data-act="add" ${draft.check?.ok ? '' : 'disabled'}>${icon('plus', 'sm')} ${t('Add')}</button>
         </div>
-        ${draft.check?.ok ? `<div class="small mt-s" style="color:var(--ok)">${icon('ok', 'sm')} ${t('{n} notes and files can be read here.', { n: draft.check.files })}${draft.check.isVault && draft.flavour !== 'obsidian' ? ` ${t('This looks like an Obsidian vault.')}` : ''}</div>` : ''}
+        ${draft.check?.ok ? `<div class="small mt-s" style="color:var(--ok)">${icon('ok', 'sm')} ${t('{n} notes and files can be read here.', { n: draft.check.files })}${draft.check.isVault && draft.flavour !== 'obsidian' ? ` ${t('This looks like an Obsidian vault.')}` : ''}${draft.check.vaults?.length && draft.flavour === 'obsidian' ? ` ${t('It holds {n} vaults ({names}); each is added on its own.', { n: draft.check.vaults.length, names: draft.check.vaults.map((v) => v.name).join(', ') })}` : ''}</div>` : ''}
         ${draft.error ? `<div class="small mt-s" style="color:var(--danger)">${icon('alert', 'sm')} ${esc(draft.error)}</div>` : ''}
       </section>
       <section class="panel mb"><div class="panel-head"><h3>${icon('plug')} ${t('Connect a service')} ${tip(t('Mail and chat are private by default: only an AI on this computer may ever read them. For each one you choose what may be read and what it may propose to do; the keys stay on this computer.'))}</h3></div>
@@ -229,10 +234,11 @@ export async function render(main, { alive = () => true } = {}) {
         try { draft.check = await api('POST', '/api/sources/check', { path: draft.path.trim(), flavour: draft.flavour }); } catch (err) { draft.check = null; draft.error = err.message; }
         draft.busy = false; await draw();
       } else if (b.dataset.act === 'add') {
-        await api('POST', '/api/sources', { path: draft.path.trim(), flavour: draft.flavour });
+        if (draft.flavour === 'obsidian' && draft.check?.vaults?.length) await api('POST', '/api/sources/obsidian', { path: draft.path.trim() });
+        else await api('POST', '/api/sources', { path: draft.path.trim(), flavour: draft.flavour });
         draft = { path: '', flavour: draft.flavour, check: null, busy: false, error: '' }; done(t('Added. Reading the notes…')); await draw();
       } else if (b.dataset.act === 'use-vault') {
-        await api('POST', '/api/sources', { path: S.settings.obsidian.vaultPath, flavour: 'obsidian', exclude: S.settings.obsidian.folder ? [S.settings.obsidian.folder] : [] });
+        await api('POST', '/api/sources/obsidian', { path: S.settings.obsidian.vaultPath, meetingsFolder: S.settings.obsidian.folder || '' });
         done(t('Added. Reading the notes…')); await draw();
       } else if (b.dataset.act === 'mbox-add') {
         const path = $('#mbox-path', main).value.trim(), msg = $('#mbox-msg', main);

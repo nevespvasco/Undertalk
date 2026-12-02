@@ -42,3 +42,21 @@ test('workspace records: decisions, promises, projects, people and latest mail f
   const local = JSON.stringify(llm.requests);
   assert.ok(local.includes('SECRETCO') && local.includes('MAILSECRET'), 'a local server may read them (this proves the test could see them)');
 });
+
+test('notes imported from Obsidian and kept on this computer stay out for a remote AI when the question names Obsidian', async (t) => {
+  const dataDir = tmpDir('wb-askobs-');
+  const app = createApp({ dataDir, platform: fakePlatform(), version: 'test' });
+  t.after(() => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  await app.ready; await app.runner.stop();
+  const n = app.importer.importMarkdown('VAULTSECRET salary review notes', { title: 'Private journal', source: 'obsidian', sourceRef: 'journal.md' });
+  app.items.setGrant(app.items.sourceOfNote(n.id).id, { aiReach: 'local' });
+  const llm = await startFakeLlm(() => 'ok');
+  t.after(() => llm.close());
+  app.settings.update({ llm: { ...app.settings.get('llm'), baseUrl: remote(llm.url), model: 'fake-model' } });
+  await app.ai.chat(null, 'Resume as minhas notas do Obsidian');
+  assert.ok(!JSON.stringify(llm.requests).includes('VAULTSECRET'), 'nothing from the local-only import');
+  llm.requests.length = 0;
+  app.settings.update({ llm: { ...app.settings.get('llm'), baseUrl: llm.url } });
+  await app.ai.chat(null, 'Resume as minhas notas do Obsidian');
+  assert.ok(JSON.stringify(llm.requests).includes('VAULTSECRET'), 'a local server may read it (this proves the test could see it)');
+});

@@ -59,6 +59,7 @@ export async function render(main, { alive = () => true } = {}) {
         <label class="row between"><span class="small">${t('Write my ideas into the vault')} ${tip(t('Off by default. One note per idea, in the folder below, with links to its project, topic and person. An idea from a source you keep on this computer is not written until that source allows it.'))}</span>${switchEl('o-ideas', s.obsidian.ideasExport)}</label>
         ${field('o-ideas-folder', t('Folder for ideas'), `<input id="o-ideas-folder" value="${esc(s.obsidian.ideasFolder || '')}" placeholder="Ideas">`, t('A folder inside the vault. Nothing is written until you choose one.'))}
         <label class="row between"><span class="small">${t('Keep my ideas up to date')} ${tip(t('Your own ideas (typed or spoken) are written, and rewritten when you change them. Ideas taken from Slack or meetings are only written when you export them yourself.'))}</span>${switchEl('o-ideas-auto', s.obsidian.ideasAuto)}</label>
+        ${ints.obsidian.configured ? `<div class="banner small">${icon('info')}<div class="grow">${t('This writes into your vault. To see your notes here, read them: each vault in this folder shows in Notes & files.')}</div><button class="btn sm primary" data-act="o-read">${icon('book', 'sm')} ${t('Read my notes')}</button></div>` : ''}
         <div class="row"><button class="btn primary" data-act="o-save">${t('Save & test')}</button>${ints.obsidian.configured ? `<button class="btn" data-act="import-obsidian">${icon('download', 'sm')} ${t('Import notes')}</button><button class="btn" data-act="o-all">${icon('upload', 'sm')} ${t('Export all meetings')}</button>` : ''}<span class="small" id="o-status"></span></div>`),
 
       item('calls', 'discord-rpc', '#5865f2', 'users', t('Discord, without a bot'), ints.discordRpc.configured ? (ints.discordRpc.enabled ? rpcLabel(ints.discordRpc) : t('Set up — switched off')) : t('Know who is in your Discord call and who speaks, with nobody joining'), ints.discordRpc.configured && ints.discordRpc.enabled, `
@@ -311,6 +312,13 @@ function bind(main, ints) {
         const r = await api('POST', '/api/integrations/obsidian/test');
         status('#o-status', true, `${r.isVault ? t('Obsidian vault') : t('Folder (no .obsidian found)')} · ${r.notes} ${t('notes')}`);
         setTimeout(() => redraw(), 1200);
+      } else if (a === 'o-read') {
+        b.disabled = true;
+        const r = await api('POST', '/api/sources/obsidian', { path: S.settings.obsidian.vaultPath, meetingsFolder: S.settings.obsidian.folder || '' });
+        const names = [...r.added, ...r.already].map((s) => s.name).join(', ');
+        status('#o-status', true, r.added.length ? t('Reading {names}. They show in Notes & files.', { names }) : t('Already read: {names}.', { names }));
+        b.disabled = false;
+        window.dispatchEvent(new Event('wb:refresh'));
       } else if (a === 'o-all') {
         if (!(await confirmDialog(t('Write every meeting into your Obsidian vault? Existing exports are updated in place.'), { ok: t('Export'), danger: false }))) return;
         const ids = (await api('GET', '/api/meetings?limit=5000')).map((n) => n.id);

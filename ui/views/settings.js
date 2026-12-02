@@ -326,6 +326,8 @@ const SECTION = {
   },
   async ai() {
     const l = S.settings.llm;
+    const ws = S.settings.webSearch;
+    const wsAvail = await api('GET', '/api/web-search').catch(() => null);   // can the AI server search the web? who answers today?
     llmProviders = (await api('GET', '/api/llm/providers').catch(() => ({ providers: [] }))).providers;
     const cur = llmProviders.find((p) => p.id === l.provider) || llmProviders[0] || { id: 'ollama', group: 'local', kind: 'http' };
     const optgroup = (label, group) => `<optgroup label="${esc(label)}">${llmProviders.filter((p) => p.group === group).map((p) => `<option value="${esc(p.id)}" ${p.id === cur.id ? 'selected' : ''}>${esc(p.id === 'ollama' ? `Ollama (${t('local')})` : p.id === 'openai' ? t('OpenAI-compatible server') : p.id === 'builtin' ? t('Built-in (on this computer)') : p.name)}${p.kind === 'cli' && !p.installed ? ` — ${t('not installed')}` : ''}</option>`).join('')}</optgroup>`;
@@ -356,7 +358,15 @@ const SECTION = {
       <section class="panel"><div class="panel-head"><h3>${t('Search by meaning')} ${tip(t('Name an embedding model and search finds notes by what they mean, not only by the words in them. For Ollama: pull one (for example embeddinggemma or qwen3-embedding) and type its name. Leave it empty to search by words only. Your notes are sent to this server to be turned into numbers, so private folders are only used when the server is on this computer.'))}</h3><span class="badge" id="ix-state"></span></div>
         ${field('llm-embed', t('Embedding model'), `<input id="llm-embed" value="${esc(S.settings.embeddingModel || '')}" placeholder="embeddinggemma" autocomplete="off" spellcheck="false">`)}
         ${togTip('set-rerank', S.settings.rerank, t('Let the AI order the excerpts'), t('For each question, the AI server rates which excerpts answer it best before they are used. One extra request per question; it only changes the order.'))}
-        <div class="small muted" id="ix-detail"></div></section>`;
+        <div class="small muted" id="ix-detail"></div></section>
+      <section class="panel"><div class="panel-head"><h3>${t('Internet research')} ${tip(t('Before a meeting, its brief can look the meeting and the people coming up on the public web (“Research on the internet”). Nothing is ever searched by itself: it happens only when you click the button in a brief, and only the meeting’s title and the people’s names are sent to the provider chosen here. What is found is shown, never kept.'))}</h3></div>
+        ${rowTip(t('Provider'), t('DuckDuckGo needs no key. Brave Search uses your own key (brave.com/search/api). Your AI server answers only if it can search the web (OpenRouter, xAI or the OpenAI API).'), `<select id="ws-provider">
+          <option value="duckduckgo" ${ws.provider === 'duckduckgo' ? 'selected' : ''}>${t('DuckDuckGo (no key needed)')}</option>
+          <option value="brave" ${ws.provider === 'brave' ? 'selected' : ''}>Brave Search</option>
+          <option value="llm" ${ws.provider === 'llm' ? 'selected' : ''} ${wsAvail && !wsAvail.llmSearch ? 'disabled' : ''}>${t('My AI server')}</option>
+        </select>`)}
+        ${ws.provider === 'brave' ? field('ws-key', t('Brave Search API key'), `<input type="password" id="ws-key" value="${esc(ws.braveApiKey)}" autocomplete="off">`) : ''}
+        ${ws.provider === 'llm' && wsAvail && !wsAvail.ok ? `<div class="xsmall muted">${esc(wsAvail.reason || '')}</div>` : ''}</section>`;
   },
   // Translation (src/llm/translate.js): off until switched on. The languages chosen are the ones a meeting offers, in this order; the
   // first is the one live translation uses. Everything goes through the AI server set up above.
@@ -460,6 +470,7 @@ function bind(main, sec, body) {
     'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-asks': (v) => ({ autoAsks: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
     'dg-enabled': (v) => ({ digest: { enabled: v } }), 'dg-time': (v) => ({ digest: { time: v } }), 'dg-wrap': (v) => ({ digest: { wrap: v } }), 'dg-wraptime': (v) => ({ digest: { wrapTime: v } }), 'dg-weekdays': (v) => ({ digest: { weekdaysOnly: v } }), 'dg-obsidian': (v) => ({ digest: { obsidian: v } }), 'dg-note': (v) => ({ digest: { dailyNote: String(v).trim() || 'YYYY-MM-DD' } }), 'dg-slack': (v) => ({ digest: { slack: v } }), 'dg-slackuser': (v) => ({ digest: { slackUser: String(v).trim() } }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
+    'ws-provider': (v) => ({ webSearch: { provider: v } }), 'ws-key': (v) => ({ webSearch: { braveApiKey: String(v).trim() } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
     'as-enabled': (v) => ({ assistant: { enabled: v } }), 'as-mode': (v) => ({ assistant: { mode: v } }), 'as-trigger': (v) => ({ assistant: { trigger: v } }), 'as-reveal': (v) => ({ assistant: { revealMs: Number(v) } }),
     'as-words': (v) => ({ assistant: { words: Number(v) } }), 'as-lang': (v) => ({ assistant: { language: v } }), 'as-summary': (v) => ({ assistant: { liveSummaryMin: Number(v) } }), 'as-terms': (v) => ({ assistant: { termCards: v } }), 'as-remote': (v) => ({ assistant: { allowRemote: v } }),
@@ -476,7 +487,7 @@ function bind(main, sec, body) {
       if (e.target.id === 'set-collapsed') { document.getElementById('app')?.classList.toggle('collapsed', !!S.settings.sidebarCollapsed); done(t('Saved')); }   // a class on the app: no reload needed
       else if (['set-lang', 'set-speakers'].includes(e.target.id)) location.reload();
       else if (e.target.id.startsWith('mc-')) { S.state = await api('GET', '/api/state'); await rerender(); }   // what is used now follows what was chosen
-      else if (e.target.id.startsWith('tr-') || ['tp-enabled', 'tp-scroll'].includes(e.target.id)) await rerender();   // what shows depends on these   // the list of languages, and what shows when translation is on
+      else if (e.target.id.startsWith('tr-') || ['tp-enabled', 'tp-scroll', 'ws-provider'].includes(e.target.id)) await rerender();   // what shows depends on these   // the list of languages, and what shows when translation is on
       else done(t('Saved'));
     } catch (err) { fail(err); }
   });
