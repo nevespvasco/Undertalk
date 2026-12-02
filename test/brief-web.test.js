@@ -1,6 +1,6 @@
 'use strict';
-// The brief's "From the internet" section (ui/brief-web.js): what it says when the search worked, found nothing, or
-// could not ask at all. A search that never got an answer must not read as "nothing found" or "found by".
+// The brief's web card (ui/brief-web.js): the searches before they go out, and what it says when the search worked, found
+// nothing, or could not ask at all. A search that never got an answer must not read as "nothing found" or "found by".
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -14,63 +14,83 @@ const icon = (name) => `<i data-icon="${name}"></i>`;
 const MEETING = 'Pombal AI Talks #1';
 const h = { t, esc, safeUrl, icon, label: 'DuckDuckGo', meeting: MEETING };
 const HELD = 'DuckDuckGo is holding back automated questions right now (HTTP 202).';
+const QM = '"Pombal AI Talks" 2026';
+const QA = '"Ana Silva" acme.pt';
 
-test('brief web: every question failed the same way → one warning with the reason once, a retry and the settings', async () => {
+test('brief web: every search failed the same way → one warning with the reason once, retry, edit and settings', async () => {
   const { webSection } = await load();
-  const html = webSection({ provider: 'duckduckgo', asked: 2, results: [], errors: [{ who: MEETING, error: HELD }, { who: 'Ana', error: HELD }] }, h);
-  assert.doesNotMatch(html, /Nothing turned up|Nothing found/, 'the web was never asked, so it cannot have found nothing');
-  assert.doesNotMatch(html, /Searched with|Found by/, 'nothing was searched, so nothing is credited to anyone');
+  const html = webSection({ provider: 'duckduckgo', asked: 2, results: [], errors: [{ who: MEETING, q: QM, error: HELD }, { who: 'Ana', q: QA, error: HELD }] }, h);
+  assert.doesNotMatch(html, /Nothing about this|Nothing turned up/, 'the web was never asked, so it cannot have found nothing');
+  assert.doesNotMatch(html, /Searched with/, 'nothing was searched, so nothing is credited to anyone');
   assert.equal(html.match(/holding back/g).length, 1, 'the same reason is said once');
   assert.match(html, /class="banner warn web-problem"/);
   assert.match(html, /Could not search the web/);
   assert.match(html, /data-web-retry/);
+  assert.match(html, /data-web-edit/);
   assert.match(html, /data-web-settings/);
 });
 
-test('brief web: every question failed in different ways → one line per reason, naming who (the meeting as "this meeting")', async () => {
+test('brief web: every search failed in different ways → one line per reason, naming who (the meeting as "This meeting")', async () => {
   const { webSection } = await load();
-  const html = webSection({ asked: 2, results: [], errors: [{ who: MEETING, error: 'timeout' }, { who: 'Ana', error: HELD }] }, h);
-  assert.doesNotMatch(html, /Nothing turned up|Searched with/);
-  assert.match(html, /this meeting: timeout/);
+  const html = webSection({ asked: 2, results: [], errors: [{ who: MEETING, q: QM, error: 'timeout' }, { who: 'Ana', q: QA, error: HELD }] }, h);
+  assert.doesNotMatch(html, /Nothing about this|Searched with/);
+  assert.match(html, /This meeting: timeout/);
   assert.match(html, /Ana: DuckDuckGo/);
 });
 
-test('brief web: some answered with nothing, some failed → "nothing turned up", the failures grouped with a retry', async () => {
+test('brief web: some answered with nothing, some failed → each search says which, the failures once with a retry', async () => {
   const { webSection } = await load();
-  const html = webSection({ asked: 3, results: [], errors: [{ who: 'Rui', error: HELD }, { who: 'Ana', error: HELD }] }, h);
-  assert.match(html, /Nothing turned up on the public web/);
+  const html = webSection({ asked: 3, queries: [{ who: MEETING, q: QM }, { who: 'Rui', q: '"Rui"' }, { who: 'Ana', q: QA }], results: [],
+    errors: [{ who: 'Rui', q: '"Rui"', error: HELD }, { who: 'Ana', q: QA, error: HELD }] }, h);
+  assert.match(html, /This meeting[\s\S]*Nothing about this on the public web/);
   assert.match(html, /Some searches did not go through/);
   assert.match(html, /Rui, Ana: DuckDuckGo/);
+  assert.match(html, /Not searched: the service did not answer/);
   assert.match(html, /data-web-retry/);
   assert.match(html, /Searched with DuckDuckGo\./);
   assert.doesNotMatch(html, /nothing is kept/, 'nothing was found, so there is nothing to not keep');
 });
 
-test('brief web: results are grouped under who they are about, each a row with the site and the snippet', async () => {
+test('brief web: results are grouped by search, each showing the exact words sent, then the site and the snippet', async () => {
   const { webSection } = await load();
-  const html = webSection({ asked: 2, results: [
-    { title: 'Talk', uri: 'https://www.pombal.example/t', snippet: 'A meetup.', who: MEETING },
-    { title: 'Ana Silva', uri: 'https://conf.example/ana', snippet: '', who: 'Ana' },
+  const html = webSection({ asked: 2, queries: [{ who: MEETING, q: QM }, { who: 'Ana', q: QA }], results: [
+    { title: 'Talk', uri: 'https://www.pombal.example/t', snippet: 'A meetup.', who: MEETING, q: QM },
+    { title: 'Ana Silva', uri: 'https://conf.example/ana', snippet: '', who: 'Ana', q: QA },
   ], errors: [] }, h);
-  assert.match(html, /About this meeting[\s\S]*href="https:\/\/www\.pombal\.example\/t"[\s\S]*About Ana[\s\S]*href="https:\/\/conf\.example\/ana"/, 'the meeting first, then each person');
+  assert.match(html, /This meeting[\s\S]*&quot;Pombal AI Talks&quot; 2026[\s\S]*href="https:\/\/www\.pombal\.example\/t"[\s\S]*Ana[\s\S]*&quot;Ana Silva&quot; acme\.pt[\s\S]*href="https:\/\/conf\.example\/ana"/, 'the meeting first, then each person, each with its words');
   assert.match(html, /<span class="web-host">pombal\.example<\/span> · A meetup\./, 'the site, without www, before the snippet');
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
   assert.match(html, /Searched with DuckDuckGo\. Links open in your browser; nothing is kept\./);
-  assert.doesNotMatch(html, /web-problem|Nothing turned up/);
+  assert.doesNotMatch(html, /web-problem|Nothing about this/);
+});
+
+test('brief web: results that do not mention the quoted words are left out behind a count, and shown on request', async () => {
+  const { webSection } = await load();
+  const web = { asked: 1, queries: [{ who: MEETING, q: QM }], results: [], hidden: [
+    { title: 'What Happened to the China-US AI Talks?', uri: 'https://thediplomat.example/a', snippet: '', who: MEETING, q: QM },
+    { title: 'COP31', uri: 'https://news.example/b', snippet: '', who: MEETING, q: QM },
+  ], errors: [] };
+  const closed = webSection(web, h);
+  assert.match(closed, /2 results that do not mention “Pombal AI Talks” were left out · Show/);
+  assert.match(closed, /Nothing about this on the public web/);
+  assert.doesNotMatch(closed, /thediplomat/, 'hidden until asked');
+  const shown = webSection(web, { ...h, showHidden: true });
+  assert.match(shown, /class="web-hit off"[^>]*href="https:\/\/thediplomat\.example\/a"|href="https:\/\/thediplomat\.example\/a"/);
+  assert.match(shown, /· Hide/);
 });
 
 test('brief web: results and a failure → both, the failure as a warning with a retry', async () => {
   const { webSection } = await load();
-  const html = webSection({ asked: 2, results: [{ title: 'Talk', uri: 'https://x.example/t', snippet: 's', who: MEETING }], errors: [{ who: 'Ana', error: 'timeout' }] }, h);
+  const html = webSection({ asked: 2, results: [{ title: 'Talk', uri: 'https://x.example/t', snippet: 's', who: MEETING, q: QM }], errors: [{ who: 'Ana', q: QA, error: 'timeout' }] }, h);
   assert.match(html, /href="https:\/\/x\.example\/t"/);
   assert.match(html, /Some searches did not go through[\s\S]*Ana: timeout/);
 });
 
 test('brief web: what came from the web is escaped, and a link that is not http(s) never becomes one', async () => {
   const { webSection } = await load();
-  const html = webSection({ asked: 1, results: [{ title: '<b>x</b>', uri: 'javascript:alert(1)', snippet: '<img src=x>', who: '<Ana>' }], errors: [] }, h);
-  assert.doesNotMatch(html, /<b>x<\/b>|<img|javascript:|<Ana>/);
-  assert.match(html, /About &lt;Ana&gt;/);
+  const html = webSection({ asked: 1, results: [{ title: '<b>x</b>', uri: 'javascript:alert(1)', snippet: '<img src=x>', who: '<Ana>', q: '<q>' }], errors: [] }, h);
+  assert.doesNotMatch(html, /<b>x<\/b>|<img|javascript:|<Ana>|<q>/);
+  assert.match(html, /&lt;Ana&gt;/);
 });
 
 test('brief web: the provider was not available → its reason in a warning, with the settings', async () => {
@@ -84,16 +104,16 @@ test('brief web: the provider was not available → its reason in a warning, wit
 test('brief web: an older answer without "asked" and only failures is still read as "could not search"', async () => {
   const { webSection } = await load();
   const html = webSection({ results: [], errors: [{ who: 'T', error: HELD }] }, h);
-  assert.doesNotMatch(html, /Nothing turned up|Searched with/);
+  assert.doesNotMatch(html, /Nothing about this|Searched with/);
   assert.match(html, /Could not search the web/);
 });
 
-test('brief web: questions Wikipedia answered for the chosen service are not "could not search"; the note says so once', async () => {
+test('brief web: searches Wikipedia answered for the chosen service are not "could not search"; the note says so once', async () => {
   const { webSection } = await load();
   const html = webSection({ provider: 'duckduckgo', asked: 2, fallback: 'Wikipedia', results: [
-    { title: 'Pombal', uri: 'https://en.wikipedia.org/wiki/Pombal', snippet: 'town', who: MEETING, via: 'Wikipedia' },
-  ], errors: [{ who: MEETING, error: HELD, fallback: true }, { who: 'Ana', error: HELD, fallback: true }] }, h);
-  assert.doesNotMatch(html, /Could not search the web|Some searches did not go through/);
+    { title: 'Pombal', uri: 'https://en.wikipedia.org/wiki/Pombal', snippet: 'town', who: MEETING, q: QM, via: 'Wikipedia' },
+  ], errors: [{ who: MEETING, q: QM, error: HELD, fallback: true }, { who: 'Ana', q: QA, error: HELD, fallback: true }] }, h);
+  assert.doesNotMatch(html, /Could not search the web|Some searches did not go through|Not searched/);
   assert.equal(html.match(/holding back/g).length, 1, 'the reason once');
   assert.match(html, /DuckDuckGo did not answer, so Wikipedia was asked instead\./);
   assert.match(html, /data-web-retry/, 'DuckDuckGo can still be tried again');
@@ -103,16 +123,45 @@ test('brief web: questions Wikipedia answered for the chosen service are not "co
 test('brief web: some from the chosen service, some from Wikipedia → both credited', async () => {
   const { webSection } = await load();
   const html = webSection({ provider: 'duckduckgo', asked: 2, fallback: 'Wikipedia', results: [
-    { title: 'Talk', uri: 'https://pombal.example/t', snippet: '', who: MEETING },
-    { title: 'Ana', uri: 'https://en.wikipedia.org/wiki/Ana', snippet: '', who: 'Ana', via: 'Wikipedia' },
-  ], errors: [{ who: 'Ana', error: HELD, fallback: true }] }, h);
+    { title: 'Talk', uri: 'https://pombal.example/t', snippet: '', who: MEETING, q: QM },
+    { title: 'Ana', uri: 'https://en.wikipedia.org/wiki/Ana', snippet: '', who: 'Ana', q: QA, via: 'Wikipedia' },
+  ], errors: [{ who: 'Ana', q: QA, error: HELD, fallback: true }] }, h);
   assert.match(html, /Searched with DuckDuckGo and Wikipedia\./);
 });
 
-test('brief web: Wikipedia answered with nothing → "nothing turned up", not a failure', async () => {
+test('brief web: Wikipedia answered with nothing → "nothing about this", not a failure', async () => {
   const { webSection } = await load();
-  const html = webSection({ provider: 'duckduckgo', asked: 1, fallback: 'Wikipedia', results: [], errors: [{ who: MEETING, error: HELD, fallback: true }] }, h);
+  const html = webSection({ provider: 'duckduckgo', asked: 1, fallback: 'Wikipedia', queries: [{ who: MEETING, q: QM }], results: [], errors: [{ who: MEETING, q: QM, error: HELD, fallback: true }] }, h);
   assert.doesNotMatch(html, /Could not search the web/);
-  assert.match(html, /Nothing turned up on the public web/);
+  assert.match(html, /Nothing about this on the public web/);
   assert.match(html, /Searched with Wikipedia\./);
+});
+
+// ---- the composer: what will be searched, shown and editable before anything is sent ----
+
+test('brief web composer: one row per search with its tick, who and the words in a field; says where it goes and when', async () => {
+  const { webComposer } = await load();
+  const html = webComposer([
+    { id: 'meeting', who: MEETING, q: QM, on: true },
+    { id: 'p1', who: 'Ana Silva', q: QA, on: true },
+    { id: 'p2', who: 'jsmith', q: 'jsmith corp.example', on: false, why: 'Only an email address: too vague to search on its own.' },
+  ], { ...h, fallback: 'Wikipedia' });
+  assert.equal(html.match(/data-wq-on=/g).length, 3);
+  assert.match(html, /data-wq-on="0" checked/);
+  assert.doesNotMatch(html, /data-wq-on="2" checked/, 'an email alone is not ticked');
+  assert.match(html, /This meeting[\s\S]*value="&quot;Pombal AI Talks&quot; 2026"/);
+  assert.match(html, /too vague/);
+  assert.match(html, /Sent to DuckDuckGo only when you press Search\. Nothing is kept\. If it does not answer, Wikipedia is asked instead\./);
+  assert.match(html, /data-web-go >[\s\S]*Search \(2\)/, 'the button counts the ticked searches');
+  assert.match(html, /data-wq-add/);
+  assert.doesNotMatch(html, /data-wq-del/, 'suggested searches are unticked, not removed');
+});
+
+test('brief web composer: nothing ticked → Search is disabled; an added search can be removed; what you typed is escaped', async () => {
+  const { webComposer } = await load();
+  const html = webComposer([{ id: 'a', who: '', q: '"><script>', on: false, added: true }], h);
+  assert.match(html, /data-web-go disabled/);
+  assert.match(html, /data-wq-del="0"/);
+  assert.match(html, /Your search/);
+  assert.doesNotMatch(html, /"><script>/);
 });

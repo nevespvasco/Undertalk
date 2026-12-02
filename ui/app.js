@@ -315,7 +315,7 @@ function connectEvents() {
       bump(); if (d.noteId) go(`#/note/${d.noteId}`);
     },
     'meeting.autostart-failed': (d) => fail(d.message),
-    'meeting.starting': (d) => { if (!S.rec.active && S.settings.captureCalendar === 'off') S.startingToast = toast(t('“{title}” is starting', { title: d.event.summary }), { iconName: 'calendar', timeout: 0, actions: [{ label: t('Take notes'), primary: true, run: () => takeNotesFor({ title: d.event.summary, uid: d.event.uid, start: d.event.start, attendees: d.event.attendees, url: d.event.url }, { record: true }) }, { label: t('Prepare'), keep: false, run: () => openBrief({ title: d.event.summary, start: d.event.start, attendees: d.event.attendees }) }, { label: t('Dismiss'), run: () => {} }] }); },
+    'meeting.starting': (d) => { if (!S.rec.active && S.settings.captureCalendar === 'off') S.startingToast = toast(t('“{title}” is starting', { title: d.event.summary }), { iconName: 'calendar', timeout: 0, actions: [{ label: t('Take notes'), primary: true, run: () => takeNotesFor({ title: d.event.summary, uid: d.event.uid, start: d.event.start, attendees: d.event.attendees, url: d.event.url }, { record: true }) }, { label: t('Prepare'), keep: false, run: () => openBrief({ title: d.event.summary, start: d.event.start, location: d.event.location || '', attendees: d.event.attendees }) }, { label: t('Dismiss'), run: () => {} }] }); },
     'model.installed': async () => { S.state = await api('GET', '/api/state'); S.models = await api('GET', '/api/models'); },
     'model.measure-done': async () => { S.state = await api('GET', '/api/state'); S.models = await api('GET', '/api/models'); },
     'model.error': (d) => fail(d.message),

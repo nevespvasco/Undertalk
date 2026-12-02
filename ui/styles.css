@@ -280,17 +280,62 @@ button.badge:hover { filter: brightness(.96); }
 .banner.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .banner.danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .banner .grow { min-width: 200px; }
-/* the brief's "From the internet": results under who they are about, a warning when a search did not go through */
-.web-research { display: grid; gap: 10px; min-width: 0; }
-.web-research .list { min-width: 0; }
-.web-who { margin: 0 0 4px; font-weight: 600; text-transform: none; }
-a.li.web-hit { align-items: flex-start; padding: 9px 12px; }
-a.li.web-hit .web-ic { color: var(--faint); display: inline-flex; margin-top: 2px; }
-a.li.web-hit .main-t .t { white-space: normal; }
-a.li.web-hit .main-t .s { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-a.li.web-hit .web-host { color: var(--text-2); font-weight: 500; }
-a.li.web-hit .side { opacity: .55; margin-top: 2px; }
-a.li.web-hit:hover .side, a.li.web-hit:focus-visible .side { opacity: 1; }
+/* ---------- the brief before a meeting (ui/brief.js): a meta line, one action bar, then cards that appear only with something in them ---------- */
+.brief { display: grid; gap: 12px; min-width: 0; }
+.brief-head { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 13px; margin-top: -2px; }
+.brief-head span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.brief-head .ic { color: var(--faint); }
+.brief > [data-slot]:empty, .brief > [hidden] { display: none; }   /* a slot with nothing in it adds no gap */
+.brief-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.brief-cards { display: grid; gap: 10px; min-width: 0; }
+.brief-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; min-width: 0; display: grid; gap: 8px; }
+.brief-card > h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.brief-card > h3 > .ic { color: var(--faint); }
+.brief-card > h3 > .btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.brief-sub { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.brief-sub:first-child { margin-top: 0; }
+.brief-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; min-width: 0; }
+.brief-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; font-size: 13.5px; min-width: 0; }
+.brief-list li + li { border-top: 1px dashed var(--line); }
+.brief-main { min-width: 0; overflow-wrap: anywhere; }
+.brief-meta-i { color: var(--muted); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
+.brief-src { margin-left: auto; color: var(--faint); font-size: 12px; display: inline-flex; align-items: center; gap: 3px; text-decoration: none; }
+.brief-src:hover { color: var(--text); }
+.brief-late { color: var(--danger); }
+.brief-nothing { padding: 14px; border: 1px dashed var(--line); border-radius: var(--r-lg); text-align: center; }
+.brief-foot { text-align: center; }
+.brief-note .ai { padding-left: 2px; line-height: 1.55; }
+.brief-web.busy { opacity: .85; }
+
+/* the web card: the searches before they go out (one row each: tick, who, the words), then what came back, grouped by search */
+.web-compose { display: grid; gap: 10px; min-width: 0; }
+.wq-list { display: grid; gap: 8px; min-width: 0; }
+.wq-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.wq-row > input[type=checkbox] { margin-top: 9px; accent-color: var(--primary); width: 16px; height: 16px; flex: none; }
+.wq-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.wq-who { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.wq-q { width: 100%; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 13px; }
+.wq-row.off .wq-who, .wq-row.off .wq-q { opacity: .55; }
+.wq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wq-foot .grow { order: -1; flex: 1 1 100%; min-width: 0; }   /* where it goes, on its own line above the buttons */
+.wq-foot [data-web-cancel] { margin-left: auto; }
+.web-research { display: grid; gap: 12px; min-width: 0; }
+.web-group { display: grid; gap: 4px; min-width: 0; }
+.web-qhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.web-who { font-size: 13px; font-weight: 600; }
+.web-qtext { font-size: 11.5px; color: var(--muted); background: var(--sunken); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; min-width: 0; }
+.web-hits { display: grid; min-width: 0; }
+a.web-hit { display: grid; gap: 1px; padding: 7px 8px; margin: 0 -8px; border-radius: var(--r); color: inherit; text-decoration: none; min-width: 0; }
+a.web-hit:hover, a.web-hit:focus-visible { background: var(--accent-softer); }
+a.web-hit.off { opacity: .6; }
+.web-t { font-weight: 600; font-size: 13.5px; color: var(--accent-text, var(--text)); overflow-wrap: anywhere; }
+.web-ext { display: inline-flex; margin-left: 5px; opacity: .45; vertical-align: -2px; }
+a.web-hit:hover .web-ext { opacity: 1; }
+.web-s { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.web-host { color: var(--text-2); font-weight: 500; }
+.web-empty { padding: 4px 0; }
+.web-hidden { justify-self: start; }
+.web-foot { padding-top: 2px; }
 .web-problem > svg { color: var(--warn); flex: none; }
 .web-problem .xsmall { margin-top: 2px; color: var(--text-2); }
 .skel { background: linear-gradient(90deg, var(--sunken), var(--line), var(--sunken)); background-size: 200% 100%; animation: skel 1.2s infinite; border-radius: 8px; height: 14px; }

@@ -1,18 +1,51 @@
-// The brief's "From the internet" section (kept apart from brief.js so a test can load it).
-// web: { provider, asked?, fallback?, results: [{ title, uri, snippet, who, via? }], errors: [{ who, error, fallback? }], error? }
-// An error with fallback: true is a question the chosen service did not answer but the fallback (Wikipedia) did: it is
-// said once as a note, never as "could not search".
-// h: { t, esc, safeUrl, icon, label, meeting } — label names the service asked ("DuckDuckGo", …); meeting is the meeting's
-// title, so the results about it read "About this meeting" rather than repeating the title.
-// A question that never got an answer is not "nothing found": when none got through, the section says only why, with a way
-// to try again or pick another service ([data-web-retry], [data-web-settings]; brief.js wires them).
+// The brief's web card (kept apart from brief.js so a test can load it): the searches before they go out, and what came back.
+// h: { t, esc, safeUrl, icon, label, meeting, fallback? } — label names the service asked ("DuckDuckGo", …); meeting is the
+// meeting's title, so the search about it reads "This meeting" rather than repeating the title; fallback names who is asked
+// when the chosen service does not answer.
+//
+// webComposer(queries, h): one row per search — a tick, who it is about, the words as an editable field. Nothing is sent until
+//   Search is pressed ([data-wq-on], [data-wq-q], [data-wq-del], [data-wq-add], [data-web-go], [data-web-cancel]).
+// webSection(web, h): the answer, grouped by search, each group showing the exact words sent.
+//   web: { provider, asked?, fallback?, queries?: [{ who, q }], results: [{ title, uri, snippet, who, q, via? }],
+//          hidden?: [...same], errors: [{ who, q, error, fallback? }], error? }
+//   An error with fallback: true is a search the chosen service did not answer but the fallback (Wikipedia) did: it is said once as a
+//   note, never as "could not search". A search that never got an answer is not "nothing found": when none got through, the card says
+//   only why, with a way to try again or change the searches ([data-web-retry], [data-web-edit], [data-web-settings]).
+//   Results that do not mention the quoted words of their search are hidden behind a count ([data-web-hidden]; h.showHidden).
 const host = (uri) => { try { return new URL(uri).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
-export function webSection(web, { t, esc, safeUrl, icon, label, meeting = '' }) {
+export const MAX_SEARCHES = 5;
+
+const whoLabel = (who, { t, meeting }) => (!who ? t('Your search') : who === meeting ? t('This meeting') : who);
+
+export function webComposer(queries, h) {
+  const { t, esc, icon, label, fallback } = h;
+  const rows = queries.map((x, i) => `<div class="wq-row${x.on ? '' : ' off'}">`
+    + `<input type="checkbox" data-wq-on="${i}" ${x.on ? 'checked' : ''} aria-label="${esc(t('Search for {who}', { who: whoLabel(x.who, h) }))}">`
+    + `<div class="wq-main"><div class="wq-who">${esc(whoLabel(x.who, h))}</div>`
+    + `<input class="wq-q" data-wq-q="${i}" value="${esc(x.q)}" placeholder="${esc(t('Words to search for'))}" autocomplete="off" spellcheck="false" maxlength="200">`
+    + `${x.why ? `<div class="xsmall muted">${esc(t(x.why))}</div>` : ''}</div>`
+    + `${x.added ? `<button type="button" class="btn ghost icon sm" data-wq-del="${i}" aria-label="${esc(t('Remove this search'))}">${icon('x', 'sm')}</button>` : ''}</div>`).join('');
+  const ticked = queries.filter((x) => x.on && String(x.q).trim()).length;
+  const sentTo = `${t('Sent to {label} only when you press Search. Nothing is kept.', { label })}${fallback ? ` ${t('If it does not answer, {fallback} is asked instead.', { fallback: t(fallback) })}` : ''}`;
+  return `<div class="web-compose">`
+    + `<div class="xsmall muted">${esc(t('Quotes keep words together: "Pombal AI Talks" finds that name, not any AI talk.'))}</div>`
+    + `<div class="wq-list">${rows || `<div class="small muted">${esc(t('Nothing to search for yet. Add a search.'))}</div>`}</div>`
+    + `<div class="row wq-foot"><button type="button" class="btn ghost sm" data-wq-add ${queries.length >= MAX_SEARCHES * 2 ? 'disabled' : ''}>${icon('plus', 'sm')} ${t('Add a search')}</button>`
+    + `<span class="grow xsmall muted">${esc(sentTo)}</span>`
+    + `<button type="button" class="btn sm" data-web-cancel>${t('Cancel')}</button>`
+    + `<button type="button" class="btn primary sm" data-web-go ${ticked ? '' : 'disabled'}>${icon('search', 'sm')} ${ticked > 1 ? t('Search ({n})', { n: ticked }) : t('Search')}</button></div>`
+    + `</div>`;
+}
+
+export function webSection(web, h) {
+  const { t, esc, safeUrl, icon, label, showHidden = false } = h;
   const results = web.results || [];
+  const hidden = web.hidden || [];
   const errors = web.errors || [];
-  const retry = `<button class="btn sm" data-web-retry>${icon('refresh', 'sm')} ${t('Try again')}</button>`;
-  const settings = `<button class="btn sm ghost" data-web-settings>${icon('settings', 'sm')} ${t('Search settings')}</button>`;
+  const retry = `<button type="button" class="btn sm" data-web-retry>${icon('refresh', 'sm')} ${t('Try again')}</button>`;
+  const edit = `<button type="button" class="btn sm ghost" data-web-edit>${icon('edit', 'sm')} ${t('Edit searches')}</button>`;
+  const settings = `<button type="button" class="btn sm ghost" data-web-settings>${icon('settings', 'sm')} ${t('Search settings')}</button>`;
   const banner = (title, lines, buttons) => `<div class="banner warn web-problem" role="status">${icon('alert')}<div class="grow"><div><b>${esc(title)}</b></div>${lines.map((l) => `<div class="xsmall">${l}</div>`).join('')}</div><div class="row">${buttons.join('')}</div></div>`;
   if (web.error) return banner(t('Could not search the web'), [esc(web.error)], [settings]);
 
@@ -20,31 +53,43 @@ export function webSection(web, { t, esc, safeUrl, icon, label, meeting = '' }) 
   const covered = errors.filter((e) => e.fallback);
   const asked = web.asked ?? errors.length;   // an answer without "asked" came from before it existed: count only what failed
   const answered = Math.max(0, asked - failed.length);
-  // the same reason for several questions (DuckDuckGo holding back every one of them) is said once
+  // the same reason for several searches (DuckDuckGo holding back every one of them) is said once
   const byReason = new Map();
-  for (const e of failed) byReason.set(e.error, [...(byReason.get(e.error) || []), e.who]);
-  const whoText = (who) => (who === meeting ? t('this meeting') : who);
-  if (!results.length && !answered) {
-    const lines = byReason.size === 1 ? [esc(failed[0].error)] : [...byReason].map(([error, who]) => `${esc(who.map(whoText).join(', '))}: ${esc(error)}`);
-    return banner(t('Could not search the web'), lines, [retry, settings]);
-  }
+  for (const e of failed) byReason.set(e.error, [...(byReason.get(e.error) || []), whoLabel(e.who, h)]);
+  const reasonLines = () => (byReason.size === 1 && failed.length === asked ? [esc(failed[0].error)] : [...byReason].map(([error, who]) => `${esc(who.join(', '))}: ${esc(error)}`));
+  if (!results.length && !answered) return banner(t('Could not search the web'), reasonLines(), [retry, edit, settings]);
 
-  // the results, under who they are about, in the order they were asked (the meeting first, then each person)
+  // one group per search, in the order they were sent, each with the exact words that went out
+  const keyOf = (x) => `${x.who}\u0000${x.q ?? ''}`;
   const groups = new Map();
-  for (const r of results) groups.set(r.who, [...(groups.get(r.who) || []), r]);
-  const hit = (r) => `<a class="li web-hit" href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer"${safeUrl(r.uri) === r.uri ? ` title="${esc(r.uri)}"` : ''}>`
-    + `<span class="web-ic">${icon('globe', 'sm')}</span><div class="main-t"><div class="t">${esc(r.title || host(r.uri) || r.uri)}</div>`
-    + `<div class="s">${host(r.uri) ? `<span class="web-host">${esc(host(r.uri))}</span>` : ''}${r.snippet ? `${host(r.uri) ? ' · ' : ''}${esc(r.snippet)}` : ''}</div></div>`
-    + `<span class="side">${icon('external', 'sm')}</span></a>`;
-  const found = [...groups].map(([who, rs]) => `<div class="web-group"><div class="xsmall muted web-who">${esc(who === meeting ? t('About this meeting') : t('About {who}', { who }))}</div><div class="list">${rs.map(hit).join('')}</div></div>`).join('');
-  const nothing = `<div class="small muted">${t('Nothing turned up on the public web.')}</div>`;
-  const problems = byReason.size ? banner(t('Some searches did not go through'), [...byReason].map(([error, who]) => `${esc(who.map(whoText).join(', '))}: ${esc(error)}`), [retry]) : '';
+  for (const x of web.queries || []) groups.set(keyOf(x), { who: x.who, q: x.q, rows: [], hidden: [], failed: false });
+  const groupOf = (x) => { const k = keyOf(x); if (!groups.has(k)) groups.set(k, { who: x.who, q: x.q, rows: [], hidden: [], failed: false }); return groups.get(k); };
+  for (const r of results) groupOf(r).rows.push(r);
+  for (const r of hidden) groupOf(r).hidden.push(r);
+  for (const e of failed) groupOf(e).failed = true;
+
+  const hit = (r, off = false) => `<a class="web-hit${off ? ' off' : ''}" href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer"${safeUrl(r.uri) === r.uri ? ` title="${esc(r.uri)}"` : ''}>`
+    + `<div class="web-t">${esc(r.title || host(r.uri) || r.uri)}<span class="web-ext">${icon('external', 'sm')}</span></div>`
+    + `<div class="web-s">${host(r.uri) ? `<span class="web-host">${esc(host(r.uri))}</span>` : ''}${r.snippet ? `${host(r.uri) ? ' · ' : ''}${esc(r.snippet)}` : ''}</div></a>`;
+  const group = (g) => {
+    const head = `<div class="web-qhead"><span class="web-who">${esc(whoLabel(g.who, h))}</span>${g.q ? `<code class="web-qtext" title="${esc(t('The words that were searched'))}">${esc(g.q)}</code>` : ''}</div>`;
+    const quoted = [...String(g.q || '').matchAll(/"([^"]+)"/g)].map((m) => `“${m[1]}”`).join(' ');
+    const off = g.hidden.length ? `<button type="button" class="linkish xsmall muted web-hidden" data-web-hidden aria-expanded="${showHidden}">${esc(g.hidden.length === 1
+      ? t('1 result that does not mention {words} was left out', { words: quoted })
+      : t('{n} results that do not mention {words} were left out', { n: g.hidden.length, words: quoted }))} · ${showHidden ? t('Hide') : t('Show')}</button>` : '';
+    const body = g.rows.length ? g.rows.map((r) => hit(r)).join('')
+      : g.failed ? `<div class="web-empty xsmall">${esc(t('Not searched: the service did not answer.'))}</div>`
+        : `<div class="web-empty xsmall muted">${esc(t('Nothing about this on the public web.'))}</div>`;
+    return `<div class="web-group">${head}<div class="web-hits">${body}${showHidden ? g.hidden.map((r) => hit(r, true)).join('') : ''}</div>${off}</div>`;
+  };
+
+  const problems = byReason.size ? banner(t('Some searches did not go through'), reasonLines(), [retry]) : '';
   const fallback = t(web.fallback || 'Wikipedia');
   const reasons = [...new Set(covered.map((e) => e.error))];
   const note = covered.length ? `<div class="banner small web-note" role="status">${icon('info')}<div class="grow"><div>${esc(t('{label} did not answer, so {fallback} was asked instead.', { label, fallback }))}</div>${reasons.map((r) => `<div class="xsmall muted">${esc(r)}</div>`).join('')}</div><div class="row">${retry}</div></div>` : '';
   // credit who actually answered: the chosen service, the fallback, or both
   const byMain = asked - errors.length > 0;
   const by = covered.length && byMain ? t('{label} and {fallback}', { label, fallback }) : covered.length ? fallback : label;
-  const foot = `<div class="xsmall muted">${esc(results.length ? t('Searched with {label}. Links open in your browser; nothing is kept.', { label: by }) : t('Searched with {label}.', { label: by }))}</div>`;
-  return `<div class="web-research">${results.length ? found : nothing}${note}${problems}${foot}</div>`;
+  const foot = `<div class="xsmall muted web-foot">${esc(results.length ? t('Searched with {label}. Links open in your browser; nothing is kept.', { label: by }) : t('Searched with {label}.', { label: by }))}</div>`;
+  return `<div class="web-research">${note}${problems}${[...groups.values()].map(group).join('')}${foot}</div>`;
 }
