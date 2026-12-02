@@ -229,11 +229,14 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/reminders/:id/:state', async ({ params }) => app.reminders.setState(params.id, params.state === 'dismiss' ? 'dismissed' : params.state));
   r('POST', '/api/brief', async ({ body, res }) => {
     const b = object(body);
-    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true });
+    // web: the "Research on the internet" button — only then do the title and names leave the machine (src/search/web.js)
+    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true });
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
-    if (b.narrate && !brief.empty && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
+    if (b.narrate && (!brief.empty || brief.web) && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;
   });
+  // who would answer "Research on the internet" right now (the button's hint; the settings panel's picker)
+  r('GET', '/api/web-search', async () => ({ ...app.webResearch.available(), llmSearch: app.webResearch.llmCanSearch() }));
 
   // ---- rules in plain words: parsed by the AI into a fixed structure, previewed, saved; they can only propose ----
   r('GET', '/api/rules', async () => app.rules.list());

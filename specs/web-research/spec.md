@@ -1,0 +1,62 @@
+# Spec: Internet research in the meeting brief
+
+- Status: done (unit + route tests pass; UI modules syntax-checked and lint-clean, not exercised in a running app)
+- Owner: —
+- Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `src/brain/brief.js`, `src/search/live.js`
+
+## Goal
+
+Before a meeting, the brief can look beyond what is on the machine: "Research on the internet" searches the public
+web for the meeting's title and each person coming, and shows what it finds next to what Undertalk already knows —
+so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empty page.
+
+## Done when
+
+- [x] A "Research on the internet" button in the brief (next to "Look in my mail now") asks the configured web-search
+  provider for the meeting title and each attendee's name (at most 4 people), never by itself: nothing leaves the
+  machine until the button is clicked, and the button's hint says exactly what is sent and to whom
+- [x] Three providers, chosen in Settings → AI ("Internet research"): **DuckDuckGo** (no key, default), **Brave
+  Search** (the person's own API key, kept as a secret), and **my AI server** (only when the configured provider can
+  search the web: OpenRouter, xAI, OpenAI API — otherwise it says so and cannot be picked)
+- [x] Results are shown as their own section, each line opening the page it came from (`http(s)` links only) and
+  marked as found on the web; the Brave provider asks for the last month (`freshness=pm`); DuckDuckGo has no date
+  filter, so no recency is promised there
+- [x] Web findings join the brief's facts (ref kind `web`, pointing at the page), so "Write it as a short note" can
+  cite them like any other fact; the citation opens the page, not a note
+- [x] Duplicates (same link) collapse; a provider error (no key, unreachable, rate-limited) is shown as a message,
+  never as an exception; results are never stored, never indexed, never turned into items
+- [x] The access log records that a question went out (`web.search`, provider and how many results), never the words
+- [x] en + pt strings
+
+## Out of scope
+
+- Searching the web automatically when a brief opens, or on a schedule
+- Opening a result's page and summarising it; keeping results as items
+- Web search in Ask or ⌘K (only the brief)
+
+## Constraints
+
+- Privacy / access: names and the meeting title leave the machine only on an explicit click (the "Look in my mail
+  now" pattern). The AI-server provider sends them to the configured AI server only. Results are public data and
+  carry no grant; when phrased by the AI they go only where the brief's other facts may go
+- Platforms: plain `fetch` (Node ≥ 24), no new dependency
+- Performance / size: at most 5 questions per research (1 title + 4 people), one HTTP request each, sent together
+
+## Plan
+
+1. `src/search/web.js`: `WebResearch` with one method per provider; `available()` for the settings panel and the
+   button's hint; `research(event)` building the questions, asking, de-duplicating and logging
+2. Settings: `webSearch: { provider, braveApiKey }` (object key, `braveApiKey` a secret); the picker in Settings → AI
+3. Brief: `Briefs.build(event, { web: true })` adds `web`; `factsOf` numbers web lines with a `web` ref; the route
+   passes `web` through and the narrate request repeats it
+4. UI: the button and the results section in `ui/brief.js`; the picker panel in Settings; i18n
+5. ADR 0020, `docs/access.md` paragraph, settings index rebuilt
+
+## Test plan
+
+- Automated: `test/web-research.test.js` (failing first): each provider against a fake `fetch` (Brave JSON, DuckDuckGo
+  HTML, the AI server's search flags per provider), availability rules, de-duplication, error surfacing, brief
+  integration (`{ web: true }` adds the section; facts cite pages), the access log line, and the HTTP route
+  (`GET /api/web-search`, `POST /api/brief { web: true }`, secret masking) against a stubbed Brave
+- Manual (UI): a calendar event with strangers → brief → "Research on the internet" → linked results below the local
+  facts; Settings → AI → pick Brave without a key → the button explains what is missing

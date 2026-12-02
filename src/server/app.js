@@ -67,6 +67,7 @@ const { neverRead } = require('../connectors/chat');
 const { AccessLog } = require('../access/log');
 const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
+const { WebResearch } = require('../search/web');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
 const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
@@ -336,7 +337,9 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Access was narrowed or revoked: the triggers queued what was read (search leaves queued items out at once) and it is forgotten from
   // the search index by a pass of its own, enqueued now rather than run for seconds inside this bus event.
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
-  const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); } });
+  // Internet research for the brief (src/search/web.js): the public web, asked only from the brief's own button
+  const webResearch = new WebResearch({ settings, llm: () => scheduler.client('chat'), accessLog });
+  const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); }, web: webResearch });
   const projects = new Projects({ db: conn, notes, items, assertions });
   const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes });
   // Grouping and bringing ideas back: an idea taken from a source follows that source's grant (a source that is gone, may no longer be read, or
@@ -556,7 +559,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, mcpProposals, briefs, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, mcpProposals, briefs, webResearch, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
