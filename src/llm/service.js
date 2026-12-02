@@ -11,7 +11,7 @@ const { chatScope } = require('./scope');
 const { Redactor } = require('../access/redact');
 const { isThisComputer } = require('../core/policy');
 const { queryWords } = require('../search/index');
-const { workspaceRecords, sourceCoverage, LABEL } = require('./workspace');
+const { workspaceRecords, sourceCoverage, importedKinds, LABEL } = require('./workspace');
 const { fitBudget } = require('./budget');
 
 const HISTORY_TURNS = 10;
@@ -393,16 +393,24 @@ class AiService {
     const hasContent = (n) => !!(n.summary.trim() || n.body.trim() || this.notes.hasSegments(n.id));
     const shareable = (n) => this.mayShareNote(n.id);
     const recent = this.notes.list({ limit: 40 }).filter(hasContent).filter(shareable);
-    const hits = scope.terms ? this.notes.search(scope.terms, 8, { any: true }).map((h) => h.note).filter(hasContent).filter(shareable) : [];
+    // "as minhas notas do Obsidian": a question that names where meetings were imported from is about those meetings, even though
+    // the name of the tool is rarely in their text. Only when some were imported from there; otherwise every meeting is a candidate.
+    const kinds = importedKinds(question);
+    const imported = kinds.flatMap((k) => this.notes.list({ source: k, limit: 40 })).filter(hasContent).filter(shareable).sort((a, b) => b.createdAt - a.createdAt);
+    const narrow = imported.length > 0;
+    const pool = narrow ? imported : recent;
+    const from = narrow ? `notes imported from ${kinds.map((k) => ({ notion: 'Notion', obsidian: 'Obsidian', linear: 'Linear' }[k])).join(' or ')}` : '';
+    const hits = scope.terms ? this.notes.search(scope.terms, narrow ? 40 : 8, { any: true }).map((h) => h.note).filter((n) => !narrow || kinds.includes(n.source)).filter(hasContent).filter(shareable).slice(0, 8) : [];
     const hitIds = new Set(hits.map((n) => n.id));
     let chosen, why;
-    if (scope.latest) {
+    if (narrow && !scope.latest && !scope.when) { chosen = (hits.length ? hits : pool).slice(0, 6); why = hits.length ? `${from} that mention the question's words` : `the most recent ${from}`; }
+    else if (scope.latest) {
       // "the last meeting about pricing": the newest meetings that match, else just the newest
-      const pool = scope.terms && hits.length ? recent.filter((n) => hitIds.has(n.id)) : recent;
-      chosen = (pool.length ? pool : recent).slice(0, scope.latest);
+      const latest = scope.terms && hits.length ? pool.filter((n) => hitIds.has(n.id)) : pool;
+      chosen = (latest.length ? latest : pool).slice(0, scope.latest);
       why = scope.latest === 1 ? 'the most recent meeting' : `the ${chosen.length} most recent meetings`;
     } else if (scope.when) {
-      const inRange = recent.filter((n) => n.createdAt >= scope.when.from && n.createdAt < scope.when.to);
+      const inRange = pool.filter((n) => n.createdAt >= scope.when.from && n.createdAt < scope.when.to);
       const matching = inRange.filter((n) => hitIds.has(n.id));
       chosen = (matching.length ? matching : inRange).slice(0, 6);
       why = `meetings from ${scope.when.label}`;

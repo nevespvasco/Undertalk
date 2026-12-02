@@ -139,6 +139,11 @@ test('a question about a source that is not connected says so, instead of "found
   assert.doesNotMatch(sent, /Not connected/);
   await app.ai.chat(null, 'summarise the standup');
   assert.doesNotMatch(sent, /Connected sources/, 'only when the question asks about a kind of source');
+  await app.ai.chat(null, 'what is in my Obsidian notes?');
+  assert.match(sent, /Not connected: an Obsidian vault/);
+  app.items.addSource({ kind: 'folder', name: 'Docs', config: { path: '/nowhere/d' } });
+  await app.ai.chat(null, 'what files do I have?');
+  assert.doesNotMatch(sent, /Not connected/, 'a folder answers "files": a vault is not missing');
 });
 
 test('Ask AI offers what was dictated only when the question is about dictating', async () => {
@@ -158,4 +163,36 @@ test('Ask AI offers what was dictated only when the question is about dictating'
   assert.equal(b[0].kind, 'dictation');
   assert.deepEqual(await workspaceRecords('what is the budget?', ws, { scope: { terms: 'budget' }, now }), []);   // not about dictating: nothing is offered
   assert.equal((await workspaceRecords('o que ditei hoje', ws, { scope: { when: { from: now - day, to: now + day } }, now })).length, 0);   // nothing in that day
+});
+
+// "Resume as minhas notas do Obsidian": the vault's own words are rarely in its notes, so naming it must be enough, whichever way the
+// notes came in: a vault read as a source (Sources), or notes imported as meetings (Integrations › Obsidian › Import notes).
+test('a question that names Obsidian reaches the notes of a vault read as a source', async (t) => {
+  const app = await boot(t);
+  const src = app.items.addSource({ kind: 'obsidian', name: 'Vault', config: { path: '/nowhere/v' } });
+  app.items.upsert(src.id, { externalId: 'Receitas/Bolo.md', title: 'Bolo de laranja', text: 'Levar 3 ovos e o sumo de duas laranjas.' });
+  app.chunkIndex.syncBatch(50);
+  let sent = '';
+  await withLlm(t, app, (messages) => { sent = messages.at(-1).content; return 'ok'; });
+  await app.ai.chat(null, 'Resume as minhas notas do Obsidian');
+  assert.match(sent, /Document from Vault “Bolo de laranja”/);
+  await app.ai.chat(null, 'What files do I have?');   // a vault is a folder of files too
+  assert.match(sent, /Document from Vault “Bolo de laranja”/);
+});
+
+test('a question that names Obsidian reaches the notes imported from it as meetings, and only those', async (t) => {
+  const app = await boot(t);
+  app.notes.create({ title: 'Weekly sync', body: 'roadmap and hiring', status: 'done' });
+  const imp = app.importer.importMarkdown('Voo para Tóquio a 12 de março. Hotel em Shinjuku.', { title: 'Viagem Japão', source: 'obsidian', sourceRef: 'Viagem Japão.md' });
+  let sent = '';
+  await withLlm(t, app, (messages) => { sent = messages.at(-1).content; return 'ok'; });
+  const r = await app.ai.chat(null, 'Resume as minhas notas do Obsidian');
+  assert.match(sent, /Hotel em Shinjuku/);
+  assert.doesNotMatch(sent, /roadmap and hiring/, 'a meeting that is not from Obsidian is not handed over as one');
+  assert.deepEqual(r.sources.map((s) => s.id), [imp.id]);
+  // words of the question narrow it down within Obsidian
+  app.importer.importMarkdown('Três ovos e açúcar.', { title: 'Bolo', source: 'obsidian', sourceRef: 'Bolo.md' });
+  await app.ai.chat(null, 'O que diz a nota do Obsidian sobre Shinjuku?');
+  assert.match(sent, /Hotel em Shinjuku/);
+  assert.doesNotMatch(sent, /Três ovos/);
 });

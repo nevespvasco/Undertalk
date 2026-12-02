@@ -47,7 +47,9 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 
 ## Searching
 
-- **What is kept here** is searched as before (⌘K, the Library, Ask).
+- **What is kept here** is searched as before (⌘K, the Library, Ask). Naming a source in Ask ("my Obsidian notes", "o que há no
+  Notion") brings that source's notes even when its name is not in their text: a vault's files, and the notes imported from it as
+  meetings. Each source's access still decides what may go to the AI server.
 - **Live search** asks the service itself, so older mail is found too. Only sources whose access allows it are asked, only with the
   filter of that source added, and the answers are checked against it again. In ⌘K choose *Search … for “…”*; Ask does it by itself
   when the kept copy has little to say (Settings › `askLiveSearch`) and says so (“Searched Gmail for …”). A result you open is kept for
