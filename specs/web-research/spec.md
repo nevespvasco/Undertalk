@@ -1,6 +1,7 @@
 # Spec: Internet research in the meeting brief
 
-- Status: done (unit + route tests pass; UI modules syntax-checked and lint-clean, not exercised in a running app)
+- Status: done (unit + route tests pass; the brief's web section checked in the running app (headless server, browser
+  pane) for every state: results, partial failure, all failed, nothing found, provider not set up; light and dark)
 - Owner: —
 - Related: `docs/access.md`, `docs/adr/0020-web-research.md`, `src/brain/brief.js`, `src/search/live.js`
 
@@ -25,6 +26,11 @@ so a meeting like "Pombal AI Talks #1" with strangers in it is no longer an empt
   cite them like any other fact; the citation opens the page, not a note
 - [x] Duplicates (same link) collapse; a provider error (no key, unreachable, rate-limited) is shown as a message,
   never as an exception; results are never stored, never indexed, never turned into items
+- [x] A search that never got an answer is never shown as "nothing found" or "found by": when every question failed the
+  section is one warning with the reason said once, **Try again** and **Search settings** (straight to the Internet research
+  panel); when some failed, what came back is shown with a warning naming who could not be searched (`test/brief-web.test.js`)
+- [x] Results are grouped under who they are about ("About this meeting", then each person), each a row with the page's
+  title, its site and a two-line snippet; the button shows "Searching the web…" while the dialog stays open
 - [x] The access log records that a question went out (`web.search`, provider and how many results), never the words
 - [x] en + pt strings
 

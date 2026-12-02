@@ -280,6 +280,19 @@ button.badge:hover { filter: brightness(.96); }
 .banner.ok { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .banner.danger { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .banner .grow { min-width: 200px; }
+/* the brief's "From the internet": results under who they are about, a warning when a search did not go through */
+.web-research { display: grid; gap: 10px; min-width: 0; }
+.web-research .list { min-width: 0; }
+.web-who { margin: 0 0 4px; font-weight: 600; text-transform: none; }
+a.li.web-hit { align-items: flex-start; padding: 9px 12px; }
+a.li.web-hit .web-ic { color: var(--faint); display: inline-flex; margin-top: 2px; }
+a.li.web-hit .main-t .t { white-space: normal; }
+a.li.web-hit .main-t .s { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+a.li.web-hit .web-host { color: var(--text-2); font-weight: 500; }
+a.li.web-hit .side { opacity: .55; margin-top: 2px; }
+a.li.web-hit:hover .side, a.li.web-hit:focus-visible .side { opacity: 1; }
+.web-problem > svg { color: var(--warn); flex: none; }
+.web-problem .xsmall { margin-top: 2px; color: var(--text-2); }
 .skel { background: linear-gradient(90deg, var(--sunken), var(--line), var(--sunken)); background-size: 200% 100%; animation: skel 1.2s infinite; border-radius: 8px; height: 14px; }
 @keyframes skel { to { background-position: -200% 0; } }
 .progress { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }

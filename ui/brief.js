@@ -1,15 +1,19 @@
 // The brief before a meeting: who is coming, when you last met, what you owe them and they owe you, what was decided, and the notes
 // that match the meeting. Built from what is already known with no AI in the middle, so every line has a place to open.
-import { S, api, t, esc, safeUrl, icon, fail, modal, fmtDate, fmtClock } from './lib.js';
+import { S, api, t, esc, safeUrl, icon, fail, modal, go, fmtDate, fmtClock } from './lib.js';
+import { webSection } from './brief-web.js';
 
 const day = (ms) => fmtDate(ms, { day: 'numeric', month: 'short' });
 const open = (a) => `<a href="#/note/${a.source?.noteId || a.noteId}?tab=transcript${a.segmentId ? `&seg=${a.segmentId}` : ''}">${icon('quote', 'sm')}${a.startMs != null ? ` ${fmtClock(a.startMs)}` : ''}</a>`;
 const line = (a) => `<li>${esc(a.text)}${a.owner?.name ? ` <span class="muted">· ${esc(a.owner.name)}</span>` : ''}${a.dueAt ? ` <span class="muted">· ${t('by')} ${day(a.dueAt)}${a.dueAt < Date.now() ? ` <b style="color:var(--danger)">${t('late')}</b>` : ''}</span>` : ''} ${open(a)}</li>`;
 
-// event: { title, start, attendees: [{ name, email }] }
-export async function openBrief(event) {
+const ask = (event) => api('POST', '/api/brief', { title: event.title || '', start: event.start || null, attendees: event.attendees || [], live: event.live === true, web: event.web === true });
+
+// event: { title, start, attendees: [{ name, email }] }; ready: the brief already asked for (a button that searched while
+// the dialog stayed open, so the new one opens with the answer instead of an empty wait)
+export async function openBrief(event, ready = null) {
   try {
-    const b = await api('POST', '/api/brief', { title: event.title || '', start: event.start || null, attendees: event.attendees || [], live: event.live === true, web: event.web === true });
+    const b = ready || await ask(event);
     const wsAvail = b.web ? null : await api('GET', '/api/web-search').catch(() => null);   // who would answer "Research on the internet" (for the button's hint)
     const sec = (title, inner) => (inner ? `<section style="margin:0 0 14px"><h3 style="font-size:13px;margin:0 0 6px">${title}</h3>${inner}</section>` : '');
     const pj = b.project;
@@ -24,11 +28,7 @@ export async function openBrief(event) {
     ].join('')) : '';
     // the public web (only after the button was clicked): each line opens the page it came from; nothing of it is kept
     const wsLabel = { duckduckgo: 'DuckDuckGo', brave: 'Brave Search', llm: t('your AI server') }[b.web?.provider] || '';
-    const webSec = b.web ? sec(t('From the internet'), b.web.error ? `<div class="small muted">${esc(b.web.error)}</div>` : [
-      b.web.results?.length ? `<ul class="list">${b.web.results.map((r) => `<li><a href="${esc(safeUrl(r.uri))}" target="_blank" rel="noopener noreferrer">${esc(r.title || r.uri)}</a>${r.snippet ? ` <span class="muted">· ${esc(r.snippet)}</span>` : ''} <span class="xsmall muted">· ${t('about {who}', { who: r.who })} · ${t('on the web')}</span></li>`).join('')}</ul>` : `<div class="small muted">${t('Nothing found on the public web.')}</div>`,
-      ...(b.web.errors || []).map((e) => `<div class="xsmall muted">${esc(t('Could not search for {who}', { who: e.who }))}: ${esc(e.error)}</div>`),
-      `<div class="xsmall muted">${esc(t('Found by {label}; nothing was kept.', { label: wsLabel }))}</div>`,
-    ].join('')) : '';
+    const webSec = b.web ? sec(t('From the internet'), webSection(b.web, { t, esc, safeUrl, icon, label: wsLabel, meeting: event.title || '' })) : '';
     const body = `${b.empty && !pj ? `<p class="muted">${t('Nothing known yet about this meeting or the people in it. After you meet, what is decided and promised will show up here next time.')}</p>`
       : `${pjSec}${sec(t('Who is coming'), b.people.length ? `<ul class="list">${b.people.map((p) => `<li><a href="#/person/${encodeURIComponent(p.key)}">${esc(p.name)}</a> <span class="muted">· ${p.meetings} ${p.meetings === 1 ? t('meeting') : t('meetings')}${p.last ? ` · ${t('last time')} <a href="#/note/${p.last.id}">${esc(p.last.title || t('Untitled meeting'))}</a>, ${day(p.last.at)}` : ''}</span></li>`).join('')}</ul>${b.unknown > 0 ? `<div class="xsmall muted">${b.unknown === 1 ? t('1 person is not known yet.') : t('{n} people are not known yet.', { n: b.unknown })}</div>` : ''}` : '')}
         ${sec(t('You owe them'), b.owe.length ? `<ul class="list">${b.owe.map(line).join('')}</ul>` : '')}
@@ -38,7 +38,17 @@ export async function openBrief(event) {
         ${sec(t('Related notes'), b.related.length ? `<ul class="list">${b.related.map((r) => `<li><a href="${r.kind === 'item' ? `#/documents/${r.id}` : `#/note/${r.id}${r.segmentId ? `?tab=transcript&seg=${r.segmentId}` : ''}`}">${esc(r.title || t('Untitled'))}</a> <span class="muted">· ${esc(r.text.replace(/\s+/g, ' ').slice(0, 110))}…</span></li>`).join('')}</ul>` : '')}`}${webSec}`;
     await modal({ title: `${t('Before')}: ${event.title || t('Meeting')}`, wide: true, body: `${(b.empty && !(b.web?.results || []).length) || !S.state?.llmConfigured ? '' : `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-narrate>${icon('sparkles', 'sm')} ${t('Write it as a short note')}</button></div><div id="brief-ai" class="small" style="margin-bottom:12px"></div>`}${b.mail !== undefined && !(b.liveMail || []).length ? `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-live>${icon('search', 'sm')} ${t('Look in my mail now')}</button><span class="xsmall muted" style="align-self:center">${t('Asks the services that allow live search, for the last 30 days with each person.')}</span></div>` : ''}${b.web || !wsAvail ? '' : `<div class="row" style="margin-bottom:10px"><button class="btn sm" data-web ${wsAvail.ok ? '' : 'disabled'}>${icon('search', 'sm')} ${t('Research on the internet')}</button><span class="xsmall muted" style="align-self:center">${esc(wsAvail.ok ? t('Asks {label} for the meeting’s title and each person’s name (the last month where the service allows).', { label: wsAvail.label }) : wsAvail.reason || '')}</span></div>`}<div class="small">${body}</div><div class="xsmall muted">${t('Built from your own meetings and notes, with no AI in between. Every line opens its source.')}</div>`, foot: `<button class="btn" data-close>${t('Close')}</button>`,
       onMount: (d, close) => { d.querySelector('[data-live]')?.addEventListener('click', () => { close(); void openBrief({ ...event, live: true }); });
-        d.querySelector('[data-web]')?.addEventListener('click', () => { close(); void openBrief({ ...event, web: true }); });
+        // searching takes a few seconds: the button says so while the dialog stays open, then the brief reopens with what came back
+        const research = async (btn) => {
+          const again = { ...event, web: true };
+          const btns = [...d.querySelectorAll('[data-web], [data-web-retry]')].filter((x) => !x.disabled);
+          btns.forEach((x) => { x.disabled = true; });
+          const was = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span> ${t('Searching the web…')}`;
+          try { const next = await ask(again); close(); void openBrief(again, next); }
+          catch (err) { btn.innerHTML = was; btns.forEach((x) => { x.disabled = false; }); fail(err); }
+        };
+        d.querySelectorAll('[data-web], [data-web-retry]').forEach((x) => x.addEventListener('click', () => research(x)));
+        d.querySelector('[data-web-settings]')?.addEventListener('click', () => { close(); go(`#/settings/ai?find=${encodeURIComponent('Internet research')}`); });
         d.querySelector('[data-narrate]')?.addEventListener('click', async (e) => {
         const box = d.querySelector('#brief-ai'); e.currentTarget.disabled = true; box.textContent = t('Writing…');
         try {
