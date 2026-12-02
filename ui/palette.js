@@ -5,12 +5,13 @@ import { SETTINGS_INDEX } from './settings-index.js';
 import { SETTINGS_SECTIONS } from './nav.js';
 
 const KINDS = [['all', 'All'], ['settings', 'Settings'], ['meetings', 'Meetings'], ['quotes', 'Who said'], ['topics', 'Topics'], ['people', 'People'], ['glossary', 'Glossary'], ['tags', 'Tags'], ['actions', 'Actions'], ['docs', 'Notes & files'], ['dictations', 'Dictations']];
-const KIND_ICON = { setting: 'settings', live: 'mail', livemore: 'search', meeting: 'link', quote: 'quote', topic: 'hash', person: 'user', term: 'book', tag: 'tag', action: 'checksq', doc: 'file', dictation: 'waves', cmd: 'bolt' };
+export const KIND_ICON = { setting: 'settings', live: 'mail', livemore: 'search', meeting: 'link', quote: 'quote', topic: 'hash', person: 'user', term: 'book', tag: 'tag', action: 'checksq', doc: 'file', dictation: 'waves', cmd: 'bolt' };
 const DATES = [['', 'Any time'], ['1', 'Today'], ['7', 'Past week'], ['30', 'Past month'], ['365', 'Past year']];
 const SORTS = [['relevance', 'Relevance'], ['newest', 'Newest first'], ['oldest', 'Oldest first']];
 let dlg = null;
 
-function href(r) {
+// where a search result opens (also used by Insights' search bar)
+export function href(r) {
   if (r.kind === 'meeting') return `#/note/${r.noteId}`;
   if (r.kind === 'quote') return `#/note/${r.noteId}?tab=transcript&seg=${r.segmentId}`;
   if (r.kind === 'topic') return `#/topic/${r.id}`;
@@ -62,6 +63,7 @@ function commands(q) {
     { title: t('Import files (audio, transcripts, documents)'), run: () => window.wb.openImport(), kbd: 'Ctrl I', icon: 'upload' },
     { title: t('Export meetings'), run: () => window.wb.openExport(), icon: 'download' },
     { title: t('Ask AI about anything'), href: '#/chat', icon: 'sparkles' },
+    S.settings?.workspace === 'insights' ? { title: t('Switch to Studio'), run: () => window.wb.setWorkspace?.('studio'), icon: 'sidebar' } : { title: t('Switch to Insights'), run: () => window.wb.setWorkspace?.('insights'), icon: 'graph' },
     { title: t('Go to Topics'), href: '#/topics', icon: 'network', kbd: 'G T' },
     { title: t('Go to Glossary'), href: '#/glossary', icon: 'book', kbd: 'G L' },
     { title: t('Go to Action items'), href: '#/actions', icon: 'list', kbd: 'G A' },

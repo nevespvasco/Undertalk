@@ -133,7 +133,9 @@ const DEFAULTS = {
     provider: 'duckduckgo',      // duckduckgo (no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
     braveApiKey: '',             // a secret: masked in the public view, never logged
   },
-  startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list)
+  startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list); in Insights it opens on Insights
+  workspace: 'studio',          // which of the two workspaces the app shows: 'studio' (the four doors: record, set up, write) | 'insights' (search, widgets and Ask on one clean page); specs/insights-workspace
+  insightsLayout: { left: ['rhythm', 'todo', 'people'], right: ['clock', 'month', 'today', 'topics'] },   // the widgets beside Insights, top to bottom per side (ids from ui/insights-layout.js; unknown ones are skipped there)
   consentPreset: 'general',     // wording of the "this call is recorded" notice: 'general' | 'eu' | 'us' (see src/consent/notice.js)
   secretStorage: 'ask',         // what to do when the keystore is no real protection: 'ask' (keep as is, show a warning) | 'plaintext' (keep them in the clear, on purpose) | 'never' (do not save secrets)
   google: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0, email: '', calendars: [], gmail: false, scopes: [], needsReconnect: false, calendarDetail: 'full' },   // gmail: the sign-in also gave access to mail; scopes: what Google really granted
@@ -177,7 +179,7 @@ const DEFAULTS = {
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch', 'insightsLayout']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
 const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'] };
 const MASK = '********';
@@ -212,12 +214,22 @@ const imapEndpoints = (m) => [String(m?.host ?? '').trim().toLowerCase(), String
 // assistant.mode used to be 'meeting' | 'interview': a value an older version stored (or an older client sends) still reads
 const LEGACY_ASSISTANT_MODES = { meeting: 'bullets', interview: 'spoken' };
 
+// Insights' widget layout: lists of widget ids, each id once (the first place wins), a few per side. Which ids exist is the
+// interface's business (ui/insights-layout.js): it skips the ones it does not know, so an older or newer layout still draws.
+const MAX_WIDGETS_PER_SIDE = 12;
+function cleanLayout(l) {
+  const seen = new Set();
+  const side = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(x) && !seen.has(x) && seen.add(x)).slice(0, MAX_WIDGETS_PER_SIDE);
+  return { left: side(l.left), right: side(l.right) };
+}
+
 function validate(key, value) {
   if (!(key in DEFAULTS)) throw new Error(`unknown setting: ${key}`);
   const def = DEFAULTS[key];
   if (OBJECT_KEYS.has(key)) {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${key} must be an object`);
     const merged = { ...def, ...value };
+    if (key === 'insightsLayout') return cleanLayout(merged);   // corrected, not refused: a bad side is emptied, the other kept
     if (key === 'assistant' && LEGACY_ASSISTANT_MODES[merged.mode]) merged.mode = LEGACY_ASSISTANT_MODES[merged.mode];   // a value stored by an older version
     for (const k of Object.keys(merged)) if (!(k in def)) delete merged[k];
     for (const k of Object.keys(def)) {
@@ -304,6 +316,7 @@ function validate(key, value) {
   if (key === 'language' && !['en', 'pt'].includes(value)) throw new Error('language must be en or pt');
   if (key === 'theme' && !['system', 'light', 'dark'].includes(value)) throw new Error('invalid theme');
   if (key === 'startPage' && !['home', 'meetings'].includes(value)) throw new Error('startPage must be home or meetings');
+  if (key === 'workspace' && !['studio', 'insights'].includes(value)) throw new Error('workspace must be studio or insights');
   if (key === 'modelChoice') return value === 'suggest' ? 'suggest' : 'auto';   // corrected, not refused (see dictation below)
   if (key === 'asrThreads') return Math.max(1, Math.min(16, Math.round(value)));
   if (key === 'speakerThreshold') return value === null ? null : Math.max(0.3, Math.min(0.95, value));

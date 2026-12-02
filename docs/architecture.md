@@ -31,6 +31,8 @@ src/dictation/          dictate → transcribe → corrections → paste → his
 src/platform/           per-OS adapters (table below)
 ui/                     the interface (vanilla ES modules, no build step): app shell, views/, ⌘K palette, i18n (en, pt);
                         navigation = four doors (Today, Ask, Library, Setup) in ui/nav.js, each page behind exactly one
+                        two workspaces (docs/adr/0022-insights-workspace.md): Studio = the doors; Insights = no side menu, widgets
+                        (ui/insights-layout.js) around a "now" card and a search-and-ask bar (ui/views/insights.js)
 ```
 
 ## Platform adapters

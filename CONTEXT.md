@@ -12,6 +12,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Note | In the current schema, usually a meeting (recording + notes + transcript). Broader “items” are being added beside it. |
 | Meeting | A recorded call or imported transcript treated as a note/item of kind meeting. |
 | Today / Ask / Library / Setup | The four main doors in the UI (`ui/nav.js`). |
+| Studio / Insights | The two workspaces (`workspace` setting). Studio: the four doors, for recording, importing, setting up and writing. Insights: one calm page with no side menu — chosen widgets on each side, a “now” card, and a bar that searches as you type and asks the AI on Enter (`ui/views/insights.js`, `specs/insights-workspace`). |
+| Widget | One small block on Insights (clock, this month, action items, meetings per week, top topics…), placed by the person: `insightsLayout`, `ui/insights-layout.js`. |
 | Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
 | Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
