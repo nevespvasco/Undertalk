@@ -17,12 +17,15 @@ const err = (message, status = 400) => Object.assign(new Error(message), { statu
 const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 
 class ProjectSuggestions {
-  constructor({ db, items, projects, notes, now = () => Date.now() }) { Object.assign(this, { db, items, projects, notes, now }); }
+  constructor({ db, items, projects, notes, access, now = () => Date.now() }) {
+    if (!access) throw new Error('ProjectSuggestions needs access (src/access)');
+    Object.assign(this, { db, items, projects, notes, access, now });
+  }
 
   // sources that may be looked at right now (enabled, not "none", not expired)
   usable() {
     const t = this.now();
-    return this.items.sources().filter((s) => s.enabled && s.readLevel !== 'none' && !(s.expiresAt != null && s.expiresAt <= t));
+    return this.items.sources().filter((s) => this.access.visible(s, t));
   }
 
   // every origin found, before merging: { key, name, origin: { kind, label, sourceId }, binding?, keywords? }

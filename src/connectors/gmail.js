@@ -11,6 +11,7 @@
 // old (404), the listing starts again from scratch and anything no longer in it is tombstoned. Threads that are only in Trash or Spam
 // are tombstoned too. Mail is private by default: only an AI on this computer may read it.
 const { canReadBodies } = require('../access/gmail-scopes');
+const { levelOf } = require('../access/grants');
 const { mailHtmlToText } = require('../core/html-text');
 
 const every = 10 * 60_000;
@@ -203,7 +204,7 @@ async function attachmentText(google, thread, pdfToText) {
 async function sync({ source, items, budget = MAX_THREADS, ...ctx }) {
   const google = clientFor(ctx, source);
   if (!google || !ready(ctx, source.config)) throw Object.assign(new Error(google?.config().needsReconnect ? 'Google access expired or was revoked: reconnect it (Access).' : 'Connect Google with mail switched on first.'), { permanent: true, code: 'google-auth' });
-  const level = source.readLevel || 'part';
+  const level = levelOf(source);
   if (level === 'none') return { created: 0, updated: 0, unchanged: 0, removed: 0, errors: 0, skipped: 'nothing may be read' };
   // what Google really granted limits what can be read, whatever the grant says: under the metadata permission there are no bodies and no searches
   const metadataOnly = level === 'metadata' || !canReadBodies(google.grantedScopes?.());

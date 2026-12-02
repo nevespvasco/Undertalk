@@ -18,7 +18,8 @@
 // new idea. Removing the reaction keeps the idea (it may have been edited) and marks its source "reaction removed"; reacting again
 // clears the mark.
 const { api, peopleOf, channelsOf, clean, slackUri, BASE } = require('./slack');
-const { levelOf, blockedReason, channelBlocked, filterNever, neverMatcher } = require('./chat');
+const { channelBlocked, filterNever, neverMatcher } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const PAGE = 100;
 const LOOK_BACK_PAGES = 5;

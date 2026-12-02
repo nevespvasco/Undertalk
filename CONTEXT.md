@@ -65,7 +65,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Read level | `none` · `metadata` · `part` · `all` — how much of a source may be read. |
 | AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
 | Private | User intent that content must not leave; enforced through grants / `can(...)`. |
-| `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
+| Access (module) | The one module every path asks before reading, showing to an AI server, serving over MCP, exporting or acting: `may(op, kind, id)`, `mayAct(kind, args)`, `visible(source)` in `src/access/index.js`. A module that needs it is given it and fails without it (`docs/adr/0028-access-module.md`). |
+| `can(...)` | The rule inside Access: one function in `src/access/grants.js` over one source row. Only code that holds a source row (connectors, live-search adapters, the item store) requires it; everything else asks Access. |
 | Proposal from MCP | A task, reminder or action an outside program suggested over MCP (off per program by default); waits in the Inbox as "proposed by <program>" and does nothing until approved. |
 | MCP (Undertalk server) | Read-only tools (search, people, promises, tasks, projects, the day) so other apps can query the brain; never private sources, never unaccepted promises. |
 

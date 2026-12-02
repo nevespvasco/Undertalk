@@ -13,7 +13,6 @@ const { Projects } = require('../brain/projects');
 const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { Inbox } = require('../brain/inbox');
 const { Days } = require('../brain/day');
-const { can } = require('../access/grants');
 
 const NEEDS_SCHEMA = 37;   // tasks (v36) and project bindings (v37)
 const iso = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : null);
@@ -47,11 +46,11 @@ class WorkReader {
     const projects = new Projects({ db, notes, items, assertions });
     const tasks = new Tasks({ db, adapters: [
       promiseAdapter({ assertions, notes, shared: (id) => this.reader.allowed()('note', id) }),
-      obsidianAdapter({ items, can }),   // shareable only by both of its source's grants, as in the app
-      githubAdapter({ items, can }),
+      obsidianAdapter({ items, access: this.reader.access }),   // shareable only by both of its source's grants, as in the app
+      githubAdapter({ items, access: this.reader.access }),
     ] });
     const inbox = new Inbox({ notes, assertions, entities, reminders, items, db, projects });
-    const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings });
+    const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, access: this.reader.access });
     this.parts = { assertions, projects, tasks, days };
     return this.parts;
   }
@@ -74,7 +73,7 @@ class WorkReader {
       docs: m.docs.filter((d) => ok('item', d.id)),
       decisions: m.decisions.filter((a) => a.state === 'accepted' && mayNote(a)),
       promises: m.promises.filter((a) => a.state === 'accepted' && mayNote(a)),
-      bindings: m.bindings.filter((b) => { const s = this.reader.items.source(b.sourceId); return !!s && can(s, 'mcp'); }),
+      bindings: m.bindings.filter((b) => { const s = this.reader.items.source(b.sourceId); return !!s && this.reader.access.may('mcp', 'source', s); }),
     };
   }
 

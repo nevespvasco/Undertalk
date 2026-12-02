@@ -11,11 +11,11 @@ const { ItemStore } = require('../src/items/store');
 const { FolderConnector } = require('../src/connectors/folder');
 const { Actions } = require('../src/brain/actions');
 const { AccessLog } = require('../src/access/log');
-const { can, grantColumns } = require('../src/access/grants');
+const { grantColumns } = require('../src/access/grants');
 const { Tasks, obsidianAdapter } = require('../src/brain/tasks');
 const { setTaskState, lineHash } = require('../src/brain/vault-write');
 const { HANDLERS } = require('../src/brain/actions-vault');
-const { tmpDir } = require('./helpers');
+const { tmpDir, accessFor } = require('./helpers');
 
 const NOW = new Date(2026, 11, 2, 10, 0, 0).getTime();
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -71,8 +71,7 @@ function world({ actions = ['vault.checkTask'], files = {} } = {}) {
   const log = new AccessLog(db);
   const rescans = [];
   const deps = { items, now: () => NOW, rescan: (id) => rescans.push(id) };
-  const allowed = (kind, args) => { const s = items.source(args.sourceId); return !!s && can(s, `action.${kind}`); };
-  const acts = new Actions({ db, handlers: HANDLERS, deps, allowed, onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? ` ${detail}` : ''}` }) });
+  const acts = new Actions({ db, handlers: HANDLERS, deps, access: accessFor(db, { items }), onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? ` ${detail}` : ''}` }) });
   const scan = async () => new FolderConnector({ source: items.source(src.id), items }).scan();
   const itemOf = (rel) => items.byExternal(src.id, rel);
   return { root, db, items, src, acts, log, deps, rescans, scan, itemOf, abs: (rel) => path.join(root, rel) };
@@ -205,7 +204,7 @@ test('lineHash ignores the line ending', () => {
 test('the Obsidian adapter offers the write only when the source allows it; done here is kept either way', async () => {
   const w = world({ files: { 'a.md': '- [ ] A\n' } });
   await w.scan();
-  const tasks = new Tasks({ db: w.db, adapters: [obsidianAdapter({ items: w.items, can })], now: () => NOW });
+  const tasks = new Tasks({ db: w.db, adapters: [obsidianAdapter({ items: w.items, access: accessFor(w.db, { items: w.items }) })], now: () => NOW });
   const [t] = tasks.list();
   const wb = tasks.writeBack(t.key, true);
   assert.equal(wb.kind, 'vault.checkTask');
@@ -219,7 +218,7 @@ test('the Obsidian adapter offers the write only when the source allows it; done
 test('a task done in the file can be reopened in Undertalk by proposing the reverse', async () => {
   const w = world({ files: { 'a.md': '- [x] A\n' } });
   await w.scan();
-  const tasks = new Tasks({ db: w.db, adapters: [obsidianAdapter({ items: w.items, can })], now: () => NOW });
+  const tasks = new Tasks({ db: w.db, adapters: [obsidianAdapter({ items: w.items, access: accessFor(w.db, { items: w.items }) })], now: () => NOW });
   const [t] = tasks.list({ status: 'done' });
   assert.throws(() => tasks.reopen(t.key), /reopen it there/);
   const r = tasks.reopen(t.key, { viaSource: true });

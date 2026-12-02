@@ -11,7 +11,8 @@
 //   part (or no grant): exactly what it always did: only what was imported
 //   all (with mode 'all'): titles and text; the "never read" list (people, labels, words) is applied before anything is stored
 const { titleOf } = require('../integrations/notion');
-const { levelOf, blockedReason, skippedRun, neverMatcher } = require('./chat');
+const { skippedRun, neverMatcher } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const MAX_REFS = 100;
 const MAX_NOTION_PAGES = 500;

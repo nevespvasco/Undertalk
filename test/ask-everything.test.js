@@ -90,7 +90,7 @@ test('people, projects, topics and glossary terms named in the question come wit
   const tp = app.knowledge.upsertTopic('Onboarding');
   app.knowledge.setNoteTopics(n.id, [{ name: 'Onboarding', weight: 1 }]);
   app.knowledge.upsertTerm({ term: 'ARR', definition: 'Annual recurring revenue' });
-  const ws = { ...app.ai.workspace, notes: app.notes, knowledge: app.knowledge };
+  const ws = { ...app.ai.workspace, notes: app.notes, knowledge: app.knowledge, mayShare: app.mayShare };
 
   const recs = await workspaceRecords('What did Marta say about Orion onboarding and ARR?', ws, { scope: { terms: 'marta orion onboarding arr' } });
   const kinds = recs.map((r) => r.kind);
@@ -109,12 +109,12 @@ test('people, projects, topics and glossary terms named in the question come wit
 test('calendar events come in when the question asks about the schedule; a slow calendar is not waited on forever', async (t) => {
   const now = Date.now();
   const calendar = { async events() { return { events: [{ id: 'e1', summary: 'Board meeting', start: now + 86400000, end: now + 90000000, attendees: [{ name: 'Rui' }] }] }; } };
-  const recs = await workspaceRecords('What is on my calendar this week?', { calendar }, { scope: {}, now });
+  const recs = await workspaceRecords('What is on my calendar this week?', { calendar, mayShare: () => true }, { scope: {}, now });
   assert.deepEqual(recs.map((r) => [r.kind, r.title]), [['event', 'Board meeting']]);
   assert.match(recs[0].text, /with Rui/);
-  assert.deepEqual(await workspaceRecords('Summarise the pricing call', { calendar }, { scope: { terms: 'pricing' }, now }), [], 'no calendar words, no events');
+  assert.deepEqual(await workspaceRecords('Summarise the pricing call', { calendar, mayShare: () => true }, { scope: { terms: 'pricing' }, now }), [], 'no calendar words, no events');
   const broken = { events() { return Promise.reject(new Error('offline')); } };
-  assert.deepEqual(await workspaceRecords('my agenda tomorrow', { calendar: broken }, { scope: {}, now }), []);
+  assert.deepEqual(await workspaceRecords('my agenda tomorrow', { calendar: broken, mayShare: () => true }, { scope: {}, now }), []);
 });
 
 test('a private source is never handed to an AI server that may not see it', async () => {
@@ -155,7 +155,7 @@ test('Ask AI offers what was dictated only when the question is about dictating'
   const dictations = new DictationHistory({ db: open(':memory:'), bus: new Bus(), now: () => (clock += 1000) });
   dictations.add({ text: 'remind me to call Ana about the budget', app: 'Notes' });
   dictations.add({ text: 'buy oat milk', app: 'Browser' });
-  const ws = { dictations };
+  const ws = { dictations, mayShare: () => true };
   const a = await workspaceRecords('what did I dictate about the budget?', ws, { scope: { terms: 'budget' }, now });
   assert.deepEqual(a.map((r) => [r.kind, r.text]), [['dictation', 'remind me to call Ana about the budget']]);
   const b = await workspaceRecords('what did I dictate this week', ws, { scope: {}, now });

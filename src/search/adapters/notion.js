@@ -2,7 +2,8 @@
 // Live search of Notion pages, asked of Notion itself (its /search endpoint, through the connected integration, so only pages that were
 // shared with the integration can ever appear). Notion's search matches TITLES only, never the text inside a page: a page whose title
 // does not contain the words is not found even if its body does. Opening a hit reads the whole page.
-const { levelOf, blockedReason, neverMatcher } = require('../../connectors/chat');
+const { neverMatcher } = require('../../connectors/chat');
+const { levelOf, blockedReason } = require('../../access/grants');
 const { notionItem } = require('../../connectors/poll');
 
 const readable = (source, now = Date.now()) => !blockedReason(source, now) && ['part', 'all'].includes(levelOf(source));

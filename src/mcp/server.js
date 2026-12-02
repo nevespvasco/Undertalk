@@ -9,10 +9,9 @@ const { Notes } = require('../core/notes');
 const { ItemStore } = require('../items/store');
 const { ChunkIndex } = require('../search/index');
 const path = require('node:path');
-const { can } = require('../access/grants');
+const { Access } = require('../access');
 const { MCP_FRESH_MS } = require('../core/lock');
 const { WorkReader } = require('./work');
-const { allowedFor } = require('./allowed');
 const { Proposer, PROPOSE_TOOLS } = require('./propose');
 
 const PROTOCOL = '2025-06-18';
@@ -43,6 +42,7 @@ class BrainReader {
     this.db = db;
     this.notes = new Notes(db);
     this.items = new ItemStore(db);
+    this.access = new Access({ items: this.items, notes: this.notes });   // nothing here talks to an AI server of its own: 'mcp' is the only op
     this.index = new ChunkIndex({ db, notes: this.notes, items: this.items });
     this.work = new WorkReader(this);
     this.proposer = new Proposer(this);   // proposals, for a client the user switched on (src/mcp/propose.js)
@@ -66,7 +66,8 @@ class BrainReader {
     return reader;
   }
 
-  allowed() { return allowedFor(this.items); }
+  // (kind, id) -> may MCP serve it? A meeting follows the source it came from; one not yet filed under a source is the recorder's.
+  allowed() { return (kind, id) => this.access.may('mcp', kind, id); }
 
   async search({ query, limit = 6 }) {
     const hits = await this.index.search(String(query || ''), { limit: Math.max(1, Math.min(20, limit)), allow: this.allowed() });
@@ -120,7 +121,7 @@ class BrainReader {
   // Slack and GitHub accounts come from the source of that kind: shown only when a source of that kind may be served over MCP.
   // (Discord accounts come from meetings and are as shared as the meeting.)
   accountFilter() {
-    const shared = new Set(this.items.sources().filter((s) => can(s, 'mcp')).map((s) => s.kind));
+    const shared = new Set(this.items.sources().filter((s) => this.access.may('mcp', 'source', s)).map((s) => s.kind));
     return (account) => { const platform = String(account).split(':')[0]; return !['slack', 'github'].includes(platform) || shared.has(platform); };
   }
 

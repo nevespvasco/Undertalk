@@ -82,8 +82,9 @@ function upsertBlock(existing, md) {
 }
 
 class Digest {
-  constructor({ days, settings, actions = null, bus = null, calendarEvents = async () => [], mayShare = () => false, now = () => Date.now() }) {
-    Object.assign(this, { days, settings, actions, bus, calendarEvents, mayShare, now });
+  constructor({ days, settings, actions = null, bus = null, calendarEvents = async () => [], access, now = () => Date.now() }) {
+    if (!access) throw new Error('Digest needs access (src/access)');
+    Object.assign(this, { days, settings, actions, bus, calendarEvents, access, now });
     this.timer = null; this.busy = false;
   }
 
@@ -125,7 +126,7 @@ class Digest {
     const proposed = [];
     const propose = (kind, input) => { try { proposed.push(this.actions.propose(kind, input, { origin: 'digest' }).id); } catch (e) { this.bus?.publish('digest.failed', { kind, message: e.message }); } };
     if (this.actions && cfg.obsidian) propose('obsidian.daily', { path: notePath(cfg.dailyNote, day.date), text: markdown(day) });
-    if (this.actions && cfg.slack && cfg.slackUser) propose('slack.post', { channel: cfg.slackUser, text: slackText(day, { mayShare: this.mayShare }) });
+    if (this.actions && cfg.slack && cfg.slackUser) propose('slack.post', { channel: cfg.slackUser, text: slackText(day, { mayShare: (k, id) => this.access.may('ai.remote', k, id) }) });
     return { day, counts: c, proposed };
   }
 

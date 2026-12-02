@@ -18,7 +18,7 @@ const crypto = require('node:crypto');
 const { request } = require('./http');
 const { PkceClient } = require('../transcripts/oauth');
 const { builtInClient } = require('../core/oauth-clients');
-const { can } = require('../access/grants');
+const { can, levelOf } = require('../access/grants');
 const M = require('./mail-common');
 const { htmlToText } = require('../importers/mime');
 
@@ -316,7 +316,7 @@ async function sync({ source, items, budget = MAX_THREADS, ...ctx }) {
   if (!auth || !auth.connected() || !hasMail(auth.grantedScopes())) {
     throw Object.assign(new Error(auth?.config().needsReconnect ? 'Microsoft access expired or was revoked: reconnect it (Access).' : 'Connect Microsoft with mail switched on first.'), { permanent: true, code: 'outlook-auth' });
   }
-  const level = source.readLevel || 'part';
+  const level = levelOf(source);
   if (level === 'none') return { created: 0, updated: 0, unchanged: 0, removed: 0, errors: 0, skipped: 'nothing may be read' };
   // what Microsoft really granted limits what can be read, whatever the grant says: under Mail.ReadBasic there are no bodies
   const metadataOnly = level === 'metadata' || !canReadBodies(auth.grantedScopes());
@@ -410,7 +410,7 @@ async function searchLive({ ctx = {}, source, query, limit = 10 } = {}) {
   if (!text || !source) return [];
   const auth = authFor(ctx);
   if (!auth || !auth.connected()) return [];
-  if (source.readLevel === 'metadata' || !canReadBodies(auth.grantedScopes()) || !can(source, 'search.live')) return [];
+  if (!canReadBodies(auth.grantedScopes()) || !can(source, 'search.live')) return [];
   const filter = M.effectiveFilter(source, ctx.items || null);
   const wanted = Math.max(1, Math.min(50, Math.round(Number(limit) || 10)));
   const known = await resolveFolders(ctx, auth, validate(source.config).folders);

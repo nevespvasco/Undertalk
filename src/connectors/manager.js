@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { FolderConnector, findVaults, inside, toRel } = require('./folder');
+const { blockedReason } = require('../access/grants');
 
 const RECONCILE_MS = 10 * 60_000;
 const LANE = 'sources';
@@ -134,7 +135,7 @@ class SourceManager {
   async sync(sourceId) {
     const source = this.items.source(sourceId);
     if (!source || !source.enabled) return { skipped: true };
-    if (source.readLevel === 'none' || (source.expiresAt != null && source.expiresAt <= Date.now())) return { skipped: true, reason: 'access' };   // nothing may be read now
+    if (blockedReason(source)) return { skipped: true, reason: 'access' };   // nothing may be read now
     const c = this.connector(source);
     if (!c) return { skipped: true };
     try {

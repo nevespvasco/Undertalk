@@ -12,16 +12,8 @@ const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16);
 
 // ---------- the grant, as a connector needs it ----------
 
-// A source made before grants existed has no readLevel: it reads what its config lists ('part'), exactly as it did.
-const levelOf = (source) => source?.readLevel || 'part';
 const listOf = (v, n = 200) => (Array.isArray(v) ? v : String(v || '').split(/[,\n]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, n);
 
-// Why a sync may not read at all right now, or null. Same words as Gmail's, so the Sources page can show them the same way.
-function blockedReason(source, now = Date.now()) {
-  if (levelOf(source) === 'none') return 'nothing may be read';
-  if (source?.expiresAt != null && source.expiresAt <= now) return 'access expired';
-  return null;
-}
 const skippedRun = (reason) => ({ created: 0, updated: 0, unchanged: 0, removed: 0, errors: 0, skipped: reason });
 
 // The cursors only mean something for the kind of read they were made at: what was read as titles alone (metadata) was read WITHOUT its
@@ -115,6 +107,6 @@ const add = (a, b) => { for (const k of Object.keys(b)) a[k] = (a[k] || 0) + b[k
 
 module.exports = {
   DAY, day, startOfDay, hhmm, byDay, saveDays, dayItem, add,
-  levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, listOf,
+  skippedRun, cursorsFor, cursorPatch, listOf,
   neverMatcher, neverRead, filterNever, channelBlocked, forgetChannel,
 };

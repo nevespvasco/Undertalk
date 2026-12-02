@@ -3,6 +3,7 @@
 // model works with, the material also fits in that, less the instructions and room for the reply, so Ollama never cuts the start of
 // the prompt (where the "untrusted data" rules and the JSON schema are). Any other server, or no answer, keeps today's budget.
 const nodeTest = require('node:test');
+const { accessFor } = require('./helpers');
 const test = (name, fn) => nodeTest(name, { timeout: 5000 }, fn);
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -96,7 +97,7 @@ test('the notes of a meeting are written in parts when the Ollama context is sma
   const settings = new Settings(db, bus);
   await settings.init();
   settings.update({ llm: { ...settings.get('llm'), provider: 'ollama', baseUrl: `http://127.0.0.1:${srv.address().port}/v1`, model: 'm' } });
-  const ai = new AiService({ notes, templates: new Templates(db), settings, llm: new LlmClient(() => settings.get('llm')), bus });
+  const ai = new AiService({ notes, templates: new Templates(db), settings, llm: new LlmClient(() => settings.get('llm')), bus, access: accessFor(db, { notes }) });
   const note = notes.create({ title: 'Long call' });
   notes.addSegments(note.id, Array.from({ length: 120 }, (_, i) => ({ speaker: i % 2 ? 'me' : 'them', text: `Line ${i}: we went through the budget, the hiring plan and the launch date once more.`, startMs: i * 5000, endMs: i * 5000 + 4000 })));
   await ai.summarize(note.id);

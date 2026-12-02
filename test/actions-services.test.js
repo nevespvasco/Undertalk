@@ -3,6 +3,7 @@
 // where it goes and what leaves), what it needs to be ready, and what it sends when approved, against SIMULATED servers that follow
 // each service's documented API. Nothing runs by itself: they are proposed, and only an approval runs them.
 const test = require('node:test');
+const { accessFor } = require('./helpers');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { open } = require('../src/core/db');
@@ -191,7 +192,7 @@ test('through Actions: they only propose; nothing is sent until approved, and an
   const w = await fakeWorld(); t.after(() => w.close());
   w.on(/^\/api\/chat.postMessage$/, () => [200, { ok: true, channel: 'C1', ts: '1.2' }]);
   const db = open(':memory:');
-  const actions = new Actions({ db, handlers: { ...CORE, ...HANDLERS }, deps: depsFor(w) });
+  const actions = new Actions({ db, handlers: { ...CORE, ...HANDLERS }, deps: depsFor(w), access: accessFor(db) });
   assert.ok(actions.kinds().find((k) => k.kind === 'slack.post').ready);
   const a = actions.propose('slack.post', { channel: 'general', text: 'hello' });
   assert.equal(a.state, 'pending');
@@ -203,6 +204,6 @@ test('through Actions: they only propose; nothing is sent until approved, and an
   await assert.rejects(actions.approve(a.id), (e) => e.status === 409);
   assert.equal(w.calls.length, 1);
   // a service that is not connected cannot be proposed
-  const bare = new Actions({ db, handlers: HANDLERS, deps: { ...depsFor(w), settings: settingsOf({}) } });
+  const bare = new Actions({ db, handlers: HANDLERS, deps: { ...depsFor(w), settings: settingsOf({}) }, access: accessFor(db) });
   assert.throws(() => bare.propose('github.comment', { repo: 'o/r', number: 1, text: 'x' }), (e) => e.status === 412);
 });

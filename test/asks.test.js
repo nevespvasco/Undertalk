@@ -8,7 +8,7 @@ const { ItemStore } = require('../src/items/store');
 const { Tasks } = require('../src/brain/tasks');
 const { Asks, messagesOf } = require('../src/brain/asks');
 const { Inbox } = require('../src/brain/inbox');
-const { can } = require('../src/access/grants');
+const { accessFor } = require('./helpers');
 
 const NOW = Date.parse('2026-12-02T10:00:00Z');   // a Wednesday
 const LOCAL = { baseUrl: 'http://127.0.0.1:11434/v1', model: 'm' };
@@ -23,7 +23,7 @@ function mk({ llmConfig = LOCAL, replies = [], me = 'Me', myLogin = 'vasco' } = 
   const prompts = [];
   const llm = { async complete(messages, opts) { prompts.push({ messages, opts }); const r = replies.shift(); if (r instanceof Error) throw r; return typeof r === 'string' ? r : JSON.stringify(r ?? { items: [] }); }, getConfig: () => llmConfig };
   const isMine = (m, kind) => (kind === 'slack' ? m.who.toLowerCase() === me.toLowerCase() : m.who.toLowerCase() === myLogin);
-  const asks = new Asks({ db, items, tasks, llm, can, llmConfig: () => llmConfig, isMine, myLogin: () => myLogin, now: () => NOW });
+  const asks = new Asks({ db, items, tasks, llm, access: accessFor(db, { items, llmConfig: () => llmConfig }), llmConfig: () => llmConfig, isMine, myLogin: () => myLogin, now: () => NOW });
   const slack = (grant = {}) => items.addSource({ kind: 'slack-me', name: 'My DMs', mode: 'copy', config: { remote: true }, grant: { readLevel: 'all', aiReach: 'local', ...grant } });
   const dmItem = (source, text = DM, ext = 'D1:2026-12-02') => items.upsert(source.id, { externalId: ext, kind: 'message', title: 'DM with Ana · 2026-12-02', text, uri: 'https://slack.test/D1', occurredAt: Date.parse('2026-12-02T09:30:00Z'), meta: { channel: 'DM with Ana', day: '2026-12-02' } }).item;
   return { db, items, tasks, asks, llm, prompts, slack, dmItem, replies };
