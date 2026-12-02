@@ -2,7 +2,7 @@
 
 - Status: in progress
 - Owner:
-- Related: docs/adr/0023-insights-workspace.md, `ui/views/insights.js`, `ui/insights-layout.js`, `CONTEXT.md` (Studio, Insights)
+- Related: docs/adr/0024-insights-workspace.md, `ui/views/insights.js`, `ui/insights-layout.js`, `CONTEXT.md` (Studio, Insights)
 
 ## Goal
 
