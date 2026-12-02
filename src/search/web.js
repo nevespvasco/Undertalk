@@ -85,7 +85,7 @@ function cleanTitle(title) {
   const s = String(title || '')
     .replace(/^\s*((updated |new )?invitation|convite( atualizado)?|invitación|einladung|accepted|aceite|reminder|lembrete)\s*:\s*/i, '')
     .replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, ' ')
-    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\[[^[\]]{0,80}\]/g, ' ')   // "[External]"; no "[" inside, so an unclosed "[" fails at the next one
     .replace(/\s+/g, ' ')   // one space between words first, so the patterns below need no \s* next to \d+
     .replace(/\( ?\d+ ?\/ ?\d+ ?\)/g, ' ')
     .replace(/# ?\d+\b/g, ' ')

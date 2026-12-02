@@ -449,8 +449,9 @@ test('the brief offers the suggested searches with no question going out, and le
 
 test('suggested searches: a huge title from someone else’s invite is cleaned in linear time (no regex backtracking)', () => {
   const t0 = Date.now();
-  const [m] = suggestQueries({ title: `a${' -'.repeat(40000)}b ${'( 1 '.repeat(20000)}`, attendees: [] });
+  const [m] = suggestQueries({ title: `a${' -'.repeat(40000)}b ${'( 1 '.repeat(20000)}${'['.repeat(40000)}`, attendees: [] });
   assert.ok(Date.now() - t0 < 300, `took ${Date.now() - t0} ms`);
   assert.ok(m.q.startsWith('"a -'));
   assert.equal(suggestQueries({ title: ' -- Data Night (2/4) | ', attendees: [] })[0].q, '"Data Night"', 'separators at both ends still go');
+  assert.equal(suggestQueries({ title: '[External] Data Night', attendees: [] })[0].q, '"Data Night"', 'a [tag] still goes');
 });
