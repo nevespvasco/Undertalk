@@ -209,8 +209,10 @@ function measure() {
 }
 
 let last = performance.now();
+const IDLE_FRAME_MS = 250;   // with nothing to scroll the loop looks about 4 times a second, not at the display's rate
+const MAX_STEP_MS = 100;     // the first frame after an idle wait (or any stalled one) moves the text by at most this much time
 function frame(now) {
-  const dt = now - last;
+  const dt = Math.min(now - last, MAX_STEP_MS);
   last = now;
   const c = S.sug.current;
   if (c && now >= S.manualUntil) {
@@ -239,7 +241,9 @@ function frame(now) {
       if (cur !== S.cur) { S.cur = cur; draw(); }
     }
   }
-  requestAnimationFrame(frame);
+  // This window keeps running while hidden (backgroundThrottling is off so the text keeps up with the voice), so an empty loop that wakes
+  // 60 to 144 times a second would cost CPU for as long as the window is open.
+  if (c) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), IDLE_FRAME_MS);
 }
 
 // ---- the pointer: wheel to scroll, Ctrl+wheel for the text size, Shift+wheel for the background ----

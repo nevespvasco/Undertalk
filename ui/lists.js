@@ -81,14 +81,18 @@ function sweep(root) {
   }
 }
 
+const insideSkipped = (node) => !!(node.nodeType === 1 ? node : node.parentElement)?.closest(SKIP);
+
 // root: the element a page is drawn into (#main). Safe to call once; it keeps watching for the life of the page.
 export function watchLists(root) {
   let queued = false;
   const run = () => { queued = false; sweep(root); };
   new MutationObserver((muts) => {
     if (queued) return;
-    // only changes to what a view drew count; the "Show more" buttons this file adds are not a reason to look again
-    if (muts.every((m) => [...m.addedNodes, ...m.removedNodes].every((n) => n.nodeType === 1 && n.classList.contains('cap-more')))) return;
+    // only changes to what a view drew count; the "Show more" buttons this file adds are not a reason to look again, and neither is a
+    // change inside what sweep() leaves alone: a live transcript adds a line (and a draft) many times a second, and each look costs a style
+    // recalculation (getComputedStyle) for every list in a panel
+    if (muts.every((m) => insideSkipped(m.target) || [...m.addedNodes, ...m.removedNodes].every((n) => n.nodeType === 1 && n.classList.contains('cap-more')))) return;
     queued = true;
     requestAnimationFrame(run);
   }).observe(root, { childList: true, subtree: true });
