@@ -110,7 +110,7 @@ jobs:
           if ($log -notmatch 'SMOKE_OK') { throw 'smoke test failed' }
       # onnxruntime-node from INSIDE the built app, on this system: it loads and runs a model with what the installer carries (the files
       # left out in electron-builder.yml are not needed). The speaker segmentation uses it and nothing else here starts it from a build.
-      - run: node scripts/verify-onnx-package.js dist
+      - run: node scripts/verify-onnx-package.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: undertalk-${{ matrix.name }}

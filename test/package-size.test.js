@@ -38,8 +38,8 @@ test('the macOS package leaves out the versioned copy of onnxruntime, and the Wi
 test('the jobs that build installers run the packaged-onnxruntime check', () => {
   for (const f of ['release.yml', 'build.yml']) {
     const text = fs.readFileSync(path.join(ROOT, '.github', 'workflows', f), 'utf8');
-    assert.match(text, /run: node scripts\/verify-onnx-package\.js dist/, f);
-    assert.ok(text.indexOf('verify-onnx-package.js dist') < text.indexOf('actions/upload-artifact@'), `${f}: before the installers are uploaded`);
+    assert.match(text, /run: node scripts\/verify-onnx-package\.js\s*$/m, f);
+    assert.ok(text.indexOf('verify-onnx-package.js') < text.indexOf('actions/upload-artifact@'), `${f}: before the installers are uploaded`);
   }
 });
 

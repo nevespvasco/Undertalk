@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Proof, on the PACKAGED app, that onnxruntime-node still loads and runs a model with the files the installer carries.
-//   node scripts/verify-onnx-package.js [dist]      (CI runs it after building the installer, on each system: .github/workflows)
+//   node scripts/verify-onnx-package.js            (checks ./dist; CI runs it after building the installer, on each system: .github/workflows)
 // electron-builder.yml leaves some of onnxruntime-node out of the installers (the NVIDIA providers on Linux, a duplicate of the library
 // on macOS, the optional DirectML pieces on Windows: docs/adr/0034-package-size.md). That was decided from what the binaries say; this is
 // what runs it for real on a real system, using the copy inside the built app (app.asar.unpacked), because that is what users get. The
@@ -110,7 +110,7 @@ async function verify(root, { platform = process.platform, arch = process.arch }
 }
 
 async function main() {
-  const root = path.resolve(process.argv[2] || 'dist');
+  const root = path.join(process.cwd(), 'dist');      // always the build output of this checkout: no path comes in from the command line
   const r = await verify(root);
   for (const c of r.checked) console.log(`ok       ${path.relative(root, c.dir)}: ${c.detail}`);
   for (const s of r.skipped) console.log(`::warning::${s.detail} (${path.relative(root, s.dir)})`);
@@ -119,4 +119,4 @@ async function main() {
 }
 
 module.exports = { identityModel, findPackages, leftovers, runInference, verify };
-if (require.main === module) main();
+if (require.main === module) main().catch((e) => { console.log(`::error::onnxruntime-node check crashed: ${e && e.message || e}`); process.exit(1); });
