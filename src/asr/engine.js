@@ -1,7 +1,7 @@
 'use strict';
-const { fork } = require('node:child_process');
-const fs = require('node:fs');
+const { spawnWorker, lowerPriority } = require('../core/worker-process');
 const os = require('node:os');
+const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { recognizerConfig, onlineRecognizerConfig } = require('./models');
@@ -117,11 +117,10 @@ class AsrWorker extends EventEmitter {
     this.draftOn = false;
     this.concurrency = concurrency;
     const env = { ...process.env, UV_THREADPOOL_SIZE: String(Math.max(4, concurrency + 2)) }; // decodeAsync jobs run on libuv's pool
-    if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
-    const child = fork(path.join(__dirname, 'worker.js'), [], { env, execPath: process.execPath, serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+    const child = spawnWorker(path.join(__dirname, 'worker.js'), { env, name: `speech-${this.role}` });   // a utilityProcess inside the app (src/core/worker-process.js)
     // Imports and dictation give way to whatever else the person is doing: the computer stays smooth while they read speech.
     // (The meeting being recorded keeps its normal priority: it must keep up with the call.)
-    if (this.role !== 'live') { try { os.setPriority(child.pid, this.role === 'dictation' ? 5 : 10); } catch { /* not allowed here */ } }
+    if (this.role !== 'live') lowerPriority(child, this.role === 'dictation' ? 5 : 10);
     this.adopt(child);
     this.ready = new Promise((resolve, reject) => { this.waiters.set('ready', { resolve, reject }); });
     this.ready.catch(() => {});

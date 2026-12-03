@@ -2,17 +2,14 @@
 // Parent-side handles for the owned diarization worker (worker.js): a one-shot call with the same contract as
 // ../diarizer.js (so the after-Stop pass can use either), and a live follower that computes the windows of a channel
 // while it is being recorded, so Stop only clusters.
-const { fork } = require('node:child_process');
+const { spawnWorker: startWorker, lowerPriority } = require('../../core/worker-process');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 function spawnWorker() {
-  const env = { ...process.env };
-  if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = '1';
-  const child = fork(path.join(__dirname, 'worker.js'), [], { env, execPath: process.execPath, serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  const child = startWorker(path.join(__dirname, 'worker.js'), { name: 'speakers-owned' });
   // never in the way of capture and live transcription: it runs at a lower priority and catches up when the machine is idle
-  try { os.setPriority(child.pid, 10); } catch { /* not allowed here */ }
+  lowerPriority(child, 10);
   // a send to a child that already died is an 'error' event: without a listener, an uncaught exception in Electron's main process.
   // Its exit (or the answer's own checks below) is what settles any request.
   child.on('error', () => {});

@@ -26,11 +26,13 @@ asarUnpack:
   # the owned speaker pipeline runs the segmentation model with onnxruntime-node (a .node binding that loads libonnxruntime beside it)
   - "**/node_modules/onnxruntime-node/**"
 # Electron fuses, flipped in the packaged binary right before signing (they cannot be changed by a flag or an environment variable
-# later). runAsNode stays on: the speech and speaker workers are fork()ed with ELECTRON_RUN_AS_NODE=1 (src/asr/engine.js,
-# src/speakers/diarizer.js, src/speakers/owned/index.js). The asar integrity check applies on macOS and Windows; files in
+# later). runAsNode is off: with it on, any local process can run code with the app's identity by setting ELECTRON_RUN_AS_NODE=1. The
+# speech and speaker workers used to be fork()ed that way; they are Electron utility processes now (src/core/worker-process.js, used by
+# src/asr/engine.js, src/speakers/diarizer.js and src/speakers/owned/index.js), and the smoke test of every packaged build checks it
+# (electron/main.js: SMOKE_WORKERS, SMOKE_DIARIZE). Nothing in the app starts its own binary as Node. The asar integrity check applies on macOS and Windows; files in
 # app.asar.unpacked (the native modules above) are allowed by onlyLoadAppFromAsar, which only decides where the app's code comes from.
 electronFuses:
-  runAsNode: true
+  runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
