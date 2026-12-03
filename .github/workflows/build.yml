@@ -126,6 +126,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxtst-dev libatspi2.0-dev xvfb
       - run: npm ci # NOSONAR install scripts are needed: electron and native modules
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip   # the NVIDIA execution providers (285 MB on Linux) are never used; see electron-builder.yml
       # Each OS builds its own installer so npm installs the matching sherpa-onnx native package.
       - run: npm run ${{ matrix.script }}
         env:
