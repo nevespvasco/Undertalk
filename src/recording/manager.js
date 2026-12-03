@@ -105,6 +105,15 @@ class RecordingManager {
     return a.accMs + (a.paused || a.finalizing ? 0 : Date.now() - a.resumedAt);
   }
 
+  // Loads the speech engine ahead of a recording that is about to start (a call was detected, a calendar meeting is about to begin), so
+  // that pressing Record does not wait for the model (about 2 s) after the engine gave its memory back for being idle (src/asr/engine.js).
+  // Never touches a recording in progress or a worker that is already loaded; a failure (no model installed yet) is for start() to
+  // report, not for a warm-up in the background.
+  async prepare() {
+    if (this.active || this.engine.live?.running) return false;
+    try { await this.ensureEngine(); return true; } catch { return false; }
+  }
+
   // allowRestart: false when a recording other than the caller is running (its worker must not be replaced; see engine.startLive).
   async ensureEngine(role = 'live', { allowRestart = true } = {}) {
     const s = this.settings.all();

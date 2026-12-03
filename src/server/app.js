@@ -493,6 +493,10 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     });
   }
 
+  // The speech engine gives its memory back when it has been idle (src/asr/engine.js): load it as soon as a call is detected or a calendar
+  // meeting is about to begin, so that the recording starts without waiting for the model.
+  bus.subscribe((e) => { if (e.type === 'meeting.detected' || e.type === 'meeting.starting') recording.prepare().catch(() => {}); });
+
   // Calendar meetings marked "capture" (or all of them) start recording by themselves when they begin.
   bus.subscribe(async (e) => {
     if (e.type !== 'meeting.starting') return;
