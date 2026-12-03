@@ -114,3 +114,15 @@ on real systems before anyone relies on them:
   `llama-server.exe` and that the DLLs beside it are found.
 - Linux arm64: pinned but untested. Linux builds use `LD_LIBRARY_PATH` set to the program's folder for its `libggml*.so`.
 - Only CPU builds are used. The macOS arm64 build has Metal on; nothing here measured it.
+
+## 5. Installer size
+
+ADR 0034. What the installers carry is decided in `electron-builder.yml`: each platform's `files` list leaves out the other systems'
+onnxruntime binaries, the NVIDIA CUDA / TensorRT providers on Linux (284 MB, never used), dependency source maps and type files, and
+`electronLanguages` keeps only the English and Portuguese Chromium locales. To see where the size is, run `npm run pack` and compare
+`du -sh dist/linux-unpacked/resources/app.asar.unpacked/node_modules/*` with the last release's assets. A new native dependency or a
+new `asarUnpack` entry should say in its ADR what it adds to each installer.
+
+Still open (needs the real system, see the ADR): the duplicate `libonnxruntime*.dylib` on macOS arm64, `DirectML.dll` /
+`dxcompiler.dll` on Windows, and the second ONNX Runtime that sherpa ships.
+
