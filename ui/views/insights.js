@@ -377,7 +377,7 @@ function paint(el, d, alive, quiet = false) {
   return Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) $('.ins-wbody', el).innerHTML = w.html(v); })
     .catch((e) => { if (!quiet && alive() && el.isConnected) $('.ins-wbody', el).innerHTML = `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`; });
 }
-function fill(root, d, alive) { for (const el of $$('[data-widget]', root)) paint(el, d, alive); }
+function fill(root, d, alive) { for (const el of $$('[data-widget]', root)) void paint(el, d, alive); }
 
 
 export async function render(main, { alive = () => true } = {}) {
