@@ -297,6 +297,7 @@ Only three things differ per OS; everything else is shared code.
 | Dictation paste | ✅ X11 · wlroots Wayland | ⚠️ needs Accessibility | ⚠️ `SendKeys` |
 | Dictation: hold the key | ✅ X11 (helper `listen`) · elsewhere press / press | press / press | press / press |
 | Installer | AppImage, `.deb` | `.dmg`, `.zip` | NSIS, portable |
+| Analyse speakers while recording | ✅ | ✅ Apple Silicon · ⚠️ not on Intel Macs (works out who spoke after Stop instead) | ✅ |
 
 ✅ developed and tested on real hardware (X11, PipeWire). ⚠️ written, with unit-tested parsers and packages assembled from Linux, but **not yet run on a real Mac or Windows machine**. Details in [docs/architecture.md](docs/architecture.md#platform-adapters).
 

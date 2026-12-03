@@ -193,7 +193,7 @@ function createRoutes(app) {
     const alt = app.recording.altVoiceModel();
     if (prefs.speakerDetection && prefs.speakerDiarize && saved.length && app.models.segmentationInstalled() && app.models.speakerInstalled()) { // who spoke when, word by word
       try {
-        diarized = !!await diarizeChannel({ ...(prefs.speakerPipeline === 'owned' ? { diarize: diarizeOwned } : {}), notes: app.notes, speakers: app.speakers, noteId: params.id, channel: 'system', source: { pcm }, stretches: [{ at: 0, ms: 0 }], segIds: saved.map((x) => x.id),
+        diarized = !!await diarizeChannel({ ...(app.recording.ownedPipeline(prefs) ? { diarize: diarizeOwned } : {}), notes: app.notes, speakers: app.speakers, noteId: params.id, channel: 'system', source: { pcm }, stretches: [{ at: 0, ms: 0 }], segIds: saved.map((x) => x.id),
           segmentation: app.models.segmentationPath(), embedding: app.models.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: prefs.asrThreads });
       } catch (e) { console.warn('speaker diarization failed:', e.message); }
     }
