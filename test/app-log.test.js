@@ -8,7 +8,6 @@ const { createLogWriter } = require('../electron/app-log');
 const { tmpDir } = require('./helpers');
 
 const tick = () => new Promise((r) => setImmediate(r));
-const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
 
 test('lines written in the same moment reach the file in order, in one write', async (t) => {
   const file = path.join(tmpDir('wb-log-', t), 'app.log');
@@ -17,7 +16,7 @@ test('lines written in the same moment reach the file in order, in one write', a
   const log = createLogWriter(file, spy);
   for (let i = 0; i < 100; i++) log.write(`line ${i}\n`);
   assert.equal(fs.existsSync(file), false, 'nothing is written inside the call');
-  await settle();
+  await log.drain();
   assert.equal(calls.length, 1);
   assert.equal(fs.readFileSync(file, 'utf8'), Array.from({ length: 100 }, (_, i) => `line ${i}\n`).join(''));
 });
@@ -30,10 +29,10 @@ test('lines written while a write is in flight follow it, in order', async (t) =
   log.write('one\n');
   await tick();                     // the first write has started and is held
   log.write('two\n'); log.write('three\n');
-  await settle();
+  await tick(); await tick();
   assert.equal(fs.existsSync(file), false, 'later lines wait for the one in flight');
   release();
-  await settle();
+  await log.drain();
   assert.equal(fs.readFileSync(file, 'utf8'), 'one\ntwo\nthree\n');
 });
 
@@ -43,7 +42,7 @@ test('flushSync writes what is still waiting, once (for exit, when async writes 
   log.write('a\n'); log.write('b\n');
   log.flushSync();
   assert.equal(fs.readFileSync(file, 'utf8'), 'a\nb\n');
-  await settle();
+  await log.drain();
   assert.equal(fs.readFileSync(file, 'utf8'), 'a\nb\n', 'the lines are not written a second time');
   log.flushSync();                  // nothing waiting: no error, no change
   assert.equal(fs.readFileSync(file, 'utf8'), 'a\nb\n');
@@ -55,8 +54,8 @@ test('a failed write (disk full) is dropped and later lines are still written', 
   const flaky = { ...fs, appendFile: (f, text, cb) => { if (first) { first = false; return setImmediate(() => cb(new Error('ENOSPC'))); } return fs.appendFile(f, text, cb); } };
   const log = createLogWriter(file, flaky);
   log.write('lost\n');
-  await settle();
+  await log.drain();
   log.write('kept\n');
-  await settle();
+  await log.drain();
   assert.equal(fs.readFileSync(file, 'utf8'), 'kept\n');
 });

@@ -9,9 +9,12 @@ function createLogWriter(file, fs = require('node:fs')) {
   let queue = [];
   let writing = false;
   let scheduled = false;
+  let waiters = [];
 
+  const idle = () => { if (!writing && !scheduled && !queue.length) for (const done of waiters.splice(0)) done(); };
   const pump = () => {
-    if (writing || !queue.length) return;
+    if (writing) return;
+    if (!queue.length) { idle(); return; }
     writing = true;
     const text = queue.join('');
     queue = [];
@@ -25,6 +28,8 @@ function createLogWriter(file, fs = require('node:fs')) {
       scheduled = true;
       setImmediate(() => { scheduled = false; pump(); });
     },
+    // resolves when everything written so far has reached the file (a write that failed counts as done: it is dropped)
+    drain() { return new Promise((done) => { waiters.push(done); idle(); }); },
     flushSync() {
       if (!queue.length) return;
       const text = queue.join('');
