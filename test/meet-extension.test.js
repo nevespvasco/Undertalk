@@ -77,11 +77,21 @@ test('live: the extension in a real browser tells the app the call, the people, 
   assert.ok(line, `the runner printed nothing: ${out.stderr.slice(-400)}`);
   const r = JSON.parse(line);
   assert.equal(r.error, undefined);
-  assert.deepEqual(r.meeting[0], [true, 'abc-defg-hij'], `the app heard no call (browser started ${r.launches}×): ${r.browser || 'no browser output'}`);
+  assert.deepEqual(r.meeting[0], [true, 'abc-defg-hij'], `the app heard no call (browser started ${r.launches}×, page opened again ${r.reopens}×; timeline ${JSON.stringify(r.timeline)}): ${r.browser || 'no browser output'}`);
   assert.deepEqual([...r.roster[0]].sort(), ['Ana Silva', 'Bruno Costa', 'Carla Dias', 'Tiago Rocha*']);
   const order = r.speakers.map((n) => ['Ana Silva', 'Bruno Costa', 'Carla Dias'].indexOf(n));
   assert.ok(order.length >= 3 && order.slice(1).every((n, i) => n === (order[i] + 1) % 3), `the highlight in order: ${r.speakers.join(' → ')}`);
   assert.ok(r.captions.some((c) => c.name === 'Bruno Costa' && c.text === 'good morning to you'), `captions with names: ${JSON.stringify(r.captions)}`);
   assert.ok(r.sources.includes('extension/extension'));
   assert.ok(r.hub.some(([id, kind, state]) => id === 'extension' && kind === 'extension' && state === 'connected'));
+});
+
+test('live: a browser start that misses the page is recovered by opening the page again in the same browser', { skip: missing || false, timeout: 90000 }, () => {
+  const out = cp.spawnSync(process.execPath, [path.join(ROOT, 'test/support/extension-live.js')], { env: { ...process.env, WB_BROWSER: browser, WB_ROOT: ROOT, WB_RUN_MS: '40000', WB_FIRST_URL: 'about:blank' }, encoding: 'utf8', timeout: 60000 });
+  const line = out.stdout.split('\n').filter((l) => l.startsWith('{')).pop();
+  assert.ok(line, `the runner printed nothing: ${out.stderr.slice(-400)}`);
+  const r = JSON.parse(line);
+  assert.equal(r.error, undefined);
+  assert.ok(r.reopens >= 1, `the page was not opened again: ${JSON.stringify(r.timeline)}`);
+  assert.deepEqual(r.meeting[0], [true, 'abc-defg-hij'], `the app heard no call after the reopen: ${JSON.stringify(r.timeline)} ${r.browser}`);
 });
