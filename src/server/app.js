@@ -528,7 +528,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const retentionTimer = detect ? setInterval(sweep, 86400000) : null;
   // a copy of the database every day, once a folder is chosen (and a first one when the app starts, if the last is older than a day)
   const backupNow = () => backupTo(conn, settings.get('backupDir'));
-  const backupIfDue = () => { const dir = settings.get('backupDir'); if (!dir) return; try { const last = listBackups(dir)[0]; if (!last || Date.now() - last.at > 86400000) { backupNow(); bus.publish('backup.done', {}); } } catch (e) { bus.publish('backup.failed', { message: e.message }); } };
+  const backupIfDue = async () => { const dir = settings.get('backupDir'); if (!dir) return; try { const last = listBackups(dir)[0]; if (!last || Date.now() - last.at > 86400000) { await backupNow(); bus.publish('backup.done', {}); } } catch (e) { bus.publish('backup.failed', { message: e.message }); } };
   const backupTimer = detect ? setInterval(backupIfDue, 3600000) : null;
   backupTimer?.unref();
   if (detect) ready.then(() => setTimeout(backupIfDue, 20000).unref()).catch(() => {});

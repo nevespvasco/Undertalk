@@ -479,7 +479,7 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
 
   // ---- backups of the database ----
   r('GET', '/api/backup', async () => ({ dir: app.settings.get('backupDir'), backups: app.listBackups().slice(0, 10).map((b) => ({ name: b.name, at: b.at, bytes: b.bytes })) }));
-  r('POST', '/api/backup', async () => { const out = app.backupNow(); return { name: require('node:path').basename(out.file), bytes: out.bytes, kept: out.kept }; });
+  r('POST', '/api/backup', async () => { const out = await app.backupNow(); return { name: require('node:path').basename(out.file), bytes: out.bytes, kept: out.kept }; });
 
   // ---- the search index: how much is searchable, and what a question finds (meetings and notes, by words and by meaning) ----
   r('GET', '/api/index', async () => app.chunkIndex.stats());

@@ -1042,7 +1042,10 @@ const MIGRATIONS = [
 function open(file, { allowExtension = false } = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file, allowExtension ? { allowExtension: true } : {});
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  // synchronous = NORMAL: in WAL mode a commit is not forced to the disk one by one (the default, FULL, waits for it every time, on the
+  // thread that is also the app's window and server). A power cut or an OS crash can lose the last commits; the file is never corrupted,
+  // and the app closing or crashing loses nothing. docs/adr/0035-sqlite-synchronous-normal.md
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   try {
     refuseNewer(db);
     if (file !== ':memory:') backupBeforeMigrating(db, file);
