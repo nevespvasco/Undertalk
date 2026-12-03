@@ -597,7 +597,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
         model: model ? { id: model.id } : null,
         speechAdvice: advice(),
         modelAdvice: recommend({ language: settings.get('asrLanguage') === 'auto' ? settings.get('language') : settings.get('asrLanguage') }),
-        vadInstalled: models.vadInstalled(), speakerModel: models.speakerInstalled() && models.segmentationInstalled(),
+        vadInstalled: models.vadInstalled(), speakerPipelineAvailable: recording.ownedAvailable(), speakerModel: models.speakerInstalled() && models.segmentationInstalled(),
         speakerModelMB: (models.speakerUpToDate() ? 0 : models.speaker.sizeMB) + (models.segmentationInstalled() ? 0 : models.segmentation.sizeMB),
         speakerModelUpgrade: models.speakerInstalled() && !models.speakerUpToDate(),   // only the voice model before the current one is installed
         llmConfigured: !!settings.get('llm').baseUrl,
