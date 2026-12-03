@@ -62,6 +62,9 @@ past-month filter made it news-only.
   nothing quoted is not filtered
 - [x] Results are grouped by search, each group showing the exact words sent; the card updates in place (no dialog
   reopening); "Edit searches" goes back to the composer with your words kept
+- [x] "Clear" drops an answer that was not what you wanted (nothing is stored, so nothing else to undo): the panel goes back to its
+  search button, your searches stay for the next try and kept profiles stay kept. Not on the brief, whose short note already
+  holds what was found (`ui/web-panel.js`, `test/ui-browser.test.js`)
 - [x] Brave: no date filter; Brave and SearXNG titles and snippets lose their markup (`<strong>`)
 - [x] The brief dialog rebuilt: a line with date, time, place and how many people; one action bar (Short note, Check
   mail now, Search the web) with the explanations as tooltips; cards only when they have something (Project, Who is

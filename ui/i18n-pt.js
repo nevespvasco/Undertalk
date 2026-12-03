@@ -1936,6 +1936,7 @@ export const PT = {
   'Search the web': 'Pesquisar na web',
   'Web search is not set up': 'A pesquisa na web não está configurada',
   'Edit searches': 'Alterar pesquisas',
+  'Drop these results': 'Descartar estes resultados',
   'From the web': 'Da web',
   'Built from your own meetings and notes. Every line opens its source.': 'Feito a partir das tuas reuniões e notas. Cada linha abre a sua fonte.',
   'Search ({n})': 'Pesquisar ({n})',

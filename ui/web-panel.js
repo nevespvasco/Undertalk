@@ -14,6 +14,8 @@
 //     entry           show a button of its own while closed (false where the host has one: the brief's action bar)
 //     bare            no heading of its own (the host's card has one); "Edit searches" still shows after an answer
 //     onState()       the mode changed (closed / compose / searching / done): the host may redraw what depends on it
+//     clearable       false where an answer cannot simply be dropped (the brief folds it into its short note); default true
+//     onClear()       the answer was cleared with "Clear"
 //     onAnswer(web)   a search came back
 //     onKept()        a profile was kept or let go: the host may redraw what it shows of them
 //     onSettings()    leave for the search settings (the brief closes its dialog first)
@@ -51,7 +53,8 @@ export function mountWebPanel(root, o) {
       inner = `<div class="banner warn web-problem" role="status">${icon('alert')}<div class="grow"><div><b>${esc(t('Web search is not set up'))}</b></div><div class="xsmall">${esc(st.avail.reason || '')}</div></div><div class="row"><button type="button" class="btn sm ghost" data-web-settings>${icon('settings', 'sm')} ${t('Search settings')}</button><button type="button" class="btn sm" data-web-cancel>${t('Close')}</button></div></div>`;
     } else if (st.mode === 'compose' || st.mode === 'searching') inner = webComposer(st.queries, h());
     else inner = webResults(st.answer, h());
-    const edit = st.mode === 'done' ? `<button type="button" class="btn ghost xs" data-web-edit>${icon('edit', 'sm')} ${t('Edit searches')}</button>` : '';
+    const clear = st.mode === 'done' && o.clearable !== false ? `<button type="button" class="btn ghost xs" data-web-clear title="${esc(t('Drop these results'))}">${icon('x', 'sm')} ${t('Clear')}</button>` : '';
+    const edit = st.mode === 'done' ? `<button type="button" class="btn ghost xs" data-web-edit>${icon('edit', 'sm')} ${t('Edit searches')}</button>${clear}` : '';
     const heading = st.mode === 'done' ? o.titleDone || t('From the web') : o.title || t('Search the web');
     const head = o.bare ? (edit ? `<div class="web-head">${edit}</div>` : '') : `<div class="web-head"><h3>${icon('globe', 'sm')}${esc(heading)}</h3>${edit}</div>`;
     return `${head}${inner}`;
@@ -152,7 +155,11 @@ export function mountWebPanel(root, o) {
     const el = e.target.closest('button');
     if (!el || el.disabled) return;
     if (el.matches('[data-web-open], [data-web-edit]')) void open();
-    else if (el.matches('[data-web-cancel]')) { setMode(st.answer ? 'done' : 'closed'); draw(); }
+    else if (el.matches('[data-web-clear]')) {
+      // the answer was not what was wanted: drop it (nothing is stored; the searches stay for the next try, kept profiles stay kept)
+      Object.assign(st, { answer: null, sent: null, selected: undefined, expanded: new Set(), showHidden: false, howOpen: false });
+      setMode('closed'); draw(); o.onClear?.();
+    } else if (el.matches('[data-web-cancel]')) { setMode(st.answer ? 'done' : 'closed'); draw(); }
     else if (el.matches('[data-wq-add]')) {
       readComposer();
       st.queries.push({ id: `add${st.queries.length}`, who: '', q: '', on: st.queries.filter((x) => x.on).length < MAX_SEARCHES, added: true });

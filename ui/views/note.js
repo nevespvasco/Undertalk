@@ -480,14 +480,15 @@ function showDraft(d) {
 const jumpHtml = () => `<button type="button" class="jump-latest${recHere() ? ' live' : ''}" id="jump-latest" hidden title="${esc(recHere() ? t('Back to the live transcript') : t('Go to the end'))}" aria-label="${esc(recHere() ? t('Back to the live transcript') : t('Go to the end'))}">${icon('chevdown', 'sm')}${recHere() ? `<span>${t('Latest')}</span>` : ''}</button>`;
 // On the transcript and chat tabs the page itself does not scroll: the box is sized to end above the bottom of the window (and
 // the recording bar while it shows) and the side cards scroll inside their own column, so there is exactly one scrollbar for the
-// lines. Any other tab leaves the page to scroll as usual.
+// lines. Any other tab leaves the page to scroll as usual. The side column scrolls inside itself on every tab (when it sits beside
+// the tabs), so a long list of suggestions never pushes the other cards out of reach.
 const BAR_CLEARANCE = 100;   // the floating recording bar (20px off the bottom, ~46px tall) plus the card's own padding
 const EDGE_CLEARANCE = 30;   // no recording bar: the card's own padding and a little air
 let fitWired = false;
 function fitLive() {
   if (!fitWired) {
     fitWired = true;
-    const refit = () => { if ($('#segs') || $('#chatlog')) fitLive(); };
+    const refit = () => { if ($('#tabbody') || $('#chatlog')) fitLive(); };
     window.addEventListener('resize', refit);
     matchMedia('(min-width: 1101px)').addEventListener('change', refit);   // side by side <-> stacked, however the window got there
   }
@@ -501,14 +502,16 @@ function fitLive() {
   if (box) box.style.height = '';
   const asideTop = aside ? aside.scrollTop : 0;   // measuring below without the cap would clamp the column back to its top
   if (aside) aside.style.removeProperty('--aside-max');
-  if (!fit) return;
-  if (sideBySide) main.scrollTop = 0;
   const top = (el) => el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+  // measured from the grid, not the column: a column stuck below the top of a scrolled page would report where it is stuck
+  const capAside = () => { if (aside && grid && sideBySide) aside.style.setProperty('--aside-max', `${Math.max(200, main.clientHeight - top(grid) - 40)}px`); };
+  if (!fit) { if (body) { capAside(); if (aside && asideTop && aside.scrollTop !== asideTop) aside.scrollTop = asideTop; } return; }
+  if (sideBySide) main.scrollTop = 0;
   // the chat keeps its question box (and the suggestions above it) under the answers
   const wrap = box.parentElement;
   const below = box.id === 'chatlog' ? [...wrap.parentElement.children].filter((el) => el !== wrap && top(el) > top(wrap)).reduce((h, el) => h + el.offsetHeight + (parseFloat(getComputedStyle(el).marginTop) || 0), 0) : 0;
   box.style.height = `${Math.max(box.id === 'chatlog' ? 220 : 140, main.clientHeight - top(box) - below - (S.rec.active ? BAR_CLEARANCE : EDGE_CLEARANCE))}px`;
-  if (aside && sideBySide) aside.style.setProperty('--aside-max', `${Math.max(200, main.clientHeight - top(aside) - 40)}px`);
+  capAside();
   if (aside && asideTop && aside.scrollTop !== asideTop) aside.scrollTop = asideTop;
   if (box.id !== 'segs') { box.follow?.update(); return; }
   if (N.restoreTop != null) { const to = N.restoreTop === 'end' ? box.scrollHeight : N.restoreTop; if (Math.abs(box.scrollTop - to) > 1) box.scrollTop = to; N.restoreTop = null; }

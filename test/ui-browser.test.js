@@ -190,6 +190,52 @@ test('transcript: a voice renamed while somebody types in the search box keeps t
   assert.deepEqual(b.errors, []);
 });
 
+test('meeting page: the side column scrolls inside itself on every tab, not only on the transcript and chat', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const n = seedMeeting(app);
+  await b.evaluate(`location.hash = '#/note/${n.id}?tab=summary'`);
+  await b.waitFor(`!!document.querySelector('#aside .panel')`);
+  const state = `(() => {
+    const a = document.querySelector('#aside'), m = document.querySelector('#main');
+    return { overflow: getComputedStyle(a).overflowY, cap: a.style.getPropertyValue('--aside-max'), fits: a.getBoundingClientRect().bottom <= window.innerHeight };
+  })()`;
+  for (const tab of ['summary', 'notes', 'snippets', 'transcript', 'chat']) {
+    await b.clickOn(`.tab[data-tab="${tab}"]`);
+    await b.waitFor(`document.querySelector('.tab[aria-selected="true"]')?.dataset.tab === '${tab}'`);
+    await sleep(150);
+    const s = await b.evaluate(state);
+    assert.equal(s.overflow, 'auto', `${tab}: the side column has its own scroll`);
+    assert.notEqual(s.cap, '', `${tab}: and a height cap`);
+    assert.equal(s.fits, true, `${tab}: it ends above the bottom of the window`);
+  }
+  assert.deepEqual(b.errors, []);
+});
+
+test('web panel: an answer that is not what was wanted can be cleared, and the panel is ready to search again', { skip, timeout: 60000 }, async (t) => {
+  const { b } = await boot(t);
+  await b.evaluate(`import('/web-panel.js').then((m) => {
+    const root = document.createElement('div'); root.id = 'wp'; document.querySelector('#main').prepend(root);
+    window.__searches = 0;
+    window.__panel = m.mountWebPanel(root, { bare: true, title: 'Search the web', avail: { ok: true, provider: 'brave' }, queries: [{ id: 'q0', who: '', q: 'marl', on: true }],
+      search: async () => { window.__searches++; return { provider: 'brave', asked: 1, errors: [], results: [{ title: 'Marl', uri: 'https://example.com/marl', snippet: 'A library.', who: '', q: 'marl' }] }; } });
+    return true;
+  })`);
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`!!document.querySelector('#wp [data-web-go]')`);
+  await b.clickOn('#wp [data-web-go]');
+  await b.waitFor(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length > 0`);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), true, 'an answer can be cleared');
+  await b.clickOn('#wp [data-web-clear]');
+  assert.equal(await b.evaluate(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length`), 0, 'the results are gone');
+  assert.equal(await b.evaluate(`window.__panel.answer`), null);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), false);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-open]')`), true, 'and the button to search is back');
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`document.querySelector('#wp [data-wq-q]')?.value === 'marl'`);   // the searches were kept for the next try
+  assert.equal(await b.evaluate('window.__searches'), 1, 'clearing did not search again');
+  assert.deepEqual(b.errors, []);
+});
+
 test('long lists: a page list shows a page and "Show more" adds the next; a list in a panel gets a fixed height with its own scroll', { skip, timeout: 60000 }, async (t) => {
   const { b } = await boot(t);
   await b.evaluate(`(() => {
