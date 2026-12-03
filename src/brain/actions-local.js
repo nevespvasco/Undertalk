@@ -20,6 +20,18 @@ const HANDLERS = {
     },
     async run(args, { tasks }) { return { key: tasks.add({ text: args.text, dueAt: args.dueAt }).key }; },
   },
+  // { key, why }: mark a task done. Proposed by an agent that found it was already done; `why` is shown so the person can check it.
+  // The task is looked up here, so a key that does not exist is refused up front. Ticking goes through Tasks.done, so a task that lives
+  // in a vault still gets its own write-back proposal (docs/adr/0011-writes-outside-the-app.md); this action never writes outside the app.
+  'task.done': {
+    label: 'Tasks', local: true,
+    build({ key, why = '' }, { tasks }) {
+      const task = tasks.need(String(key || ''));
+      const reason = String(why || '').trim().slice(0, 300);
+      return { title: `Mark the task “${String(task.title).slice(0, 120)}” as done`, args: { key: task.key, why: reason, description: [`Task: ${task.title}`, reason ? `Why: ${reason}` : ''].filter(Boolean).join('\n') } };
+    },
+    async run(args, { tasks }) { const t = tasks.done(args.key); return { key: args.key, status: t?.status || 'done' }; },
+  },
   'reminder.add': {
     label: 'Reminders', local: true,
     build({ text, dueAt }, { now = () => Date.now() } = {}) {

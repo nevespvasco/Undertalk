@@ -8,6 +8,7 @@ import { preflightOn, preflightHtml, preflightAct, warmPreflight } from '../pref
 import { openExport } from './transfer.js';
 import { renderChat } from './chat.js';
 import { follow } from '../follow.js';
+import { grokOn, openGrokSheet } from '../grok-sheet.js';
 import { todayIso, dueText, dueChip, ownerChip, dueClick, setDue, offerUndo } from '../task-chips.js';
 import { sendMenu, sentBadge } from '../task-targets.js';
 import { assistantSlot, dropAssistant } from './assistant-panel.js';
@@ -299,7 +300,7 @@ function actionsHtml() {
       <div class="meta"><span class="row" style="gap:5px">${a.owner ? `${avatar(a.owner, { cls: 'xs' })} ${esc(a.owner)}` : `${icon('user', 'sm')} <span class="faint">${t('Unassigned')}</span>`}</span>
       ${a.due ? `<span class="row${late ? ' late' : ''}" style="gap:4px" title="${esc(a.due)}">${icon('calendar', 'sm')} ${late ? `${t('Overdue')} · ` : ''}${esc(dueText(a.due))}</span>` : ''}
       ${sentBadge(a)}</div></div>
-    <div class="tools"><button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extKind && !a.extUrl && !a.done ? `<button class="btn ghost icon xs" data-act="a-send" title="${t('Send to a task tool')}" aria-label="${t('Send to a task tool')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
+    <div class="tools">${grokOn() ? `<button class="btn ghost icon xs" data-act="a-grok" title="${esc(t('Ask Grok to help with this'))}" aria-label="${esc(t('Ask Grok to help with this'))}">${icon('sparkles', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extKind && !a.extUrl && !a.done ? `<button class="btn ghost icon xs" data-act="a-send" title="${t('Send to a task tool')}" aria-label="${t('Send to a task tool')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
   }).join('');
   return `<div id="actlist" class="act-list">${rows || `<div class="muted small" style="padding:4px 0 8px">${t('No action items yet.')} ${tip(t('No action items yet. Enhancing or analysing the meeting finds them; you can also add your own.'))}</div>`}</div>
     ${addActionHtml()}`;
@@ -779,6 +780,7 @@ function bind(main) {
       else if (a === 'a-edit') { const it = N.actions.find((x) => x.id === btn.closest('.act-row').dataset.aid); N.editAction = it.id; N.editOwner = it.owner || ''; N.editDue = it.due || ''; rerenderActions(); const inp = $('.act-row.editing .act-text'); inp?.focus(); inp?.setSelectionRange(inp.value.length, inp.value.length); }
       else if (a === 'a-cancel') { N.editAction = null; rerenderActions(); }
       else if (a === 'a-save') await saveAction();
+      else if (a === 'a-grok') await openGrokSheet({ kind: 'action', ref: btn.closest('.act-row').dataset.aid });
       else if (a === 'a-send') { const id = btn.closest('.act-row').dataset.aid; await sendMenu(btn, { noteId: N.id, itemIds: [id], onDone: () => reloadOverview(main) }); }
       else if (a === 'add-topic') { const name = await promptDialog(t('Add a topic'), '', { placeholder: t('e.g. Pricing') }); if (name) { N.topics = await api('POST', `/api/notes/${N.id}/topics`, { name }); renderAside(); window.dispatchEvent(new Event('wb:refresh')); } }
       else if (a === 'add-link') await addLink();
