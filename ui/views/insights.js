@@ -372,10 +372,12 @@ function sideHtml(layout, side) {
     ${editing ? `<button class="btn soft sm ins-add" data-add="${side}" ${unusedWidgets(layout).length ? '' : 'disabled'}>${icon('plus', 'sm')} ${t('Add a widget')}</button>` : ''}`;
 }
 // draws each widget as its data comes; a slow one does not hold up the others. quiet: a redraw that keeps what is there when it fails
+// A widget whose new HTML is the one already on screen is left alone: replacing it would drop a click, focus or hover that is under way.
+function put(body, html) { if (body._html === html) return; body.innerHTML = html; body._html = html; }
 function paint(el, d, alive, quiet = false) {
   const w = WIDGETS[el.dataset.widget];
-  return Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) $('.ins-wbody', el).innerHTML = w.html(v); })
-    .catch((e) => { if (!quiet && alive() && el.isConnected) $('.ins-wbody', el).innerHTML = `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`; });
+  return Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) put($('.ins-wbody', el), w.html(v)); })
+    .catch((e) => { if (!quiet && alive() && el.isConnected) put($('.ins-wbody', el), `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`); });
 }
 function fill(root, d, alive) { for (const el of $$('[data-widget]', root)) void paint(el, d, alive); }
 
