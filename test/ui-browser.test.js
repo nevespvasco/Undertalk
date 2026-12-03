@@ -211,6 +211,31 @@ test('meeting page: the side column scrolls inside itself on every tab, not only
   assert.deepEqual(b.errors, []);
 });
 
+test('web panel: an answer that is not what was wanted can be cleared, and the panel is ready to search again', { skip, timeout: 60000 }, async (t) => {
+  const { b } = await boot(t);
+  await b.evaluate(`import('/web-panel.js').then((m) => {
+    const root = document.createElement('div'); root.id = 'wp'; document.querySelector('#main').prepend(root);
+    window.__searches = 0;
+    window.__panel = m.mountWebPanel(root, { bare: true, title: 'Search the web', avail: { ok: true, provider: 'brave' }, queries: [{ id: 'q0', who: '', q: 'marl', on: true }],
+      search: async () => { window.__searches++; return { provider: 'brave', asked: 1, errors: [], results: [{ title: 'Marl', uri: 'https://example.com/marl', snippet: 'A library.', who: '', q: 'marl' }] }; } });
+    return true;
+  })`);
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`!!document.querySelector('#wp [data-web-go]')`);
+  await b.clickOn('#wp [data-web-go]');
+  await b.waitFor(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length > 0`);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), true, 'an answer can be cleared');
+  await b.clickOn('#wp [data-web-clear]');
+  assert.equal(await b.evaluate(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length`), 0, 'the results are gone');
+  assert.equal(await b.evaluate(`window.__panel.answer`), null);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), false);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-open]')`), true, 'and the button to search is back');
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`document.querySelector('#wp [data-wq-q]')?.value === 'marl'`);   // the searches were kept for the next try
+  assert.equal(await b.evaluate('window.__searches'), 1, 'clearing did not search again');
+  assert.deepEqual(b.errors, []);
+});
+
 test('long lists: a page list shows a page and "Show more" adds the next; a list in a panel gets a fixed height with its own scroll', { skip, timeout: 60000 }, async (t) => {
   const { b } = await boot(t);
   await b.evaluate(`(() => {

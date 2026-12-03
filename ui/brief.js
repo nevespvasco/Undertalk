@@ -99,6 +99,7 @@ export async function openBrief(event) {
       panel = mountWebPanel(slot('web'), {
         meeting: event.title || '', avail: wsAvail, queries: b.webSuggest || [], eventPage: b.webEventPage || '',
         entry: false,   // the action bar has the button
+        clearable: false,   // the answer is already folded into the brief's short note, so dropping the card would leave it behind
         search: async (queries) => { const next = await ask(event, { web: true, queries, live: st.liveAsked }); st.b = next; return next.web; },
         person: (who) => comer(who),
         onState: () => draw('actions'),
