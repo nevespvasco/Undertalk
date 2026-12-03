@@ -770,9 +770,13 @@ async function smoke() {
         if (m.segmentationInstalled()) {   // the two speaker workers, one process per call: they must answer too (a short sample may hold no turn)
           const opts = { pcm, segmentation: m.segmentationPath(), embedding: speakerModel, threads: 2 };
           const sherpa = await require('../src/speakers/diarizer').diarize(opts);
-          const owned = await require('../src/speakers/owned').diarizeOwned(opts);
-          console.log('SMOKE_DIARIZE ' + JSON.stringify({ sherpa: sherpa.turns.length, owned: owned.turns.length }));
-          if (!Array.isArray(sherpa.turns) || !Array.isArray(owned.turns) || !Array.isArray(sherpa.voices) || !Array.isArray(owned.voices)) ok = false;
+          // onnxruntime-node ships no binding for an Intel Mac (darwin/x64: arm64 only), so the owned pipeline cannot run there and never could
+          const ortRoot = path.join(path.dirname(require.resolve('onnxruntime-node')), '..');
+          const ownedHere = fs.existsSync(path.join(ortRoot, 'bin', 'napi-v6', process.platform, process.arch, 'onnxruntime_binding.node'));
+          const owned = ownedHere ? await require('../src/speakers/owned').diarizeOwned(opts) : null;
+          console.log('SMOKE_DIARIZE ' + JSON.stringify({ sherpa: sherpa.turns.length, owned: owned ? owned.turns.length : `no onnxruntime binding for ${process.platform}/${process.arch}` }));
+          if (!Array.isArray(sherpa.turns) || !Array.isArray(sherpa.voices)) ok = false;
+          if (owned && (!Array.isArray(owned.turns) || !Array.isArray(owned.voices))) ok = false;
         }
       }
     }
