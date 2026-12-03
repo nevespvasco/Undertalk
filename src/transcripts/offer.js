@@ -79,7 +79,7 @@ class PlatformTranscripts {
     const { notes, transcripts } = this.app;
     const note = notes.get(noteId);
     const platform = note?.platform;
-    if (!note || !PLATFORMS.includes(platform) || this.mode() === 'off' || !notes.segments(noteId).length) return { state: 'none', platform: PLATFORMS.includes(platform) ? platform : null };
+    if (!note || !PLATFORMS.includes(platform) || this.mode() === 'off' || !notes.segments(noteId, { overlap: false }).length) return { state: 'none', platform: PLATFORMS.includes(platform) ? platform : null };
     const label = this.label(platform);
     const connected = !!transcripts?.client(platform)?.connected();
     const hasLink = !!transcripts?.refFor(noteId, platform);

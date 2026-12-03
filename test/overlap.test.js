@@ -68,3 +68,15 @@ test('learning a voice from the meeting needs 8 clean seconds, not 8 seconds', (
   assert.equal(ok.speakers.learnFromMeeting(ok.n.id, 's1', { consent: true }), true);
   assert.equal(tooMixed.speakers.learnFromMeeting(tooMixed.n.id, 's1', { consent: true }), false, '7 clean seconds');
 });
+
+test('segments(id, { overlap: false }) is segments(id) without the overlap count (the transcript screen and the export still get it by default)', () => {
+  const m = meeting();
+  m.notes.addSegments(m.n.id, [{ speaker: 'me', startMs: 7000, endMs: 8000, text: 'no words kept for this one' }]);
+  const full = m.notes.segments(m.n.id);
+  const lean = m.notes.segments(m.n.id, { overlap: false });
+  assert.equal(full.length, 2);
+  assert.ok(full.every((s) => typeof s.overlap === 'number'), 'the default still carries overlap');
+  assert.ok(lean.every((s) => !('overlap' in s)), 'the lean read does not');
+  assert.deepEqual(lean, full.map(({ overlap, ...rest }) => rest));
+  assert.deepEqual(m.notes.segments(m.n.id, {}), full, 'an options object without the flag is the default');
+});

@@ -265,7 +265,7 @@ class AssistantService {
   // What a finished meeting gives the context builder: its transcript tail and assistant history from the database.
   offline(noteId) {
     if (!this.notes.get(noteId)) throw Object.assign(new Error('note not found'), { status: 404 });
-    const segs = this.notes.segments(noteId).slice(-TAIL_LINES);
+    const segs = this.notes.segments(noteId, { overlap: false }).slice(-TAIL_LINES);
     const history = this.history(noteId).filter((h) => h.kind === 'suggestion').slice(-HISTORY_PAIRS).map((h) => ({ question: h.question, answer: h.text }));
     return { noteId, tail: segs.map((s) => ({ speaker: s.speaker === 'me' ? 'me' : 'them', label: s.label, text: s.text })), history, engine: { meSaid: () => segs.filter((s) => s.speaker === 'me').map((s) => s.text).slice(-12) } };
   }
