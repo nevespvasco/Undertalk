@@ -15,7 +15,7 @@ const { speechOf, invitedNames } = require('../meet/names');
 const { Spool } = require('./spool');
 const { SpeakerTestRecorder } = require('./speaker-test');
 const nodePath = require('node:path');
-const { LiveDiarizer, diarizeOwned } = require('../speakers/owned');
+const { LiveDiarizer, diarizeOwned, ownedAvailable: ownedHere } = require('../speakers/owned');
 const { transcribePcm } = require('./import');
 const { toTimeline } = require('../speakers/diarize');
 const { LEGACY: { id: LEGACY_MODEL_ID }, sameVoiceThreshold } = require('../speakers/voice-models');
@@ -61,8 +61,8 @@ class RecordingManager {
   // discord: the Discord voice bot (src/discord/bot.js) or a stand-in with join()/leave()/on('audio'): when it joins the call,
   // every person arrives on a channel of their own ('dc:<user id>') and replaces the mixed system audio.
   // meet: the SignalHub (src/meet/hub.js) the meeting window's readers report to: who is speaking and who is on the call.
-  constructor({ notes, engine, models, settings, platform, bus, speakers = null, spoolDir = null, vocabulary = null, diarization = {}, discord = null, meet = null, evidence = null }) {
-    Object.assign(this, { notes, engine, models, settings, platform, bus, speakers, spoolDir, vocabulary, diarization, discord, meet, evidence });
+  constructor({ notes, engine, models, settings, platform, bus, speakers = null, spoolDir = null, vocabulary = null, diarization = {}, discord = null, meet = null, evidence = null, ownedAvailable = ownedHere }) {
+    Object.assign(this, { notes, engine, models, settings, platform, bus, speakers, spoolDir, vocabulary, diarization, discord, meet, evidence, ownedAvailable });
     // spools a crash or a quit left behind stay (a few days) while their note exists: recoverInterrupted / recoverNote finish them
     if (spoolDir) Spool.sweep(spoolDir, { keep: (m) => !!m?.noteId && !!this.notes.get(m.noteId) });
     this.active = null;
@@ -123,7 +123,7 @@ class RecordingManager {
     // The voice model is loaded whenever it is installed, so the worker is the same whoever starts it; this recording
     // only decides whether embeddings are computed. Nothing is flowing yet, so it may replace a worker with other options.
     const speakerModel = this.models.speakerInstalled?.() ? this.models.speakerPath() : null;
-    this.engine.configure?.({ embeddings: !!(s.speakerDetection && this.speakers), splitTurns: !!(s.speakerDetection && this.speakers && s.speakerSplitLive) });
+    this.engine.configure?.({ embeddings: !!(s.speakerDetection && this.speakers), splitTurns: !!(s.speakerDetection && this.speakers && s.speakerSplitLive && this.ownedPipeline(s)) });
     await this.engine.start(model, { vadPath: this.models.vadPath(), threads: s.asrThreads, language: s.asrLanguage, speakerModel, allowRestart, role });
     return model;
   }
@@ -142,7 +142,7 @@ class RecordingManager {
     const want = { mic: mic ?? s.micEnabled, system: system ?? s.systemAudioEnabled };
     if (!want.mic && !want.system) throw new RecordingError('no-channel', 'Enable the microphone or system audio.');
     // Continuing a note that already has a transcript: the new timeline starts after the old one.
-    const prior = this.notes.segments(noteId).reduce((m, x) => Math.max(m, x.endMs), 0);
+    const prior = this.notes.segments(noteId, { overlap: false }).reduce((m, x) => Math.max(m, x.endMs), 0);
     // claim the slot synchronously so concurrent start() calls cannot both pass the check above
     const a = this.active = {
       noteId, chosenApps: apps?.length ? apps : null, reopen: {}, shown: '', micMuted: false, channels: {}, paused: false, finalizing: false, accMs: prior ? prior + 1000 : 0, resumedAt: Date.now(), epoch: { mic: 0, system: 0 },
@@ -479,7 +479,7 @@ class RecordingManager {
     if (this.spoolDir && this.speakers && s.speakerDetection && (s.speakerDiarize || s.speakerRefine)) {
       try { a.spool[ch] = new Spool(this.spoolDir, a.noteId, ch, { onError: (e) => this.spoolFailed(a, ch, e) }); } catch { /* no disk: embeddings alone still work */ }
     }
-    if (a.spool[ch] && s.speakerDiarize && s.speakerPipeline === 'owned' && !this.diarization.run) this.followSpool(a, ch, s); // an injected diarizer (tests, eval) is the one used
+    if (a.spool[ch] && s.speakerDiarize && this.ownedPipeline(s) && !this.diarization.run) this.followSpool(a, ch, s); // an injected diarizer (tests, eval) is the one used
     return a.spool[ch];
   }
 
@@ -615,10 +615,14 @@ class RecordingManager {
     while (r.length && (r[0].endMs < newest - ECHO_WINDOW_MS || r.length > 500)) r.shift();
   }
 
+  // The owned speaker pipeline is in use: chosen in Settings and runnable on this machine (no onnxruntime binding on an Intel Mac,
+  // which then keeps the sherpa pipeline without an error).
+  ownedPipeline(s = this.settings.all()) { return s.speakerPipeline === 'owned' && !!this.ownedAvailable(); }
+
   // Whether the owned speaker pass will run after Stop (it then skips the acoustic pass the utterance descriptions are for).
   ownedWillDiarize() {
     const s = this.settings.all(), m = this.models;
-    return !!(s.speakerDiarize && s.speakerPipeline === 'owned' && !this.diarization.run && m.segmentationInstalled?.() && m.speakerInstalled?.());
+    return !!(s.speakerDiarize && this.ownedPipeline(s) && !this.diarization.run && m.segmentationInstalled?.() && m.speakerInstalled?.());
   }
 
   // What a line is called on screen right now (speakers/display.js). When that brings a voice on show, the lines already drawn
@@ -700,7 +704,7 @@ class RecordingManager {
       const spool = a.spool[ch];
       const lost = a.draftLost?.[ch] || [];
       if (!spool || spool.broken || !lost.length) continue;
-      const lines = this.notes.segments(a.noteId).filter((x) => x.speaker === (ch === 'mic' ? 'me' : 'them'));
+      const lines = this.notes.segments(a.noteId, { overlap: false }).filter((x) => x.speaker === (ch === 'mic' ? 'me' : 'them'));
       for (const l of lost) {
         if (!(l.spoolTo > l.spoolFrom)) continue;
         const span = l.endMs - l.startMs;
@@ -835,7 +839,7 @@ class RecordingManager {
     if (!seg) return null;
     if (skipCovered) { // a re-decoded lost draft: its padding may reach into a line that was saved; that line is kept, not doubled
       const len = Math.max(1, seg.endMs - seg.startMs);
-      const over = this.notes.segments(a.noteId).filter((y) => y.speaker === seg.speaker).reduce((m, y) => Math.max(m, Math.min(y.endMs, seg.endMs) - Math.max(y.startMs, seg.startMs)), 0);
+      const over = this.notes.segments(a.noteId, { overlap: false }).filter((y) => y.speaker === seg.speaker).reduce((m, y) => Math.max(m, Math.min(y.endMs, seg.endMs) - Math.max(y.startMs, seg.startMs)), 0);
       if (over >= 0.5 * len) return null;
     }
     seg.speakerId = this.identify(a, ch, seg, x.embedding);
@@ -924,7 +928,7 @@ class RecordingManager {
         else if (s.speakerDiarize) diarized = await this.diarize(a, s);
         // the owned pipeline does not over-split like sherpa's clustering, which the acoustic pass is there to repair; on AMI IS1009a it
         // joined two real people (WDER 17.3 -> 31.4, eval/README.md), so it is skipped for channels the owned pipeline diarized
-        if (s.speakerRefine && !quick && !(s.speakerPipeline === 'owned' && diarized.length)) { // acoustic second look (pitch, timbre): merges speakers the clustering over-split, see eval/README.md
+        if (s.speakerRefine && !quick && !(this.ownedPipeline(s) && diarized.length)) { // acoustic second look (pitch, timbre): merges speakers the clustering over-split, see eval/README.md
           try { await refineNote({ speakers: this.speakers, noteId: a.noteId, refs: a.refs, read: (ch, from, to) => a.spool[ch]?.read(from, to) ?? null, threshold, settled: [...a.settled], described: a.acoustic }); } catch (e) { this.bus.publish('recording.warning', { message: `speaker analysis: ${e.message}` }); }
         }
       }
@@ -983,7 +987,7 @@ class RecordingManager {
       try {
         const live = a.live?.[ch]?.failed ? null : a.live?.[ch]; // a follower that failed to start: the one-shot below does the whole spool
         const run = live ? (o) => live.finish({ samples: spool.samples, numSpeakers: o.numSpeakers || 0, fallbackSpeakers: o.fallbackSpeakers || 0, altEmbedding: o.altEmbedding || null })
-          : s.speakerPipeline === 'owned' && !this.diarization.run ? diarizeOwned : this.diarization.run;
+          : this.ownedPipeline(s) && !this.diarization.run ? diarizeOwned : this.diarization.run;
         const out = await diarizeChannel({
           diarize: run, notes: this.notes, speakers: this.speakers, noteId: a.noteId, channel: ch,
           source: { file: spool.file }, stretches: a.stretches[ch], segIds: refs.map((r) => r.segId),
@@ -1077,7 +1081,7 @@ class RecordingManager {
     for (const { id } of this.notes.db.prepare("SELECT id FROM notes WHERE status = 'recording'").all()) {
       if (this.active?.noteId === id) continue;
       const note = this.notes.get(id);
-      const lastEnd = this.notes.segments(id).reduce((m, x) => Math.max(m, x.endMs), 0);
+      const lastEnd = this.notes.segments(id, { overlap: false }).reduce((m, x) => Math.max(m, x.endMs), 0);
       const t0 = note.startedAt || note.createdAt;
       this.notes.update(id, { status: 'done', endedAt: Math.min(now, lastEnd ? t0 + lastEnd : (note.updatedAt || t0)) });
       try { this.evidence?.add(id, [{ kind: 'stream', source: 'recorder', key: 'interrupted', name: '', t0: lastEnd, weight: 0, meta: { reason: 'the app stopped while recording (a crash or a forced quit); the note was finished at the next start' } }]); } catch { /* a record only */ }
@@ -1105,7 +1109,7 @@ class RecordingManager {
       try { sp = Spool.attach(l.file); } catch { continue; }
       const ch = sp.meta.channel, stretches = sp.meta.stretches || [];
       const speaker = SPEAKER[ch] || 'them';
-      const mine = () => this.notes.segments(noteId).filter((x) => x.channel === ch && stretches.length && x.startMs >= stretches[0].ms - 1);
+      const mine = () => this.notes.segments(noteId, { overlap: false }).filter((x) => x.channel === ch && stretches.length && x.startMs >= stretches[0].ms - 1);
       const gaps = [...(sp.meta.gaps || [])];
       if (sp.meta.state !== 'deferred') { // a crash: the engine got as far as the channel's last line, nobody knows more
         const lastEnd = mine().reduce((x, y) => Math.max(x, y.endMs), -1);
@@ -1131,7 +1135,7 @@ class RecordingManager {
           const expected = told ? null : expectedSpeakers({ attendees: s.speakerCountHint ? note?.attendees : null, channel: ch });
           const alt = this.altVoiceModel();
           const r = await diarizeChannel({
-            diarize: s.speakerPipeline === 'owned' && !this.diarization.run ? diarizeOwned : this.diarization.run,
+            diarize: this.ownedPipeline(s) && !this.diarization.run ? diarizeOwned : this.diarization.run,
             notes: this.notes, speakers: this.speakers, noteId, channel: ch, source: { file: sp.file }, stretches, segIds: mine().map((x) => x.id),
             segmentation: m.segmentationPath(), embedding: m.speakerPath(), altEmbedding: alt?.path, altModel: alt?.id, threads: s.asrThreads,
             options: { same: this.sameVoiceThreshold(), ...(expected ? { expected } : {}), ...told, ...this.diarization },

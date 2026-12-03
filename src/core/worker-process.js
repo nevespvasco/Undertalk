@@ -59,6 +59,50 @@ class UtilityWorker extends EventEmitter {
   kill() { return this.proc.kill(); }
 }
 
+// A worker reached through a message port instead of a process of our own: in the backend process, where `utilityProcess.fork` is not
+// available (it belongs to Electron's main process), the main process starts the worker and hands each side a port. The handle offers the
+// same things as UtilityWorker. port: a MessagePortMain ({ events: true }: messages arrive as { data }) or a worker_threads MessagePort.
+// pid: the worker's. kill(): asks whoever started it to end it. markExited(code): that process is gone (the supervisor says so).
+class PortWorker extends EventEmitter {
+  constructor(port, { pid, kill = () => {}, events = false } = {}) {
+    super();
+    Object.assign(this, { port, pid, killFn: kill });
+    this.exitCode = null;
+    this.signalCode = null;
+    this.connected = true;
+    port.on('message', (m) => this.emit('message', asBuffers(events ? m.data : m)));
+    port.on('close', () => this.markExited(0));
+    port.start?.();
+    process.nextTick(() => this.emit('spawn'));
+  }
+
+  markExited(code = 0) {
+    if (this.exitCode !== null) return;
+    this.exitCode = code ?? 0;
+    this.connected = false;
+    this.emit('exit', this.exitCode, null);
+  }
+
+  send(message, cb) {
+    try {
+      if (!this.connected) throw Object.assign(new Error('the worker has exited'), { code: 'ERR_IPC_CHANNEL_CLOSED' });
+      this.port.postMessage(message);
+    } catch (e) {
+      if (cb) process.nextTick(cb, e); else process.nextTick(() => this.emit('error', e));
+      return false;
+    }
+    if (cb) process.nextTick(cb, null);
+    return true;
+  }
+
+  kill() { try { this.killFn(); } catch { /* gone */ } return true; }
+}
+
+// Where a worker comes from, when it is not started here: the backend process sets one that asks the main process. Anything else
+// (null) starts the worker itself, as before. The spawner gets what spawnWorker got and returns a handle.
+let spawner = null;
+function setWorkerSpawner(fn) { spawner = typeof fn === 'function' ? fn : null; }
+
 function electronApi(electron) {
   if (electron !== undefined) return electron;                 // tests hand one in (or null)
   if (!process.versions.electron) return null;
@@ -67,6 +111,7 @@ function electronApi(electron) {
 
 // modulePath: the worker's script. env: its environment. name: shown in Electron's process list (app.getAppMetrics()).
 function spawnWorker(modulePath, { env = process.env, name = '', electron } = {}) {
+  if (spawner) return spawner(modulePath, { env, name });
   const el = electronApi(electron);
   if (el?.utilityProcess) {                                     // the Electron main process
     // Never a fork here: with the runAsNode fuse off, forking the app's own binary would start a second copy of the app.
@@ -87,4 +132,4 @@ function lowerPriority(worker, niceness) {
   if (worker.pid) apply(); else worker.once('spawn', apply);
 }
 
-module.exports = { spawnWorker, lowerPriority, asBuffers, UtilityWorker };
+module.exports = { spawnWorker, lowerPriority, asBuffers, UtilityWorker, PortWorker, setWorkerSpawner };

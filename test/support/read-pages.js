@@ -52,7 +52,7 @@ async function readPagesOnce(cases, { timeoutMs = 45000, attempt = 1 } = {}) {
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
   const display = `:${300 + ((process.pid + (attempt - 1) * 13) % 90)}`;
   run('Xvfb', [display, '-screen', '0', '1280x800x24']);
-  await waitForDisplay(display);
+  if (!await waitForDisplay(display)) throw new Error(`Xvfb did not open ${display}`);
   const b = cp.spawn(bin, [`--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--password-store=basic', ...(process.env.CI ? ['--no-sandbox'] : []), `http://127.0.0.1:${web.address().port}/`], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, DISPLAY: display } });
   let browserErr = '';
   b.stderr.on('data', (d) => { browserErr = (browserErr + d).slice(-600); });

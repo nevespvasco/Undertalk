@@ -95,7 +95,7 @@ class AiService {
       try {
         await this.refreshContext(signal);
         const budget = this.budget();
-        let transcript = prompts.formatTranscript(this.notes.segments(noteId));
+        let transcript = prompts.formatTranscript(this.notes.segments(noteId, { overlap: false }));
         if (transcript.length > budget) {
           const lines = transcript.split('\n');
           transcript = retrieve.pick(note.title + ' ' + note.body + ' ' + note.summary, lines, Math.floor(budget * 0.7)).map((w) => w.text).join('\n…\n');
@@ -162,7 +162,7 @@ class AiService {
     if (!note) throw new Error('Note not found');
     this.assertShareable(noteId);
     const template = this.templates.get(templateId || note.templateId || this.settings.get('defaultTemplate')) || this.templates.get('general');
-    const segments = this.notes.segments(noteId);
+    const segments = this.notes.segments(noteId, { overlap: false });
     if (!note.body.trim() && !segments.length) throw new Error('Nothing to summarize yet: add notes or record a transcript first.');
     await this.refreshContext(signal);
     const budget = this.budget();
@@ -198,7 +198,7 @@ class AiService {
     const note = this.notes.get(noteId);
     if (!note) return null;
     this.assertShareable(noteId);
-    transcript ??= prompts.formatTranscript(this.notes.segments(noteId)).slice(0, 3000);
+    transcript ??= prompts.formatTranscript(this.notes.segments(noteId, { overlap: false })).slice(0, 3000);
     if (!(summary ?? note.summary ?? '').trim() && !(note.body || '').trim() && !transcript.trim()) {
       throw Object.assign(new Error('Nothing to make a title from yet: this meeting has no summary, notes or transcript.'), { status: 422 });
     }
@@ -371,7 +371,7 @@ class AiService {
     if (note.summary) parts.push(`## Enhanced notes\n${note.summary.slice(0, Math.floor(budget * 0.25))}`);
     if (note.body.trim()) parts.push(`## The user's own notes\n${note.body.slice(0, Math.floor(budget * 0.15))}`);
     const used = parts.join('\n\n').length;
-    const lines = prompts.formatTranscript(this.notes.segments(noteId)).split('\n').filter(Boolean);
+    const lines = prompts.formatTranscript(this.notes.segments(noteId, { overlap: false })).split('\n').filter(Boolean);
     if (lines.length) {
       const full = lines.join('\n');
       const room = Math.max(1000, budget - used);
@@ -434,7 +434,7 @@ class AiService {
       let block = `### ${n.title || '(untitled)'} (${when(n)})\n`;
       const notes = [n.summary.trim() && `Enhanced notes:\n${n.summary.trim()}`, n.body.trim() && `The user's own notes:\n${n.body.trim()}`].filter(Boolean).join('\n\n');
       if (notes) block += `${notes.slice(0, Math.floor(per * (scope.terms ? 0.4 : 0.5)))}\n`;
-      const lines = prompts.formatTranscript(this.notes.segments(n.id)).split('\n').filter(Boolean);
+      const lines = prompts.formatTranscript(this.notes.segments(n.id, { overlap: false })).split('\n').filter(Boolean);
       if (lines.length) {
         const room = Math.max(500, per - block.length);
         const full = lines.join('\n');

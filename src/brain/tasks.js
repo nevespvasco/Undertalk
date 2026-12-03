@@ -12,7 +12,7 @@
 // remembered here only ("done here") until a later change writes it back to the source.
 // shareable: false (a private source, a meeting kept on this computer) keeps the task off every audience except the app's own screen.
 const crypto = require('node:crypto');
-const { TaskLinks, refOf, refsIn, refOfResult, similar, CLOSE_DAYS, MIN_SCORE, DAY: DAY_MS } = require('./task-links');
+const { TaskLinks, refOf, refsIn, refOfResult, similarTokens, tokens, CLOSE_DAYS, MIN_SCORE, DAY: DAY_MS } = require('./task-links');
 
 const DAY = 86400_000;
 const err = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -131,20 +131,20 @@ class Tasks {
   proposals(limit = 5) {
     const rows = this.list({ status: 'open' }).slice(0, 300);
     const stored = this.links.stored();
-    const keysOf = (r) => (r.merged?.members || [r]).map((m) => m.key);
-    const sourcesOf = (r) => new Set((r.merged?.members || [r]).map((m) => m.source));
     const side = (r) => ({ key: r.key, title: r.title, source: r.source, sourceLabel: this.label(r.source), dueAt: r.dueAt, href: r.href });
+    // what a row says about itself, worked out once (the pair loop below looks at each row up to 300 times)
+    const info = rows.map((r) => ({ r, owner: fold(r.owner || ''), keys: (r.merged?.members || [r]).map((m) => m.key), sources: new Set((r.merged?.members || [r]).map((m) => m.source)), words: tokens(r.title) }));
     const out = [];
-    for (let i = 0; i < rows.length; i++) {
-      for (let j = i + 1; j < rows.length; j++) {
-        const a = rows[i], b = rows[j];
-        if (fold(a.owner || '') !== fold(b.owner || '')) continue;
-        if (a.dueAt != null && b.dueAt != null && Math.abs(a.dueAt - b.dueAt) > CLOSE_DAYS * DAY_MS) continue;
-        const sa = sourcesOf(a);
-        if ([...sourcesOf(b)].some((x) => sa.has(x))) continue;
-        if (keysOf(a).some((x) => keysOf(b).some((y) => this.links.verdict(stored, x, y) === 'rejected'))) continue;
-        const score = similar(a.title, b.title);
-        if (score >= MIN_SCORE) out.push({ id: `${a.key}|${b.key}`, a: side(a), b: side(b), score: Math.round(score * 100) / 100 });
+    for (let i = 0; i < info.length; i++) {
+      const a = info[i];
+      for (let j = i + 1; j < info.length; j++) {
+        const b = info[j];
+        if (a.owner !== b.owner) continue;
+        if (a.r.dueAt != null && b.r.dueAt != null && Math.abs(a.r.dueAt - b.r.dueAt) > CLOSE_DAYS * DAY_MS) continue;
+        if ([...b.sources].some((x) => a.sources.has(x))) continue;
+        if (a.keys.some((x) => b.keys.some((y) => this.links.verdict(stored, x, y) === 'rejected'))) continue;
+        const score = similarTokens(a.words, b.words);
+        if (score >= MIN_SCORE) out.push({ id: `${a.r.key}|${b.r.key}`, a: side(a.r), b: side(b.r), score: Math.round(score * 100) / 100 });
       }
     }
     return out.sort((x, y) => y.score - x.score).slice(0, limit);

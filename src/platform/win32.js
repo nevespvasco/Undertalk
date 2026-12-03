@@ -78,7 +78,7 @@ function meetingWindowsFrom(list) {
 
 // captureHelper: { command, prefixArgs } from src/platform/native-capture.js: system audio from the helper (WASAPI process
 // loopback, else the whole output) instead of the renderer. The microphone stays with the renderer.
-function create({ clipboard, captureHelper = null } = {}) {
+function create({ clipboard, run: runCmd = run, captureHelper = null } = {}) {
   return {
     id: 'win32',
     session: 'desktop',
@@ -106,12 +106,13 @@ function create({ clipboard, captureHelper = null } = {}) {
     clipboard,
     async paste(text, { restore = true } = {}) {
       if (!clipboard) return { ok: false, method: 'none', reason: 'no clipboard available' };
-      const previous = restore ? clipboard.read() : null;
-      clipboard.write(text);
+      // Electron's clipboard answers with promises: the text must be on it before the keystroke, and the old text is read before it is replaced
+      const previous = restore ? await clipboard.read() : null;
+      if ((await clipboard.write(text)) === false) return { ok: false, method: 'none', reason: 'could not write to the clipboard' };
       const ps = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')";
-      const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+      const r = await runCmd('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
       if (r === null) return { ok: false, method: 'clipboard', reason: 'could not send Ctrl+V; text is on the clipboard' };
-      if (previous !== null) setTimeout(() => clipboard.write(previous), 400);
+      if (previous !== null) setTimeout(() => { Promise.resolve(clipboard.write(previous)).catch(() => {}); }, 400);
       return { ok: true, method: 'sendkeys' };
     },
   };

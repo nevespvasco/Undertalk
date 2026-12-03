@@ -1092,6 +1092,8 @@ export const PT = {
   'Talking over each other': 'A falar ao mesmo tempo',
   'A better voice model is available: more accurate and three times faster. Voices you saved keep working.': 'Há um modelo de voz melhor: mais preciso e três vezes mais rápido. As vozes que guardou continuam a funcionar.',
   'Analyse speakers while recording': 'Analisar quem fala durante a gravação',
+  'Not available on this computer: Undertalk works out who spoke after you stop.': 'Não disponível neste computador: o Undertalk percebe quem falou depois de parares.',
+  'Needs a part of the speech tools that Intel Macs do not have. Everything else about speakers works the same.': 'Precisa de uma parte das ferramentas de voz que os Macs Intel não têm. O resto dos oradores funciona da mesma forma.',
   'Who spoke when is worked out during the meeting instead of after it, so the transcript is ready a few seconds after you stop, and the bar shows when people talk over each other. Uses a little processor time while recording.': 'Quem falou quando é calculado durante a reunião em vez de no fim, por isso a transcrição fica pronta poucos segundos depois de parar, e a barra mostra quando as pessoas falam ao mesmo tempo. Usa um pouco de processador durante a gravação.',
   '{name}?': '{name}?',
   'This voice sounds like {name}, but not surely enough to say so': 'Esta voz parece a de {name}, mas sem certeza suficiente para o afirmar',

@@ -96,4 +96,19 @@ class LiveDiarizer {
   stop() { this.stopped = true; try { this.child.kill(); } catch { /* gone */ } }
 }
 
-module.exports = { diarizeOwned, LiveDiarizer, diarizeTimeout, secondsOf };
+// Whether this pipeline can run here at all: onnxruntime-node ships its native binding for some platforms only (Linux, Windows,
+// Apple Silicon; no Intel Mac). Looked at the file, not tried: a failed load in a worker is one error per recording.
+let probed = null;
+function ownedAvailable({ root, platform = process.platform, arch = process.arch } = {}) {
+  const custom = root !== undefined;
+  if (!custom && probed !== null && platform === process.platform && arch === process.arch) return probed;
+  let found = false;
+  try {
+    const base = custom ? root : path.join(path.dirname(require.resolve('onnxruntime-node')), '..');
+    found = fs.existsSync(path.join(base, 'bin', 'napi-v6', platform, arch, 'onnxruntime_binding.node'));
+  } catch { /* the package itself is missing */ }
+  if (!custom && platform === process.platform && arch === process.arch) probed = found;
+  return found;
+}
+
+module.exports = { diarizeOwned, LiveDiarizer, diarizeTimeout, secondsOf, ownedAvailable };

@@ -80,7 +80,7 @@ class SemanticIndex {
 
   async indexNote(noteId) {
     if (!this.available) return 0;
-    const chunks = chunkTranscript(this.notes.segments(noteId));
+    const chunks = chunkTranscript(this.notes.segments(noteId, { overlap: false }));
     const vectors = chunks.length ? await this.embedder.embed(chunks.map((c) => c.text)) : [];
     this.db.exec('BEGIN');
     try {

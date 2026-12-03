@@ -56,7 +56,7 @@ const hasProcessTap = (osRelease) => { const [major, minor] = String(osRelease).
 // captureHelper: { command, prefixArgs } from src/platform/native-capture.js: system audio from the helper (macOS 14.2+)
 // instead of the renderer. The microphone stays with the renderer: the helper's echo-cancelled `mic` mode is there to be tried
 // on a Mac before it is switched on.
-function create({ clipboard, windowsHelper = null, captureHelper = null, osRelease = require('node:os').release() } = {}) {
+function create({ clipboard, run: runCmd = run, windowsHelper = null, captureHelper = null, osRelease = require('node:os').release() } = {}) {
   const nativeSystem = !!captureHelper && hasProcessTap(osRelease);
   return {
     id: 'darwin',
@@ -97,11 +97,12 @@ function create({ clipboard, windowsHelper = null, captureHelper = null, osRelea
     clipboard,
     async paste(text, { restore = true } = {}) {
       if (!clipboard) return { ok: false, method: 'none', reason: 'no clipboard available' };
-      const previous = restore ? clipboard.read() : null;
-      clipboard.write(text);
-      const r = await run('osascript', ['-e', 'tell application "System Events" to keystroke "v" using command down']);
+      // Electron's clipboard answers with promises: the text must be on it before the keystroke, and the old text is read before it is replaced
+      const previous = restore ? await clipboard.read() : null;
+      if ((await clipboard.write(text)) === false) return { ok: false, method: 'none', reason: 'could not write to the clipboard' };
+      const r = await runCmd('osascript', ['-e', 'tell application "System Events" to keystroke "v" using command down']);
       if (r === null) return { ok: false, method: 'clipboard', reason: 'grant the Accessibility permission to enable auto-paste; text is on the clipboard' };
-      if (previous !== null) setTimeout(() => clipboard.write(previous), 400);
+      if (previous !== null) setTimeout(() => { Promise.resolve(clipboard.write(previous)).catch(() => {}); }, 400);
       return { ok: true, method: 'osascript' };
     },
   };

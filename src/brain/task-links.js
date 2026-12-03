@@ -57,8 +57,9 @@ const tokens = (s) => [...new Set(fold(s).split(' ').filter((w) => w.length > 1 
 const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
 // 0..1: how much of the words two texts share (a word and its longer form count as one)
-function similar(a, b) {
-  const x = tokens(a), y = tokens(b);
+function similar(a, b) { return similarTokens(tokens(a), tokens(b)); }
+// the same, over words already taken out of the texts (a caller comparing one text with many does that once per text)
+function similarTokens(x, y) {
   if (!x.length || !y.length) return 0;
   const used = new Set();
   let m = 0;
@@ -104,4 +105,4 @@ class TaskLinks {
   }
 }
 
-module.exports = { TaskLinks, refOf, refsIn, refOfResult, similar, externalDone, CLOSE_DAYS, MIN_SCORE, DAY, fold, LABEL };
+module.exports = { TaskLinks, refOf, refsIn, refOfResult, similar, similarTokens, tokens, externalDone, CLOSE_DAYS, MIN_SCORE, DAY, fold, LABEL };
