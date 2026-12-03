@@ -130,10 +130,14 @@ const DEFAULTS = {
   // Who answers "Research on the internet" in a meeting's brief (src/search/web.js). Nothing is asked until the button is
   // clicked: the meeting's title and the attendees' names then go to the chosen provider, never anywhere else.
   webSearch: {
-    provider: 'duckduckgo',      // duckduckgo (no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
+    provider: 'duckduckgo',      // duckduckgo (no key) | searxng (your own SearXNG, no key) | wikipedia (its official API, no key) | brave (the person's own API key) | llm (the AI server, when it can search the web)
     braveApiKey: '',             // a secret: masked in the public view, never logged
+    searxngUrl: 'http://localhost:8080',   // where your SearXNG answers (its JSON format must be on in its settings.yml)
+    wikipediaFallback: true,     // a question the chosen service did not answer is asked of Wikipedia instead (the button's hint says so)
   },
-  startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list)
+  startPage: 'home',            // what opens with the app: 'home' (Today door) | 'meetings' (the meetings list); in Insights it opens on Insights
+  workspace: 'studio',          // which of the two workspaces the app shows: 'studio' (the four doors: record, set up, write) | 'insights' (search, widgets and Ask on one clean page); specs/insights-workspace
+  insightsLayout: { left: ['rhythm', 'todo', 'people'], right: ['clock', 'month', 'today', 'topics'] },   // the widgets beside Insights, top to bottom per side (ids from ui/insights-layout.js; unknown ones are skipped there)
   consentPreset: 'general',     // wording of the "this call is recorded" notice: 'general' | 'eu' | 'us' (see src/consent/notice.js)
   secretStorage: 'ask',         // what to do when the keystore is no real protection: 'ask' (keep as is, show a warning) | 'plaintext' (keep them in the clear, on purpose) | 'never' (do not save secrets)
   google: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0, email: '', calendars: [], gmail: false, scopes: [], needsReconnect: false, calendarDetail: 'full' },   // gmail: the sign-in also gave access to mail; scopes: what Google really granted
@@ -147,11 +151,11 @@ const DEFAULTS = {
   microsoft: { clientId: '', tenant: 'organizations', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   googleMeet: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   zoom: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
-  notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false },
+  notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false, tasksDb: '', tasksDbTitle: '', tasksMap: {} },   // tasksDb: the database action items are sent to; tasksMap: { due, owner } property names (src/integrations/task-targets.js)
   linear: { apiKey: '', teamId: '', teamName: '' },
-  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
-  github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
-  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb' },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) with search:read, only for live search (Slack's search needs one): src/search/adapters/slack.js
+  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false, tasksNote: '' },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
+  github: { token: '', tasksRepo: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
+  slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb', clientId: '', oauthPort: 47680, userScopes: [] },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) for live search, ideas and "Slack, for me", pasted or from "Sign in with Slack" (src/connectors/slack-auth.js, ADR 0021): clientId of that same app (not secret: PKCE), oauthPort the fixed redirect port, userScopes what Slack granted
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.
   digest: { enabled: false, time: '08:30', weekdaysOnly: true, obsidian: false, dailyNote: 'YYYY-MM-DD', slack: false, slackUser: '', lastDay: '', wrap: false, wrapTime: '17:30', lastWrapDay: '' },
@@ -174,12 +178,16 @@ const DEFAULTS = {
   // (developer portal; redirect http://localhost). Says which call the person is in, who is in it and who speaks; gives no audio.
   discordRpc: { enabled: false, clientId: '', clientSecret: '', accessToken: '', refreshToken: '' },
   discord: { enabled: false, token: '', userId: '', guildId: '', channelId: '' }, // bot that joins your voice call and hears each person separately; userId = your own Discord user ID (found from your voice channel, and left out because the microphone already has you)
+  // Send a task, an action item or a question to Grok (xAI) and get its answer back (src/agents/, docs/adr/0033-grok-agent.md). Off until switched
+  // on; every run is started by a click on the exact text shown. apiKey empty + AI provider xAI = the AI key is used. maxTurns: 1-10 rounds with xAI per run.
+  grok: { enabled: false, apiKey: '', model: 'grok-4.7', webSearch: true, xSearch: false, maxTurns: 6 },
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch']);
+const WEB_SEARCH_PROVIDERS = ['duckduckgo', 'searxng', 'wikipedia', 'brave', 'llm'];
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch', 'insightsLayout', 'grok']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
-const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'] };
+const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'], grok: ['apiKey'] };
 const MASK = '********';
 
 // Apply f to every secret string inside one setting's value (sync or async f), keeping the rest as it is.
@@ -212,12 +220,22 @@ const imapEndpoints = (m) => [String(m?.host ?? '').trim().toLowerCase(), String
 // assistant.mode used to be 'meeting' | 'interview': a value an older version stored (or an older client sends) still reads
 const LEGACY_ASSISTANT_MODES = { meeting: 'bullets', interview: 'spoken' };
 
+// Insights' widget layout: lists of widget ids, each id once (the first place wins), a few per side. Which ids exist is the
+// interface's business (ui/insights-layout.js): it skips the ones it does not know, so an older or newer layout still draws.
+const MAX_WIDGETS_PER_SIDE = 16;   // room for every widget (ui/insights-layout.js has 26) over the two sides
+function cleanLayout(l) {
+  const seen = new Set();
+  const side = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(x) && !seen.has(x) && seen.add(x)).slice(0, MAX_WIDGETS_PER_SIDE);
+  return { left: side(l.left), right: side(l.right) };
+}
+
 function validate(key, value) {
   if (!(key in DEFAULTS)) throw new Error(`unknown setting: ${key}`);
   const def = DEFAULTS[key];
   if (OBJECT_KEYS.has(key)) {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(`${key} must be an object`);
     const merged = { ...def, ...value };
+    if (key === 'insightsLayout') return cleanLayout(merged);   // corrected, not refused: a bad side is emptied, the other kept
     if (key === 'assistant' && LEGACY_ASSISTANT_MODES[merged.mode]) merged.mode = LEGACY_ASSISTANT_MODES[merged.mode];   // a value stored by an older version
     for (const k of Object.keys(merged)) if (!(k in def)) delete merged[k];
     for (const k of Object.keys(def)) {
@@ -233,7 +251,11 @@ function validate(key, value) {
       else if (p.builtin) { merged.baseUrl = p.baseUrl; merged.apiKey = ''; }   // its address and key are the app's own, not the person's
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
-    if (key === 'webSearch' && !['duckduckgo', 'brave', 'llm'].includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
+    if (key === 'webSearch' && !WEB_SEARCH_PROVIDERS.includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
+    if (key === 'grok') {   // corrected, not refused: a refusal would reset the whole object, key included
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$/.test(merged.model)) merged.model = def.model;
+      merged.maxTurns = Number.isInteger(merged.maxTurns) ? Math.min(10, Math.max(1, merged.maxTurns)) : def.maxTurns;
+    }
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');
@@ -255,6 +277,10 @@ function validate(key, value) {
       const e = String(merged.ideaEmoji ?? '').trim().replace(/^:|:$/g, '').toLowerCase();
       merged.ideaEmoji = e === '\u{1F4A1}' ? 'bulb' : /^[a-z0-9_+-]{1,60}$/.test(e) ? e : 'bulb';
       merged.ideaReactions = merged.ideaReactions === true;
+      merged.clientId = String(merged.clientId ?? '').trim().slice(0, 100);
+      const port = Number(merged.oauthPort);
+      merged.oauthPort = Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 47680;
+      merged.userScopes = Array.isArray(merged.userScopes) ? [...new Set(merged.userScopes.map(String).filter((x) => /^[a-z]+(:[a-z.]+)+$/.test(x)))].slice(0, 50) : [];
     }
     if (key === 'obsidian') merged.ideasFolder = String(merged.ideasFolder ?? '').trim().replace(/^[\\/]+|[\\/]+$/g, '').slice(0, 200);   // corrected, not refused: where the vault may be written is checked when writing
     if (key === 'digest') {
@@ -300,6 +326,7 @@ function validate(key, value) {
   if (key === 'language' && !['en', 'pt'].includes(value)) throw new Error('language must be en or pt');
   if (key === 'theme' && !['system', 'light', 'dark'].includes(value)) throw new Error('invalid theme');
   if (key === 'startPage' && !['home', 'meetings'].includes(value)) throw new Error('startPage must be home or meetings');
+  if (key === 'workspace' && !['studio', 'insights'].includes(value)) throw new Error('workspace must be studio or insights');
   if (key === 'modelChoice') return value === 'suggest' ? 'suggest' : 'auto';   // corrected, not refused (see dictation below)
   if (key === 'asrThreads') return Math.max(1, Math.min(16, Math.round(value)));
   if (key === 'speakerThreshold') return value === null ? null : Math.max(0.3, Math.min(0.95, value));

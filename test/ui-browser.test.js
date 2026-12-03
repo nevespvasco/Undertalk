@@ -12,7 +12,10 @@ const { browserMissing, launch, sleep } = require('./support/cdp');
 
 const skip = browserMissing() || false;
 
-async function boot(t) {
+// motion: false asks the page for reduced motion. While a view transition runs, clicks land on its overlay, so a test that
+// clicks right after a switch of workspace would be eaten; that test turns the circle off. It stays on elsewhere, because
+// reduced motion also turns off every CSS animation and some pages behave differently without them.
+async function boot(t, { motion = true } = {}) {
   const dataDir = tmpDir('wb-ui-');
   const app = createApp({ dataDir, version: 'test', detect: false });
   await app.ready;
@@ -21,6 +24,7 @@ async function boot(t) {
   const { port, token } = await srv.listen(0);
   const b = await launch();
   t.after(async () => { b.close(); await srv.close(); app.close(); await app.settled; fs.rmSync(dataDir, { recursive: true, force: true }); });
+  if (!motion) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await b.goto(`http://127.0.0.1:${port}/?token=${token}`);
   await b.waitFor(`!!document.querySelector('#main .page')`, 10000);
   return { app, b, base: `http://127.0.0.1:${port}` };
@@ -186,6 +190,52 @@ test('transcript: a voice renamed while somebody types in the search box keeps t
   assert.deepEqual(b.errors, []);
 });
 
+test('meeting page: the side column scrolls inside itself on every tab, not only on the transcript and chat', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const n = seedMeeting(app);
+  await b.evaluate(`location.hash = '#/note/${n.id}?tab=summary'`);
+  await b.waitFor(`!!document.querySelector('#aside .panel')`);
+  const state = `(() => {
+    const a = document.querySelector('#aside'), m = document.querySelector('#main');
+    return { overflow: getComputedStyle(a).overflowY, cap: a.style.getPropertyValue('--aside-max'), fits: a.getBoundingClientRect().bottom <= window.innerHeight };
+  })()`;
+  for (const tab of ['summary', 'notes', 'snippets', 'transcript', 'chat']) {
+    await b.clickOn(`.tab[data-tab="${tab}"]`);
+    await b.waitFor(`document.querySelector('.tab[aria-selected="true"]')?.dataset.tab === '${tab}'`);
+    await sleep(150);
+    const s = await b.evaluate(state);
+    assert.equal(s.overflow, 'auto', `${tab}: the side column has its own scroll`);
+    assert.notEqual(s.cap, '', `${tab}: and a height cap`);
+    assert.equal(s.fits, true, `${tab}: it ends above the bottom of the window`);
+  }
+  assert.deepEqual(b.errors, []);
+});
+
+test('web panel: an answer that is not what was wanted can be cleared, and the panel is ready to search again', { skip, timeout: 60000 }, async (t) => {
+  const { b } = await boot(t);
+  await b.evaluate(`import('/web-panel.js').then((m) => {
+    const root = document.createElement('div'); root.id = 'wp'; document.querySelector('#main').prepend(root);
+    window.__searches = 0;
+    window.__panel = m.mountWebPanel(root, { bare: true, title: 'Search the web', avail: { ok: true, provider: 'brave' }, queries: [{ id: 'q0', who: '', q: 'marl', on: true }],
+      search: async () => { window.__searches++; return { provider: 'brave', asked: 1, errors: [], results: [{ title: 'Marl', uri: 'https://example.com/marl', snippet: 'A library.', who: '', q: 'marl' }] }; } });
+    return true;
+  })`);
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`!!document.querySelector('#wp [data-web-go]')`);
+  await b.clickOn('#wp [data-web-go]');
+  await b.waitFor(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length > 0`);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), true, 'an answer can be cleared');
+  await b.clickOn('#wp [data-web-clear]');
+  assert.equal(await b.evaluate(`document.querySelectorAll('#wp a[href="https://example.com/marl"]').length`), 0, 'the results are gone');
+  assert.equal(await b.evaluate(`window.__panel.answer`), null);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-clear]')`), false);
+  assert.equal(await b.evaluate(`!!document.querySelector('#wp [data-web-open]')`), true, 'and the button to search is back');
+  await b.clickOn('#wp [data-web-open]');
+  await b.waitFor(`document.querySelector('#wp [data-wq-q]')?.value === 'marl'`);   // the searches were kept for the next try
+  assert.equal(await b.evaluate('window.__searches'), 1, 'clearing did not search again');
+  assert.deepEqual(b.errors, []);
+});
+
 test('long lists: a page list shows a page and "Show more" adds the next; a list in a panel gets a fixed height with its own scroll', { skip, timeout: 60000 }, async (t) => {
   const { b } = await boot(t);
   await b.evaluate(`(() => {
@@ -231,4 +281,307 @@ test('pickers: a list that opens under the pointer takes the release without clo
   await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 3, y: 3, button: 'left', clickCount: 1 });
   await sleep(200);
   assert.equal(await b.evaluate(`!!document.querySelector('dialog[open]')`), false, 'a click on the backdrop closes the dialog');
+});
+
+// ---------- the two workspaces (specs/insights-workspace) ----------
+function seedInsights(app) {
+  const now = Date.now();
+  for (let i = 0; i < 6; i++) {
+    const n = app.notes.create({ title: i ? `Sync ${i}` : 'Pricing review', status: 'done', createdAt: now - i * 3 * 86400000, attendees: [{ name: 'Rui Costa', email: 'rui@x.pt' }], summary: 'We agreed to move the pricing change to February.' });
+    app.knowledge.addNoteTopic(n.id, 'Pricing');
+    if (i < 2) app.knowledge.addAction(n.id, { text: `Send the deck ${i}`, owner: 'Rui Costa' });
+  }
+}
+
+test('workspaces: Insights from the rail, its widgets and the card draw, Studio comes back, and the choice is kept', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: false });
+  seedInsights(app);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
+  assert.equal(app.settings.get('workspace'), 'insights', 'the choice is saved');
+  assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('#sidebar')).display`), 'none', 'no side menu in Insights');
+  // every default widget drew something (no skeleton left, no error)
+  await b.waitFor(`![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 8000);
+  const ids = await b.evaluate(`[...document.querySelectorAll('.ins-widget')].map((w) => w.dataset.widget)`);
+  assert.deepEqual(ids, [...app.settings.get('insightsLayout').left, ...app.settings.get('insightsLayout').right]);
+  assert.equal(await b.evaluate(`document.querySelector('[data-widget="todo"]').textContent.includes('Send the deck 0')`), true);
+  assert.equal(await b.evaluate(`document.querySelector('[data-widget="topics"]').textContent.includes('Pricing')`), true);
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-widget .ins-none .ic')`), false, 'no widget failed');
+  // the card turns
+  const first = await b.evaluate(`document.querySelector('.ins-card-title').textContent`);
+  await b.clickOn('.ins-pager [data-card="1"]');
+  assert.notEqual(await b.evaluate(`document.querySelector('.ins-card-title').textContent`), first);
+  // back to Studio: the doors are there again
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`location.hash === '#/' && getComputedStyle(document.querySelector('#sidebar')).display !== 'none' && !!document.querySelector('.rail .door')`);
+  assert.equal(app.settings.get('workspace'), 'studio');
+  assert.deepEqual(b.errors, []);
+});
+
+// What is on screen the moment a view transition takes its picture of the new page and starts the circle (vt.ready), and how much
+// the page moves from the click until a second after the circle has stopped (layout-shift).
+const SPY = `(() => {
+  window.__vt = 0; window.__snaps = []; window.__shift = 0;
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: 'layout-shift', buffered: false });
+  const f = document.startViewTransition.bind(document);
+  document.startViewTransition = (cb) => {
+    window.__vt++;
+    const vt = f(cb);
+    vt.ready.then(() => window.__snaps.push({
+      insights: !!document.querySelector('.insights'), card: !!document.querySelector('.insights .ins-card-title'), skeletons: document.querySelectorAll('.ins-skel').length,
+      sidebar: getComputedStyle(document.querySelector('#sidebar')).display, page: !!document.querySelector('#main .page'), widgets: document.querySelectorAll('.ins-widget').length,
+    })).catch(() => {});
+    window.__finished = vt.finished.then(() => true, () => true);
+    return vt;
+  };
+})()`;
+
+test('workspaces: Studio and Insights switch through a circle that grows from the control, and the page is drawn inside it', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(SPY);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`window.__vt === 1`, 5000);   // the setting is saved first, then the circle starts: once
+
+  await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
+  await b.evaluate(`window.__finished`);   // the circle has finished: the page takes clicks again
+  await sleep(1000);
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`location.hash === '#/' && !!document.querySelector('.rail .door')`, 10000);
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
+  assert.equal(await b.evaluate(`window.__vt`), 2);
+  assert.equal(app.settings.get('workspace'), 'studio');
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: the circle opens on a finished page, and nothing moves once it is on screen', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(SPY);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`window.__snaps.length === 1`, 10000);
+  const [toInsights] = await b.evaluate(`window.__snaps`);
+  assert.equal(toInsights.insights, true, 'the Insights page is what the circle opens onto, not the Studio page in the new frame');
+  assert.equal(toInsights.sidebar, 'none', 'the frame is Insights too');
+  assert.equal(toInsights.card, true, 'the card in the middle is drawn');
+  assert.ok(toInsights.widgets > 0);
+  assert.equal(toInsights.skeletons, 0, 'no widget is still a grey bar');
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`window.__snaps.length === 2`, 10000);
+  const toStudio = (await b.evaluate(`window.__snaps`))[1];
+  assert.equal(toStudio.page, true, 'Studio\'s page is drawn when the circle opens');
+  assert.equal(toStudio.insights, false, 'Insights is gone from the new frame');
+  assert.notEqual(toStudio.sidebar, 'none', 'the rail is back');
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
+  const shift = await b.evaluate(`window.__shift`);
+  assert.ok(shift < 0.02, `the page moved after the switch (layout shift ${shift.toFixed(3)})`);
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: a second switch asked for while one runs joins it and does not start another circle', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(SPY);
+  await b.evaluate(`Promise.all([window.wb.setWorkspace('insights'), window.wb.setWorkspace('insights')]).then(() => true)`);
+  await b.evaluate(`window.__finished`);
+  assert.equal(await b.evaluate(`window.__vt`), 1);
+  assert.equal(app.settings.get('workspace'), 'insights');
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: the search bar finds as you type, opens a result with the keyboard, and Enter asks', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('#ins-q')`);
+  await b.clickOn('#ins-q');
+  await b.insertText('pricing');
+  await b.waitFor(`!document.querySelector('#ins-hits').hidden && document.querySelectorAll('#ins-hits .ins-hit[data-i]').length > 0`);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').getAttribute('aria-expanded')`), 'true');
+  assert.equal(await b.evaluate(`!!document.querySelector('#ins-hits [data-ask]')`), true, 'asking the AI is always offered');
+  await b.press('ArrowDown', 'ArrowDown', 40);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').getAttribute('aria-activedescendant')`), 'ins-hit-0');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`location.hash.startsWith('#/note/')`);
+  // back, and Enter with nothing chosen asks: the conversation takes the middle with the question in it
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('#ins-q')`);
+  await b.clickOn('#ins-q');
+  await b.insertText('What did we decide?');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`document.querySelector('.insights').dataset.stage === 'chat' && [...document.querySelectorAll('#chatlog .bubble.user')].some((x) => x.textContent === 'What did we decide?')`);
+  assert.equal(await b.evaluate(`document.querySelector('#ins-q').value`), '', 'the bar is cleared for the next question');
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-stagetabs:not([hidden])')`), true, 'and the way back to the card is shown');
+  // no AI server runs here: the one error is that it cannot be reached (shown to the person by fail())
+  assert.deepEqual(b.errors.filter((e) => !/Cannot reach the LLM server/.test(e)), []);
+});
+
+test('workspaces: every widget draws at once, the new ones with what was seeded', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  app.tasks.add({ text: 'Book the venue', dueAt: Date.now() - 86400000 });
+  app.reminders.create({ text: 'Call the bank', dueAt: Date.now() + 2 * 86400000 });
+  const space = app.notes.createFolder('Customers');
+  const ids = await b.evaluate(`import('/insights-layout.js').then((m) => m.WIDGET_IDS)`);
+  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ${JSON.stringify(ids.slice(0, 15))}, right: ${JSON.stringify(ids.slice(15))} } }); return true; })`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === ${ids.length}`, 10000);
+  await b.waitFor(`![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  assert.deepEqual(await b.evaluate(`[...document.querySelectorAll('.ins-widget')].filter((w) => w.querySelector('.ins-none .ic')).map((w) => w.dataset.widget + ': ' + w.textContent)`), [], 'no widget failed');
+  const text = (id) => b.evaluate(`document.querySelector('[data-widget="${id}"]').textContent`);
+  assert.match(await text('tasks'), /Book the venue/);
+  assert.match(await text('reminders'), /Call the bank/);
+  assert.match(await text('spaces'), new RegExp(space.name));
+  assert.match(await text('weekdays'), /busiest day/, 'the seeded meetings fall on some day of the week');
+  assert.match(await text('meetingtime'), /this week/);
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: a widget is added, moved and removed, and the layout is kept', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  // as the page itself saves it (the page's own copy of the settings follows)
+  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ['stats', 'todo'], right: [] } }); return true; })`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 2`);
+  await b.clickOn('[data-act="customise"]');
+  await b.waitFor(`!!document.querySelector('.insights.editing [data-add="right"]')`);
+  await b.clickOn('[data-add="right"]');
+  await b.waitFor(`!!document.querySelector('dialog[open] [data-pick="topics"]')`);
+  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 28, 'the gallery offers every widget not on the page (30 known, 2 shown)');
+  await settled(b, 'dialog[open] [data-pick="topics"]');
+  await b.clickOn('dialog[open] [data-pick="topics"]');
+  await b.waitFor(`!!document.querySelector('[data-side="right"] [data-widget="topics"]')`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: ['stats', 'todo'], right: ['topics'] });
+  await b.clickOn('[data-widget="todo"] [data-move="up"]');
+  await b.waitFor(`document.querySelector('[data-side="left"] .ins-widget')?.dataset.widget === 'todo'`);
+  await b.clickOn('[data-widget="stats"] [data-move="across"]');
+  await b.waitFor(`document.querySelector('[data-side="right"] .ins-widget')?.dataset.widget === 'stats'`);
+  // dragged with the mouse: from the top of the left side to the top of the right, above stats
+  await b.evaluate(`(() => {
+    const dt = new DataTransfer(), w = document.querySelector('[data-widget="todo"]'), to = document.querySelector('[data-side="right"] [data-widget="stats"]');
+    const r = to.getBoundingClientRect(), y = r.top + 2;
+    w.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    to.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+    to.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+    return true; })()`);
+  await b.waitFor(`[...document.querySelectorAll('[data-side="right"] .ins-widget')].map((w) => w.dataset.widget).join() === 'todo,stats,topics'`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: [], right: ['todo', 'stats', 'topics'] });
+  await b.clickOn('[data-widget="todo"] [data-move="across"]');
+  await b.waitFor(`document.querySelector('[data-side="left"] .ins-widget')?.dataset.widget === 'todo'`);
+  await b.clickOn('[data-widget="topics"] [data-remove]');
+  await b.waitFor(`!document.querySelector('[data-widget="topics"]')`);
+  assert.deepEqual(app.settings.get('insightsLayout'), { left: ['todo'], right: ['stats'] });
+  assert.deepEqual(b.errors, []);
+});
+
+// ---------- Home: the "To do" panel is the Tasks list ----------
+test('Home To do shows tasks from every source and ticking one ticks its action item', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const n = app.notes.create({ title: 'Pricing review', status: 'done' });
+  const a = app.knowledge.addAction(n.id, { text: 'Send the pricing sheet' });          // nobody's: mine
+  app.knowledge.addAction(n.id, { text: 'Ana sends the deck', owner: 'Ana' });           // somebody else's: not on my list
+  app.tasks.add({ text: 'Buy a cable' });                                                // typed by hand
+  await b.evaluate(`location.hash = '#/'`);
+  await b.waitFor(`!!document.querySelector('#todos .todo')`, 10000);
+  const rows = await b.evaluate(`[...document.querySelectorAll('#todos .todo .t')].map((x) => x.textContent).sort()`);
+  assert.deepEqual(rows, ['Buy a cable', 'Send the pricing sheet']);
+  assert.equal(await b.evaluate(`document.querySelector('#todos').closest('section').querySelector('.panel-head a').getAttribute('href')`), '#/tasks');
+  await b.clickOn(`#todos .todo[data-key="action:${a.id}"] .cbx`);
+  await b.waitFor(`document.querySelector('#todos .todo[data-key="action:${a.id}"]')?.classList.contains('done')`, 5000);
+  assert.equal(app.knowledge.getAction(a.id).done, true, 'the action item itself is ticked');
+  await b.clickOn(`#todos .todo[data-key="action:${a.id}"] .cbx`);
+  await b.waitFor(`!document.querySelector('#todos .todo[data-key="action:${a.id}"]').classList.contains('done')`, 5000);
+  assert.equal(app.knowledge.getAction(a.id).done, false, 'unticking reopens it');
+});
+
+// ---------- Ask AI is the middle of Insights; the widgets do things ----------
+const useInsights = (b, layout) => b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: ${JSON.stringify(layout)} }); return true; })`);
+const until = async (fn, ms = 6000) => { for (let i = 0; i < ms / 50; i++) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+
+test('Ask AI: Insights has no second Ask tab, #/chat is the same stage, and a settings sentence is answered, applied and undone', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  await useInsights(b, { left: ['stats'], right: [] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('.insights #ins-q')`);
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-tab[href="#/chat"]')`), false, 'Insights is Ask: no second tab for it');
+  await b.evaluate(`location.hash = '#/chat'`);
+  await b.waitFor(`!!document.querySelector('.insights.ask-only #ins-q') && !!document.querySelector('.ins-card .ins-card-title')`);
+  assert.equal(await b.evaluate(`document.querySelectorAll('.ins-side').length`), 0, 'the same middle, without the widgets');
+  await b.clickOn('#ins-q');
+  await b.insertText('turn on the teleprompter');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`[...document.querySelectorAll('#chatlog .bubble.assistant')].some((x) => x.textContent.includes('Teleprompter') && !!x.querySelector('[data-undo]'))`);
+  assert.equal(app.settings.get('teleprompter').enabled, true, 'the setting changed');
+  assert.equal(await b.evaluate(`!!document.querySelector('#chatlog .setting-line a[href*="settings/assistant"]')`), true, 'and says where it lives');
+  await b.clickOn('#chatlog [data-undo]');
+  assert.ok(await until(() => app.settings.get('teleprompter').enabled === false), 'Undo puts it back');
+  // something that is not ours to change is only pointed to
+  await b.clickOn('#ins-q');
+  await b.insertText('connect Google');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`[...document.querySelectorAll('#chatlog .bubble.assistant')].some((x) => x.querySelector('a[href="#/integrations?open=google"]'))`);
+  assert.deepEqual(b.errors, []);
+});
+
+test('widgets: a day opens the calendar, a task is ticked, capture adds, and the month turns', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  const task = app.tasks.add({ text: 'Book the venue', dueAt: Date.now() + 86400000 });
+  await useInsights(b, { left: ['tasks', 'capture', 'recorder', 'sync', 'waiting'], right: ['month', 'reminders'] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  // the month: every day is a link, the arrows turn it
+  const title = () => b.evaluate(`document.querySelector('[data-widget="month"] .ins-monthname').textContent`);
+  const now = await title();
+  await b.clickOn('[data-widget="month"] [data-wact="next"]');
+  await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent !== ${JSON.stringify(now)}`);
+  await b.clickOn('[data-widget="month"] [data-wact="now"]');
+  await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent === ${JSON.stringify(now)}`);
+  await b.clickOn('[data-widget="month"] a.ins-day.today');
+  await b.waitFor(`location.hash.startsWith('#/calendar?date=')`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  // capture: a task typed here is a task
+  // a widget repaint (wb:refresh, debounced 600 ms) can replace the input just after the click and swallow the typing; once the input has focus
+  // repaints leave it alone, so type again until the text is really there
+  const typed = () => b.evaluate(`document.querySelector('[data-widget="capture"] input[name="text"]').value === 'Buy milk'`);
+  for (let i = 0; i < 4 && !(await typed()); i++) {
+    await b.clickOn('[data-widget="capture"] input[name="text"]');
+    await b.insertText('Buy milk');
+  }
+  assert.ok(await typed(), 'the text reached the capture box');
+  await b.clickOn('[data-widget="capture"] button[type="submit"]');
+  assert.ok(await until(() => app.tasks.list({ status: 'open' }).some((x) => x.title === 'Buy milk')), 'the task was added');
+  await b.waitFor(`document.querySelector('[data-widget="tasks"]').textContent.includes('Buy milk')`);   // and the Tasks widget shows it without a reload
+  // a tick box marks it done
+  assert.ok(task);
+  for (let i = 0; i < 4 && app.tasks.list({ status: 'open' }).length !== 1; i++) {   // a repaint can swallow the click: click again
+    await b.clickOn('[data-widget="tasks"] .ins-check');
+    await until(() => app.tasks.list({ status: 'open' }).length === 1, 1500);
+  }
+  assert.ok(await until(() => app.tasks.list({ status: 'open' }).length === 1), 'a task was ticked off');
+  assert.deepEqual(b.errors, []);
+});
+
+test('widgets: reminders can be done or snoozed, and the recorder says when nothing is recording', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const r = app.reminders.create({ text: 'Call the bank', dueAt: Date.now() - 60000 });   // due now: the ones that can be put off
+  await useInsights(b, { left: ['reminders', 'recorder'], right: [] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelector('[data-widget="reminders"]')?.textContent.includes('Call the bank')`);
+  assert.equal(await b.evaluate(`!!document.querySelector('[data-widget="recorder"] [data-wact="start"]')`), true, 'a way to start when nothing records');
+  const before = app.reminders.get(r.id).dueAt;
+  await b.clickOn('[data-widget="reminders"] [data-wact="rsnooze"]');
+  assert.ok(await until(() => app.reminders.get(r.id).dueAt > before), 'snoozed');
+  // the page redraws the row (no snooze for one that is not due any more): click Done only once it has, not at the old position
+  await b.waitFor(`!document.querySelector('[data-widget="reminders"] [data-wact="rsnooze"]')`);
+  await b.clickOn('[data-widget="reminders"] [data-wact="rdone"]');
+  assert.ok(await until(() => app.reminders.get(r.id).state === 'done'), 'done');
+  await b.waitFor(`!document.querySelector('[data-widget="reminders"]').textContent.includes('Call the bank')`);
+  assert.deepEqual(b.errors, []);
 });

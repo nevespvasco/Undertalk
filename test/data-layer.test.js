@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const { open } = require('../src/core/db');
 const { Actions } = require('../src/brain/actions');
 const { createApp } = require('../src/server/app');
-const { tmpDir } = require('./helpers');
+const { tmpDir, accessFor } = require('./helpers');
 
 const fakePlatform = () => ({
   id: 'fake', session: 'test', capture: { mic: 'renderer', system: 'renderer' },
@@ -29,10 +29,10 @@ const handlers = (runs) => ({ 'test.send': { label: 'Test', build: (i) => ({ tit
 test('an action cut off mid-run is "interrupted" at start: shown as outcome unknown, never run again by itself', async () => {
   const db = open(':memory:');
   const runs = { n: 0 };
-  const before = new Actions({ db, handlers: handlers(runs) });
+  const before = new Actions({ db, handlers: handlers(runs), access: accessFor(db) });
   const a = before.propose('test.send', { to: 'ana@x.pt' });
   db.prepare("UPDATE actions SET state = 'running', decided_at = 1 WHERE id = ?").run(a.id);   // the app quit while it ran
-  const actions = new Actions({ db, handlers: handlers(runs) });
+  const actions = new Actions({ db, handlers: handlers(runs), access: accessFor(db) });
   assert.equal(actions.recoverInterrupted(), 1);
   const got = actions.get(a.id);
   assert.equal(got.state, 'interrupted');

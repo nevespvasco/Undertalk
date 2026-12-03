@@ -2,6 +2,7 @@
 // Post a meeting's summary to Slack (specs/slack-post-meeting/spec.md, docs/adr/0011-writes-outside-the-app.md), against a SIMULATED Slack
 // server that follows chat.postMessage / chat.delete. Nothing is posted unless the source's grant lists the kind and a person approves.
 const test = require('node:test');
+const { accessFor } = require('./helpers');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { open } = require('../src/core/db');
@@ -9,7 +10,7 @@ const { ItemStore } = require('../src/items/store');
 const { Projects } = require('../src/brain/projects');
 const { Actions } = require('../src/brain/actions');
 const { AccessLog } = require('../src/access/log');
-const { can, grantColumns } = require('../src/access/grants');
+const { grantColumns } = require('../src/access/grants');
 const { HANDLERS, mrkdwn, message } = require('../src/brain/actions-slack');
 
 async function fakeSlack() {
@@ -48,8 +49,7 @@ async function world(t, { actions = ['slack.postMeeting'], isShareable = true } 
   const memo = new Map();
   const log = new AccessLog(db);
   const deps = { items, notes, assertions, projects, memo: { get: (k) => memo.get(k), set: (k, v) => memo.set(k, v) }, shareable: () => isShareable, settings: { get: (k) => (k === 'slack' ? { token: 'xoxb-1' } : {}) }, fetchImpl: globalThis.fetch, sleep: async () => {}, bases: { slack: `${slack.url}/api` } };
-  const allowed = (kind, args) => { const s = items.source(args.sourceId); return !!s && can(s, `action.${kind}`); };
-  const acts = new Actions({ db, handlers: HANDLERS, deps, allowed, onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? `: ${detail}` : ''}` }) });
+  const acts = new Actions({ db, handlers: HANDLERS, deps, access: accessFor(db, { items }), onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? `: ${detail}` : ''}` }) });
   return { slack, db, items, src, projects, acts, log, deps, memo };
 }
 

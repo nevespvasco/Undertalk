@@ -151,6 +151,55 @@ class ObsidianVault {
     return { path: file, relPath, uri };
   }
 
+  // Append task lines under `heading` in the note at `relPath` (made when missing): the "send action items" button. What is already in the
+  // file is kept byte for byte: the lines go after the last line of the heading's section (or a new section at the end), in the file's own
+  // line ending, and nothing is ever replaced. The path is confined to the vault and must be a Markdown file.
+  appendTasks(notePath, { heading, lines } = {}) {
+    const rel = String(notePath || '').trim();
+    if (!/\.md$/i.test(rel)) throw new Error('The tasks note must be a Markdown (.md) file.');
+    if (!lines?.length) throw new Error('Nothing to add.');
+    const root = this.root();
+    const abs = this.resolve(rel, root);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    this.resolve(toRel(root, abs), root); // re-check now that the folder exists (symlinked folder)
+    let text = '', mode = null;
+    if (fs.existsSync(abs)) {
+      const st = fs.statSync(abs);
+      if (!st.isFile()) throw new Error(`Not a file: ${rel}`);
+      text = fs.readFileSync(abs, 'utf8');
+      mode = st.mode & 0o777;
+    }
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    const head = `## ${String(heading || '').replace(/[\r\n]+/g, ' ').trim() || 'Tasks'}`;
+    const found = new RegExp(`^${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*\\r?$`, 'm').exec(text);
+    const at = found ? found.index : null;
+    let out;
+    if (at === null) {
+      const lead = text === '' ? '' : `${text.endsWith('\n') ? '' : eol}${eol}`;
+      out = `${text}${lead}${head}${eol}${lines.join(eol)}${eol}`;
+    } else {
+      const nl = text.indexOf('\n', at);
+      const bodyStart = nl === -1 ? text.length : nl + 1;
+      const rest = text.slice(bodyStart);
+      const next = rest.search(/^#{1,6}[ \t]/m);
+      const section = next === -1 ? rest : rest.slice(0, next);
+      const kept = section.replace(/\s+$/, '');
+      if (kept === '') {
+        const lead = bodyStart > 0 && text[bodyStart - 1] !== '\n' ? eol : '';
+        out = `${text.slice(0, bodyStart)}${lead}${lines.join(eol)}${eol}${text.slice(bodyStart)}`;
+      } else {
+        const cut = bodyStart + kept.length;
+        out = `${text.slice(0, cut)}${eol}${lines.join(eol)}${text.slice(cut)}`;
+      }
+    }
+    const tmp = `${abs}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, out);
+    if (mode !== null) fs.chmodSync(tmp, mode);
+    fs.renameSync(tmp, abs);
+    const relPath = toRel(root, abs);
+    return { path: abs, relPath, uri: `obsidian://open?vault=${encodeURIComponent(path.basename(root))}&file=${encodeURIComponent(relPath.replace(/\.md$/i, ''))}` };
+  }
+
   // The notes already written for ideas in a folder: Map(idea id -> absolute path), by undertalk_idea_id in the frontmatter. One walk for
   // a whole batch (the file of an idea is found by its id, not its name, so a renamed or retitled note is still the same note).
   ideaIndex(dir) {

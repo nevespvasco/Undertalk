@@ -78,17 +78,18 @@ function kindOf(source, item) {
 }
 
 class Asks {
-  // llm: the background lane (complete(messages, opts)); can: src/access/grants.js; llmConfig(): the AI server in use;
+  // llm: the background lane (complete(messages, opts)); access: src/access (may this item's words reach the AI server?); llmConfig(): the AI server in use;
   // isMine(message, kind): is this message one I wrote (never sent, never offered); myLogin(): my GitHub login, when known
-  constructor({ db, items, tasks, llm, can, llmConfig, isMine = () => false, myLogin = () => '', bus = null, now = () => Date.now() }) {
-    Object.assign(this, { db, items, tasks, llm, can, llmConfig, isMine, myLogin, bus, now });
+  constructor({ db, items, tasks, llm, access, llmConfig, isMine = () => false, myLogin = () => '', bus = null, now = () => Date.now() }) {
+    if (!access) throw new Error('Asks needs access (src/access)');
+    Object.assign(this, { db, items, tasks, llm, access, llmConfig, isMine, myLogin, bus, now });
   }
 
   // May this item's words be shown to the AI server in use right now? The grant of its source, and its own reach.
   allowed(item, source) {
     if (!source || !source.enabled || !item || item.deletedAt || !String(item.text || '').trim()) return false;
     const cfg = this.llmConfig();
-    return this.can(source, 'read.body', { item }) && this.can(source, 'ai.remote', { item, llmConfig: cfg });
+    return this.access.may('read.body', 'source', source, { item }) && this.access.may('ai.remote', 'source', source, { item, llmConfig: cfg });
   }
 
   // The messages of an item that may be asked about: addressed to me, not mine, not on the never list, recent, not looked at before.
@@ -189,7 +190,7 @@ class Asks {
     const keeps = (r) => {
       const item = this.items.item(r.item_id);
       const source = item && this.items.source(item.sourceId);
-      return !!item && !item.deletedAt && !!source && source.enabled && this.can(source, 'read.body', { item }) && fold(item.text).includes(fold(r.quote));
+      return !!item && !item.deletedAt && !!source && source.enabled && this.access.may('read.body', 'source', source, { item }) && fold(item.text).includes(fold(r.quote));
     };
     for (const r of this.db.prepare("SELECT id, item_id, quote FROM task_suggestions WHERE state = 'suggested'").all()) if (!keeps(r)) this.db.prepare('DELETE FROM task_suggestions WHERE id = ?').run(r.id);
     // an accepted one keeps who asked, but not the words once they may not be kept any more

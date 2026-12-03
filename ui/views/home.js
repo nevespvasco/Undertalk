@@ -8,21 +8,29 @@ import { openBrief } from '../brief.js';
 const platformFromUrl = (u) => (/meet\.google/.test(u) ? 'meet' : /zoom\.us/.test(u) ? 'zoom' : /teams\.(microsoft|live)/.test(u) ? 'teams' : /webex/.test(u) ? 'webex' : /whereby/.test(u) ? 'whereby' : /jit\.si|jitsi/.test(u) ? 'jitsi' : null);
 let mode = 'online';
 
-export async function render(main, { alive = () => true } = {}) {
-  const hour = new Date().getHours();
-  const greet = hour < 5 ? t('Good evening') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
-  const now = Date.now();
-  const [recent, cal, prefs, todos] = await Promise.all([
+// Everything Home draws from, asked for at once. setWorkspace (app.js) calls this while the old page is still on screen, so the
+// Studio page is complete when the circle opens; render() calls it itself otherwise.
+export function preload() {
+  return Promise.all([
     api('GET', '/api/meetings?limit=6&sort=newest'),
     api('GET', `/api/calendar/events?from=${dayStart()}&to=${dayStart() + 2 * 86400000}`).catch(() => ({ events: [], errors: [] })),
     api('GET', '/api/calendar/prefs').catch(() => ({})),
-    api('GET', '/api/actions?done=0&limit=6'),
+    api('GET', '/api/tasks?status=open').then((r) => r.tasks.slice(0, 6)).catch(() => []),
+    api('GET', '/api/inbox').then((r) => r.counts).catch(() => null),
+    api('GET', '/api/commitments').catch(() => null),
+    api('GET', '/api/day').catch(() => null),
   ]);
+}
+
+export async function render(main, { alive = () => true, prepared } = {}) {
+  const hour = new Date().getHours();
+  const greet = hour < 5 ? t('Good evening') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
+  const now = Date.now();
+  const [recent, cal, prefs, todos, needs, open, day] = await (prepared || preload());
   const events = cal.events.filter((e) => !e.allDay && e.end > now).slice(0, 6);
   const st = S.state?.stats || {};
   const needModel = !S.models.some((m) => m.installed);
   const needLlm = !S.state?.llmConfigured;
-  const [needs, open, day] = await Promise.all([api('GET', '/api/inbox').then((r) => r.counts).catch(() => null), api('GET', '/api/commitments').catch(() => null), api('GET', '/api/day').catch(() => null)]);
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   const hasCal = (S.settings.calendar?.sources?.length || 0) > 0 || !!S.settings.google?.refreshToken;
   main.innerHTML = `<div class="page">
@@ -60,8 +68,8 @@ export async function render(main, { alive = () => true } = {}) {
           ${cal.errors?.length ? `<div class="xsmall muted mt-s">${icon('alert', 'sm')} ${esc(cal.errors[0].source)}: ${esc(cal.errors[0].error)}</div>` : ''}
         </section>
         <section class="panel">
-          <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/actions">${t('Go to Action items')} ${icon('chevright', 'sm')}</a></div>
-          <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('No open action items. They are extracted from your meetings automatically.')}</div>`}</div>
+          <div class="panel-head"><h2>${t('To do')}</h2><a class="link" href="#/tasks">${t('Go to Tasks')} ${icon('chevright', 'sm')}</a></div>
+          <div class="stack tight" id="todos">${todos.length ? todos.map(todoCard).join('') : `<div class="card dashed small muted">${t('Nothing left to do.')}</div>`}</div>
         </section>
         ${needLlm ? `<section class="panel"><div class="panel-head"><h3>${icon('sparkles')} ${t('Connect an AI model')} ${tip(t('Summaries, topics, glossary and chat use any OpenAI-compatible server — Ollama runs locally.'))}</h3></div><a class="btn sm" href="#/settings/ai">${t('Set up AI')}</a></section>` : ''}
       </aside>
@@ -88,7 +96,7 @@ export async function render(main, { alive = () => true } = {}) {
       } else if (a === 'notes-for') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: e.target.closest('[data-rec]') != null }); }
       else if (a === 'idea-never') { await api('POST', `/api/ideas/${e.target.closest('[data-idea]').dataset.idea}/resurface`, { on: false }); await render(main); }
       else if (a === 'day-brief') { const ev = JSON.parse(e.target.closest('[data-brief]').dataset.brief); await openBrief(ev); }
-      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, attendees: ev.attendees }); }
+      else if (a === 'brief') { const ev = JSON.parse(e.target.closest('[data-ev]').dataset.ev); await openBrief({ title: ev.title, start: ev.start, location: ev.location || '', attendees: ev.attendees, url: ev.url || '', description: ev.description || '' }); }
       else if (a === 'nm-start') await startFromForm();
       else if (a === 'nm-upload') await openImport();
     } catch (err) { fail(err); }
@@ -103,7 +111,7 @@ export async function render(main, { alive = () => true } = {}) {
     }
     if (e.target.matches('.todo .cbx')) {
       const row = e.target.closest('.todo');
-      try { await api('PATCH', `/api/actions/${row.dataset.id}`, { done: e.target.checked }); row.classList.toggle('done', e.target.checked); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { fail(err); }
+      try { await api('POST', `/api/tasks/${encodeURIComponent(row.dataset.key)}/${e.target.checked ? 'done' : 'reopen'}`); row.classList.toggle('done', e.target.checked); window.dispatchEvent(new Event('wb:refresh')); } catch (err) { e.target.checked = !e.target.checked; fail(err); }
     }
   };
 }
@@ -138,17 +146,21 @@ async function startFromForm() {
 function eventCard(e, prefs, now) {
   const live = now >= e.start - 5 * 60000 && now < e.end;
   const capture = S.settings.captureCalendar === 'all' || (S.settings.captureCalendar === 'selected' && prefs[e.id]);
-  const ev = esc(JSON.stringify({ title: e.summary, uid: e.uid, start: e.start, attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: e.url || '' }));
+  const ev = esc(JSON.stringify({
+    title: e.summary, uid: e.uid, start: e.start, location: e.location || '',
+    attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+    url: e.url || '', description: String(e.description || '').slice(0, 2000),
+  }));
   const people = (e.attendees || []).map((a) => a.name || a.email).filter(Boolean);
   return `<div class="card today-item ${live ? 'now' : ''}" data-ev="${ev}">
-    <div class="t ellipsis">${esc(e.summary || t('Untitled event'))}</div>
+    <div class="t" title="${esc(e.summary || '')}">${esc(e.summary || t('Untitled event'))}</div>
     ${S.settings.captureCalendar === 'all' ? `<span class="badge accent" title="${t('Will be recorded automatically')}">${icon('mic', 'sm')}</span>` : switchEl('', capture, t('Record automatically')).replace('id=""', `data-cap="${esc(e.id)}"`)}
     <div class="when">${icon('clock', 'sm')}${relDay(e.start) !== t('Today') ? relDay(e.start) + ' ' : ''}${fmtHour(e.start)} – ${fmtHour(e.end)}${people.length ? ` · ${esc(people.slice(0, 2).join(', '))}${people.length > 2 ? ` +${people.length - 2}` : ''}` : ''}</div>
-    <div class="row" style="gap:4px"><button class="btn xs ghost" data-act="brief" title="${t('What you know before this meeting')}">${icon('sparkles', 'sm')} ${t('Prepare')}</button>${e.url ? `<a class="btn xs ghost" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${t('Join')}">${icon('external', 'sm')}</a>` : ''}<button class="btn xs ${live ? 'primary' : 'soft'}" data-act="notes-for" ${live ? 'data-rec="1"' : ''}>${live ? t('Record') : t('Notes')}</button></div>
+    <div class="row acts"><span class="row" style="gap:4px"><button class="btn xs ghost" data-act="brief" title="${t('What you know before this meeting')}">${icon('sparkles', 'sm')} ${t('Prepare')}</button>${e.url ? `<a class="btn xs ghost" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${t('Join')}">${icon('external', 'sm')}</a>` : ''}</span><button class="btn xs ${live ? 'primary' : 'soft'}" data-act="notes-for" ${live ? 'data-rec="1"' : ''}>${live ? t('Record') : t('Notes')}</button></div>
   </div>`;
 }
 
-const todoCard = (a) => `<div class="card todo ${a.done ? 'done' : ''}" data-id="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(a.text)}</div><div class="xsmall muted ellipsis">${a.owner ? esc(a.owner) + ' · ' : ''}${a.due ? esc(a.due) + ' · ' : ''}<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a></div></div></div>`;
+const todoCard = (x) => `<div class="card todo" data-key="${esc(x.key)}"><input type="checkbox" class="cbx" aria-label="${t('Done')}"><div class="txt"><div class="t small">${esc(x.title)}</div><div class="xsmall muted ellipsis">${[x.dueAt ? `<span${x.dueAt < Date.now() ? ' style="color:var(--danger)"' : ''}>${fmtDate(x.dueAt, { day: 'numeric', month: 'short' })}</span>` : '', x.href ? `<a href="${esc(x.href)}">${esc(x.meta?.meeting || { promise: t('Promises'), action: t('Action items'), github: 'GitHub', obsidian: 'Obsidian' }[x.source] || t('Tasks'))}</a>` : esc(x.meta?.meeting || '')].filter(Boolean).join(' · ')}</div></div></div>`;
 
 // ---- Your day: facts at the top of Today (src/brain/day.js). Every line opens its source; a section with no lines is not there. ----
 const DAY_TITLES = { meetings: 'Today’s meetings', waiting: 'Waiting on you', github: 'On GitHub', slack: 'Unanswered in Slack', owed: 'Owed to you', projects: 'Since yesterday in your projects', ideas: 'An old idea, back', review: 'To review' };

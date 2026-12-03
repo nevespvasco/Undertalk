@@ -10,12 +10,12 @@ const { ItemStore } = require('../src/items/store');
 const { Projects } = require('../src/brain/projects');
 const { Actions } = require('../src/brain/actions');
 const { AccessLog } = require('../src/access/log');
-const { can, grantColumns } = require('../src/access/grants');
+const { grantColumns } = require('../src/access/grants');
 const { applyBlock, readBlock, START, END, renderBlock, lineDiff } = require('../src/brain/project-note');
 const { HANDLERS } = require('../src/brain/actions-projectnote');
 const { NotionClient } = require('../src/integrations/notion');
 const { slugFileName } = require('../src/integrations/format');
-const { tmpDir } = require('./helpers');
+const { tmpDir, accessFor } = require('./helpers');
 
 const NOW = new Date(2026, 11, 2, 10, 0, 0).getTime();
 
@@ -97,8 +97,7 @@ function world({ vaultActions = ['vault.projectNote'], notionActions = ['notion.
   const integrations = { notion: () => new NotionClient({ token: 't', fetchImpl: fake, baseUrl: 'http://x/v1' }) };
   const shareable = (noteId) => !(privateMeeting && noteId === 'n2');
   const deps = { items, projects, integrations, shareable, now: () => NOW, settings: { get: (k) => (k === 'obsidian' ? { vaultPath: root, folder: 'Meetings' } : k === 'notion' ? { token: 't' } : {}) }, rescan: () => {} };
-  const allowed = (kind, args) => { const s = items.source(args.sourceId); return !!s && can(s, `action.${kind}`); };
-  const acts = new Actions({ db, handlers: HANDLERS, deps, allowed, onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? `: ${detail}` : ''}` }) });
+  const acts = new Actions({ db, handlers: HANDLERS, deps, access: accessFor(db, { items }), onRun: ({ kind, args, ok, error, detail }) => log.add({ sourceId: args?.sourceId, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${error}`}${detail ? `: ${detail}` : ''}` }) });
   return { db, items, root, vault, notion, projects, project, acts, log, store, deps, abs: (rel) => path.join(root, rel) };
 }
 

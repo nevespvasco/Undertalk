@@ -9,7 +9,7 @@ const { grantColumns, grantOf } = require('../access/grants');
 
 const NATIVE = 'native';                                   // the recorder and the app's own meetings
 const MAX_TEXT = 400_000;                                  // derived text kept per item (pointer mode keeps the text for search, not the file)
-const KINDS = ['native', 'folder', 'obsidian', 'notion', 'notion-db', 'linear', 'github', 'slack', 'slack-me', 'discord', 'gmail', 'mbox', 'outlook', 'imap'];
+const KINDS = ['native', 'folder', 'obsidian', 'notion', 'notion-db', 'linear', 'github', 'slack', 'slack-me', 'discord', 'gmail', 'mbox', 'outlook', 'imap', 'telegram'];
 
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 32);

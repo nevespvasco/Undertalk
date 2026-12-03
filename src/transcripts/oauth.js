@@ -15,8 +15,10 @@ const authError = (m) => Object.assign(new Error(m), { code: 'auth' });
 class PkceClient {
   // name: for messages. authUrl/tokenUrl: the provider's endpoints. scope: space separated. extraAuthParams: e.g. { prompt: 'consent' }
   // basicAuth: the client id and secret go in an HTTP Basic header, not in the body (Zoom asks for this)
-  constructor({ name, authUrl, tokenUrl, scope, extraAuthParams = {}, basicAuth = false, getConfig, saveConfig, fetchImpl = globalThis.fetch, now = Date.now, authTimeoutMs = AUTH_TIMEOUT_MS }) {
-    Object.assign(this, { name, authUrl, tokenUrl, scope, extraAuthParams, basicAuth, getConfig, saveConfig, now, authTimeoutMs });
+  // port / redirectHost: where the provider sends the browser back. Port 0 = any free port (a provider that matches the port exactly,
+  // like Slack, needs a fixed one); the listener is always on 127.0.0.1, whatever name the redirect uses.
+  constructor({ name, authUrl, tokenUrl, scope, extraAuthParams = {}, basicAuth = false, getConfig, saveConfig, fetchImpl = globalThis.fetch, now = Date.now, authTimeoutMs = AUTH_TIMEOUT_MS, port = 0, redirectHost = '127.0.0.1' }) {
+    Object.assign(this, { name, authUrl, tokenUrl, scope, extraAuthParams, basicAuth, getConfig, saveConfig, now, authTimeoutMs, port, redirectHost });
     this.pending = null;            // the sign-in in progress: a second one cancels it, so no listener is left open
     this.fetch = fetchImpl;
     this.refreshing = null;
@@ -65,23 +67,36 @@ class PkceClient {
       busy = true;
       try {
         const r = await this.postForm({ code: u.searchParams.get('code') || '', client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: 'authorization_code', code_verifier: verifier });
-        if (!r.ok || !r.json.access_token) throw authError(`${this.name} token exchange failed: ${r.json.error_description || r.json.error || `HTTP ${r.status}`}`);
-        if (!r.json.refresh_token) throw authError(`${this.name} did not return a refresh token, so Undertalk could not stay connected.`);
-        this.saveTokens(r.json);
+        const value = await this.acceptTokens(r, { redirectUri });
         reply(res, 200, 'Connected', 'Connected: you can close this tab and return to Undertalk.');
-        finish(null, { connected: true });
+        finish(null, value);
       } catch (e) { reply(res, 500, `${this.name} not connected`, e.message); finish(e); }
     });
-    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    const port = Number(this.port) || 0;
+    try {
+      await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+    } catch (e) {
+      finished = true;
+      throw e.code === 'EADDRINUSE' ? authError(`Port ${port} is in use by another program, so ${this.name} cannot send the browser back. Choose another port and use it in your ${this.name} app's redirect URL too.`) : e;
+    }
     timer = setTimeout(() => finish(authError(`${this.name} sign-in timed out`)), this.authTimeoutMs);
     timer.unref?.();
-    redirectUri = `http://127.0.0.1:${server.address().port}/callback`;
+    redirectUri = `http://${this.redirectHost}:${server.address().port}/callback`;
     const q = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: this.scope, state, code_challenge: b64url(crypto.createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', ...this.extraAuthParams });
     const url = `${this.authUrl}?${q}`;
     if (openExternal) { try { await openExternal(url); } catch (e) { finish(e); } }
     const cancel = () => finish(authError(`${this.name} sign-in was cancelled`));
     this.pending = cancel;
     return { authUrl: url, redirectUri, done, cancel };
+  }
+
+  // The provider's answer to the code exchange ({ ok, status, json }) -> what `done` resolves to; throws to fail the sign-in.
+  // The standard answer has access_token and refresh_token; a provider with another shape overrides this.
+  async acceptTokens(r) {
+    if (!r.ok || !r.json.access_token) throw authError(`${this.name} token exchange failed: ${r.json.error_description || r.json.error || `HTTP ${r.status}`}`);
+    if (!r.json.refresh_token) throw authError(`${this.name} did not return a refresh token, so Undertalk could not stay connected.`);
+    this.saveTokens(r.json);
+    return { connected: true };
   }
 
   // A valid access token, refreshed when missing or about to expire.
@@ -115,4 +130,4 @@ class PkceClient {
   async disconnect() { this.saveConfig({ refreshToken: '', accessToken: '', expiresAt: 0 }); }
 }
 
-module.exports = { PkceClient };
+module.exports = { PkceClient, authError };

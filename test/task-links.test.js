@@ -9,7 +9,6 @@ const { ItemStore } = require('../src/items/store');
 const { Tasks, promiseAdapter, obsidianAdapter } = require('../src/brain/tasks');
 const { refOf, refsIn, similar } = require('../src/brain/task-links');
 const { Inbox } = require('../src/brain/inbox');
-const { can } = require('../src/access/grants');
 
 const DAY = 86400_000;
 const NOW = new Date(2026, 11, 2, 10, 0, 0).getTime();
@@ -225,7 +224,7 @@ test('a real vault task and a real GitHub issue item come together', async () =>
   const vault = items.addSource({ kind: 'obsidian', name: 'Vault', config: { path: root }, grant: { readLevel: 'all', aiReach: 'any', mcp: true } });
   await new FolderConnector({ source: vault, items }).scan();
   issue(items, 'github', 'acme/site#7', GH, 'open');
-  const tasks = new Tasks({ db, adapters: [obsidianAdapter({ items, can })], now: () => NOW });
+  const tasks = new Tasks({ db, adapters: [obsidianAdapter({ items, access: accessFor(db, { items }) })], now: () => NOW });
   const list = tasks.list();
   assert.equal(list.length, 2);
   assert.equal(list.find((t) => t.title.startsWith('Fix the footer')).merged.also[0].label, 'GitHub');
@@ -237,7 +236,7 @@ const fs2 = require('node:fs');
 const path2 = require('node:path');
 const { createApp } = require('../src/server/app');
 const { createServer } = require('../src/server/http');
-const { tmpDir: tmp2, ROOT } = require('./helpers');
+const { tmpDir: tmp2, ROOT, accessFor } = require('./helpers');
 const fakePlatform = () => ({
   id: 'fake', session: 'test', capture: { mic: 'renderer', system: 'renderer' },
   async capabilities() { return { platform: 'fake', mic: true, systemAudio: true, paste: false, notes: [] }; },

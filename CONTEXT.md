@@ -12,6 +12,10 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Note | In the current schema, usually a meeting (recording + notes + transcript). Broader “items” are being added beside it. |
 | Meeting | A recorded call or imported transcript treated as a note/item of kind meeting. |
 | Today / Ask / Library / Setup | The four main doors in the UI (`ui/nav.js`). |
+| Studio / Insights | The two workspaces (`workspace` setting). Studio: the four doors, for recording, importing, setting up and writing. Insights: one calm page with no side menu — chosen widgets on each side, a “now” card, and a bar that searches as you type and asks the AI on Enter (`ui/views/insights.js`, `specs/insights-workspace`). |
+| Ask stage | The middle of Insights — the “now” card, the conversation and the search-and-ask bar (`ui/ask-stage.js`). The Ask page is the same stage without the widgets. A sentence like “turn on Translate meetings” is answered there and changes the setting (`specs/ask-settings`). |
+| Widget | One small block on Insights (clock, this month, action items, meetings per week, top topics…), placed by the person: `insightsLayout`, `ui/insights-layout.js`. |
+| File panel | The panel that takes the place of the right widgets on Insights while files are open: a tab per file (a Library file or one picked on this computer), a finder, a find box inside text files, a PDF in the browser's own viewer (`ui/file-panel.js`, `specs/insights-files`). |
 | Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
 | Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
@@ -44,7 +48,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Entity / Identity | A person (or similar) plus how we recognise them (email, voice, Discord id, name). |
 | Assertion | A decision, commitment, task, fact or idea derived from content. |
 | Promise / commitment | Something someone said they would do; may need user acceptance. |
-| Task (list) | One row of the Tasks page: a promise of mine, a task typed by hand, and later a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
+| Task (list) | One row of the Tasks page: a promise of mine, a meeting action item of mine, a task typed by hand, a checkbox line from Obsidian or an item assigned on GitHub. A view over its sources; only hand-typed tasks and per-task state are stored (`docs/adr/0003-task-list.md`). |
 | Write-back (outside write) | An action that changes something outside Undertalk (a line of a vault file, a Notion block, a Slack message). Off per source until switched on, one approval each, shown first, logged; never automatic (`docs/adr/0011-writes-outside-the-app.md`). |
 | Project note | The one note (Obsidian file or Notion page) where Undertalk may keep a marked block of a project's facts up to date; no target = off; every refresh is approved (`specs/project-note/spec.md`). |
 | Merged task | The same task seen in two sources, drawn as one row with both sources. A view: nothing in either task changes, and it can be split again. Certain when both point at the same GitHub or Linear issue; otherwise only proposed in the Inbox (`docs/adr/0013-task-dedup.md`). |
@@ -63,7 +67,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Read level | `none` · `metadata` · `part` · `all` — how much of a source may be read. |
 | AI reach | `local` · `ask` · `any` — whether content may go to local-only, after ask, or any configured LLM. |
 | Private | User intent that content must not leave; enforced through grants / `can(...)`. |
-| `can(...)` | Single function in `src/access/grants.js` that every path must ask before reading or sending. |
+| Access (module) | The one module every path asks before reading, showing to an AI server, serving over MCP, exporting or acting: `may(op, kind, id)`, `mayAct(kind, args)`, `visible(source)` in `src/access/index.js`. A module that needs it is given it and fails without it (`docs/adr/0028-access-module.md`). |
+| `can(...)` | The rule inside Access: one function in `src/access/grants.js` over one source row. Only code that holds a source row (connectors, live-search adapters, the item store) requires it; everything else asks Access. |
 | Proposal from MCP | A task, reminder or action an outside program suggested over MCP (off per program by default); waits in the Inbox as "proposed by <program>" and does nothing until approved. |
 | MCP (Undertalk server) | Read-only tools (search, people, promises, tasks, projects, the day) so other apps can query the brain; never private sources, never unaccepted promises. |
 
@@ -74,6 +79,8 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Connector | Code that scans or watches a source (folder, vault, mail). |
 | Integration | Export or sync path (Notion, Linear, Obsidian, webhooks, calendar). |
 | Action | Proposed side effect (e.g. create a Linear issue) that runs only after Inbox approval. |
+| Chat key | How a Telegram chat is named, the same whatever read it: `u<id>` a person, `g<id>` a basic group, `c<id>` a supergroup or channel. One item per chat key per day. |
+| Agent run | One request to an agent (Grok) that you started with Send on the exact text shown: what was sent, what came back, and the suggestions it left in the Inbox. It can only suggest. |
 
 ## Engineering process (in this repo)
 

@@ -11,7 +11,8 @@
 //     It is a flag on the day item (meta.awaitingReply + meta.awaiting), recomputed on every run for the last LOOKBACK_DAYS days.
 //   - What leaves the list (an unticked conversation, a channel that left the Slack source, the never list) is purged, not tombstoned.
 const { api, paginate, readMessages, toMessages, membersOf, channelsOf, slackUri, BASE } = require('./slack');
-const { DAY, startOfDay, saveDays, add, levelOf, blockedReason, skippedRun, neverMatcher, filterNever, channelBlocked } = require('./chat');
+const { DAY, startOfDay, saveDays, add, skippedRun, neverMatcher, filterNever, channelBlocked } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const every = 15 * 60_000;
 const LOOKBACK_DAYS = 7;

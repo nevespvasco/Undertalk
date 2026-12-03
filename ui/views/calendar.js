@@ -1,10 +1,19 @@
 // Upcoming meetings from Google Calendar and iCal feeds, with per-meeting "record automatically" switches.
 import { S, $, api, t, esc, safeUrl, icon, fail, done, dayStart, fmtHour, relDay, groupBy, switchEl, empty, avatarStack, menu, tip } from '../lib.js';
 import { takeNotesFor } from '../recording.js';
+import { openBrief } from '../brief.js';
 
 let offset = 0; // weeks from now
+let openedFor = ''; // the ?date= the page last jumped to (so a redraw does not jump back)
 
-export async function render(main, { alive = () => true } = {}) {
+export async function render(main, { params, alive = () => true } = {}) {
+  // #/calendar?date=2026-12-24 (a day in the month widget) opens the week that has that day
+  const want = params?.get?.('date') || '';
+  if (want !== openedFor) {
+    openedFor = want;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(want);
+    if (m) offset = Math.floor((new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() - dayStart()) / (7 * 86400000));
+  }
   const from = dayStart() + offset * 7 * 86400000, to = from + 7 * 86400000;
   const [cal, prefs, past] = await Promise.all([
     api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=0`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),
@@ -38,7 +47,8 @@ export async function render(main, { alive = () => true } = {}) {
       else if (a === 'mode') {
         const set = async (v) => { S.settings = await api('PUT', '/api/settings', { captureCalendar: v }); await render(main); };
         menu(b, [{ label: t('Capture all'), selected: mode === 'all', run: () => set('all') }, { label: t('Only the ones I switch on'), selected: mode === 'selected', run: () => set('selected') }, { label: t('Off — just remind me'), selected: mode === 'off', run: () => set('off') }], { align: 'end' });
-      } else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
+      } else if (a === 'brief') { await openBrief(JSON.parse(b.closest('[data-ev]').dataset.ev)); }
+      else if (a === 'notes') { const ev = JSON.parse(b.closest('[data-ev]').dataset.ev); await takeNotesFor(ev, { record: b.dataset.rec === '1' }); }
     } catch (err) { fail(err); }
   };
   main.onchange = async (e) => {
@@ -57,12 +67,13 @@ function row(e, prefs, mode, byEvent) {
   const pastEv = e.end < now;
   const note = byEvent.get(`${e.uid}:${e.start}`);
   const people = (e.attendees || []).map((a) => a.name || a.email).filter(Boolean);
-  const ev = esc(JSON.stringify({ title: e.summary, uid: e.uid, start: e.start, attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: e.url || '' }));
+  const ev = esc(JSON.stringify({ title: e.summary, uid: e.uid, start: e.start, attendees: (e.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: e.url || '', location: e.location || '', description: String(e.description || '').slice(0, 2000) }));
   return `<div class="li" data-ev="${ev}" style="${pastEv ? 'opacity:.65' : ''}">
     <div style="width:96px;flex:none" class="small"><b>${fmtHour(e.start)}</b><div class="xsmall muted">${fmtHour(e.end)}</div></div>
     <div class="main-t"><div class="t">${live ? '<span class="dot-rec" style="margin-right:8px"></span>' : ''}${esc(e.summary || t('Untitled event'))}</div><div class="s">${esc([e.source, e.location].filter(Boolean).join(' · '))}</div></div>
     <div class="side">${avatarStack(people, 3)}
       ${e.url ? `<a class="btn xs ghost" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${t('Join')}">${icon('external', 'sm')}<span class="hide-sm">${t('Join')}</span></a>` : ''}
+      ${pastEv ? '' : `<button class="btn xs ghost" data-act="brief" title="${t('What you know before this meeting')}">${icon('sparkles', 'sm')}<span class="hide-sm"> ${t('Prepare')}</span></button>`}
       ${note ? `<a class="btn xs soft" href="#/note/${note.id}">${icon('file', 'sm')} ${t('Notes')}</a>` : pastEv ? '' : `<button class="btn xs ${live ? 'primary' : ''}" data-act="notes" ${live ? 'data-rec="1"' : ''}>${live ? t('Record') : t('Prepare notes')}</button>`}
       ${pastEv ? '' : mode === 'all' ? `<span class="badge accent" title="${t('Will be recorded automatically')}">${icon('mic', 'sm')}</span>` : switchEl('', mode === 'selected' && prefs[e.id], t('Record automatically')).replace('id=""', `data-cap="${esc(e.id)}"`)}
     </div></div>`;

@@ -51,7 +51,8 @@ async function workspaceRecords(question, ws = {}, { scope = {}, now = Date.now(
   const fq = fold(question);
   const terms = fold(scope.terms || '').split(/\s+/).filter((w) => w.length >= 4);
   const inWhen = (ms) => !scope.when || (ms >= scope.when.from && ms < scope.when.to);
-  const mayShare = ws.mayShare || (() => true);
+  const mayShare = ws.mayShare;   // required: what may be shown to the AI server in use (Access)
+  if (typeof mayShare !== 'function') throw new Error('workspaceRecords needs mayShare');
   const out = [];
   const seen = new Set();
   // a record that comes from a meeting kept on this computer (an import marked local) never goes to an AI server that is not (src/access/grants.js)

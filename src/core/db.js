@@ -1012,6 +1012,30 @@ const MIGRATIONS = [
     PRIMARY KEY (a, b)
   );
   `,
+  // v45: what an agent (Grok, docs/adr/0033-grok-agent.md) was sent, and what it answered. One row per run the person started with a click.
+  // `sent` is the exact text that left this computer, kept so it can be seen afterwards; `answer` and `citations` come back from the service.
+  // subject_ref is a task key or an action item id ('' for free text). proposal_ids are Inbox proposals the agent made: they only
+  // wait there, nothing in them has run. No foreign keys: a run outlives the task or meeting it was about.
+  `
+  CREATE TABLE agent_runs (
+    id TEXT PRIMARY KEY,
+    agent TEXT NOT NULL,
+    subject_kind TEXT NOT NULL CHECK (subject_kind IN ('task', 'action', 'text')),
+    subject_ref TEXT NOT NULL DEFAULT '',
+    instruction TEXT NOT NULL DEFAULT '',
+    sent TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed', 'cancelled')),
+    answer TEXT NOT NULL DEFAULT '',
+    citations TEXT NOT NULL DEFAULT '[]',
+    proposal_ids TEXT NOT NULL DEFAULT '[]',
+    response_id TEXT NOT NULL DEFAULT '',
+    cost_ticks INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE INDEX agent_runs_subject ON agent_runs(subject_kind, subject_ref, created_at);
+  `,
 ];
 
 // allowExtension: lets the program load an extension (sqlite-vec) once, on purpose; it is switched off again right after

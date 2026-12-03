@@ -2,6 +2,7 @@
 // ("read in place"): only the path, a fingerprint and the text, so the notes can be found, are kept. Lives under the Setup door.
 import { S, $, api, t, esc, icon, fail, done, debounce, empty, confirmDialog, fmtDate, modal, tip } from '../lib.js';
 import { openAccessSheet, grantSummary, connectGoogle } from '../access-sheet.js';
+import { openChatPicker } from '../telegram-chats.js';
 
 let onEvent = null;   // the live listener of the page on screen (one at a time)
 
@@ -16,6 +17,7 @@ const SERVICES = {
   notion: { name: 'Notion', ic: 'doc', poll: true, what: 'Keeps the pages you imported up to date' },
   'notion-db': { name: 'Notion database', ic: 'doc', poll: true, db: true, what: 'Follows a database of projects or tasks: status, due date, owner and project of each row. Read-only' },
   linear: { name: 'Linear', ic: 'checksq', poll: true, what: 'Keeps the issues you imported up to date' },
+  telegram: { name: 'Telegram', ic: 'chat', telegram: true, what: 'Your direct messages, groups and channels: you tick which chats, and set how far back and how much each keeps' },
 };
 const NO_TOKEN_NOTE = { notion: 'Connect Notion in Integrations first.', 'notion-db': 'Connect Notion in Integrations first.', linear: 'Connect Linear in Integrations first.' };
 
@@ -69,22 +71,35 @@ export async function render(main, { alive = () => true } = {}) {
         <div class="stack tight">${meetings.map((s) => `<div class="row between small"><span>${esc(label(s))}</span><span class="muted">${s.items} ${s.items === 1 ? t('meeting') : t('meetings')}</span></div>`).join('')}</div></section>` : ''}
     </div>`;
   };
+  // Sign in with Slack for the user token (your own Slack app, PKCE; docs/adr/0021-slack-oauth.md). The field above still takes a pasted one.
+  const slackSignIn = () => {
+    const c = S.settings.slack || {}, on = !!c.userToken;
+    return `<div class="row mt-s" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" data-svc-act="slack-signin">${icon('plug', 'sm')} ${on ? t('Sign in with Slack again…') : t('Sign in with Slack…')}</button>${on ? `<button class="btn sm ghost" data-svc-act="slack-forget">${t('Forget the user token')}</button>` : ''}${tip(t('Gets the user token from your own Slack app, so you do not copy it by hand. Only what you tick is asked for; nothing is read until a source allows it.'))}</div>
+      ${on && (c.userScopes || []).length ? `<div class="xsmall muted mt-s">${t('The user token may: {scopes}', { scopes: esc(c.userScopes.join(', ')) })}</div>` : ''}`;
+  };
   const serviceCard = (v, folders) => {
     const d = SERVICES[v.kind], st = draft.svc?.kind === v.kind ? draft.svc : {};
     const have = folders.filter((f) => f.kind === v.kind);
     const tokenOk = d.google ? !!(S.settings.google?.gmail && S.settings.google?.refreshToken) : v.ready;
-    return `<div class="card" data-svc="${v.kind}" style="padding:12px 14px"><div class="row between"><div class="strong">${icon(d.ic)} ${d.name}${have.length ? ` <span class="badge ok">${have.length}</span>` : ''}</div><span class="small ${tokenOk ? '' : 'muted'}">${tokenOk ? `${icon('ok', 'sm')} ${t('Connected')}` : t('Not connected')}</span></div>
+    return `<div class="card" data-svc="${v.kind}" style="padding:12px 14px"><div class="row between"><div class="strong">${icon(d.ic)} ${d.name}${have.length ? ` <span class="badge ok">${have.length}</span>` : ''}</div>${d.telegram ? '' : `<span class="small ${tokenOk ? '' : 'muted'}">${tokenOk ? `${icon('ok', 'sm')} ${t('Connected')}` : t('Not connected')}</span>`}</div>
       <div class="xsmall muted">${t(d.what)}</div>
       ${d.token && !tokenOk ? `<div class="field mt-s"><label>${t(d.token.label)} ${tip(t(d.token.hint))}</label><input type="password" data-token="${v.kind}" placeholder="${esc(d.token.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token">${t('Save the key')}</button></div></div>` : ''}
       ${d.token2 && tokenOk ? `<div class="field mt-s"><label>${t(d.token2.label)} ${tip(t(d.token2.hint))}</label><input type="password" data-token2="${v.kind}" value="${S.settings[d.token2.key]?.[d.token2.field] ? '********' : ''}" placeholder="${esc(d.token2.ph)}" autocomplete="off"><div class="row mt-s"><button class="btn sm" data-svc-act="save-token2">${t('Save the key')}</button></div></div>` : ''}
+      ${v.kind === 'slack' && tokenOk ? slackSignIn() : ''}
       ${v.kind === 'slack' && tokenOk ? `<div class="field mt-s"><label>${t('Ideas from reactions')} ${tip(t('A message you react to with this emoji is saved to Ideas, with a link back. Needs the user token above with the reactions:read scope. Only the channels this source reads; never your direct messages. Nothing is ever written to Slack.'))}</label><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-ideas-on ${S.settings.slack?.ideaReactions ? 'checked' : ''}> ${t('Save my reactions as ideas')}</label><input data-ideas-emoji value="${esc(S.settings.slack?.ideaEmoji || 'bulb')}" size="12" aria-label="${t('Emoji name')}" placeholder="bulb"><button class="btn sm" data-svc-act="save-ideas">${t('Save')}</button></div></div>` : ''}
       ${d.outlook ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="outlook-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Uses an app you register in Microsoft Entra (see the docs). You choose what is read and what Microsoft is asked for.'))}</div>` : ''}
       ${d.imap ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="imap-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('Your password is kept sealed on this computer. Gmail, Outlook and iCloud need an app password.'))}</div>` : ''}
+      ${d.telegram ? `<div class="field mt-s"><label for="tg-path">${t('Telegram export')} ${tip(t('In Telegram Desktop: Settings → Advanced → Export Telegram data. Untick the media, choose the format “Machine-readable JSON”, and give its folder (or result.json, or the ZIP) here. It is read in place, with the access you choose; nothing is sent anywhere.'))}</label><input id="tg-path" data-tg-path value="${esc(draft.tgPath || '')}" placeholder="/home/you/Downloads/Telegram Desktop/DataExport_2026-11-04" autocomplete="off" spellcheck="false"><div class="row mt-s"><button class="btn sm primary" data-svc-act="tg-export">${icon('plus', 'sm')} ${t('Choose chats…')}</button></div>${st.msg ? `<div class="small mt-s" style="color:${st.bad ? 'var(--danger)' : 'var(--ok)'}">${esc(st.msg)}</div>` : ''}</div>` : ''}
       ${d.google ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="gmail-add">${icon('mail', 'sm')} ${t('Add a mailbox…')}</button>${tip(t('You choose what is read and what Google is asked for. Each mailbox is its own source with its own access.'))}</div>` : ''}
       ${d.poll && !tokenOk ? `<div class="hint mt-s">${t(NO_TOKEN_NOTE[v.kind])} <a href="#/integrations">${t('Integrations')}</a></div>` : ''}
       ${d.db && tokenOk ? `<div class="row mt-s"><button class="btn sm primary" data-svc-act="notion-db-add">${icon('plus', 'sm')} ${t('Add a database…')}</button>${tip(t('Pick a Notion database such as Projects or Tasks, say which property is the status, the due date, the owner and the project, and look at five rows before adding it. Nothing is written to Notion.'))}</div>${st.msg ? `<div class="small mt-s" style="color:${st.bad ? 'var(--danger)' : 'var(--ok)'}">${esc(st.msg)}</div>` : ''}<div class="xsmall muted mt-s">${t('Checked every {n} minutes.', { n: v.everyMin })}</div>` : ''}
       ${tokenOk && !d.google && !d.db ? `<div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><button class="btn sm" data-svc-act="check">${t('Check')}</button><button class="btn sm primary" data-svc-act="add">${icon('plus', 'sm')} ${t('Add…')}</button></div>
         ${st.msg ? `<div class="small mt-s" style="color:${st.bad ? 'var(--danger)' : 'var(--ok)'}">${esc(st.msg)}</div>` : ''}<div class="xsmall muted mt-s">${t('Checked every {n} minutes.', { n: v.everyMin })}</div>` : ''}</div>`;
+  };
+  // Telegram: how many of the chats seen are ticked, and the picker to change them (and each chat's own settings)
+  const chatsLine = (s) => {
+    const all = Object.values(s.config.chats || {}), on = all.filter((c) => c.on).length;
+    return `<div class="row between mt-s small"><span>${all.length ? t('{n} of {m} chats are read', { n: on, m: all.length }) : t('Its chats are listed after the first read.')}</span><button class="btn sm" data-tg-chats="${s.id}" ${all.length ? '' : 'disabled'}>${icon('chat', 'sm')} ${t('Chats…')}</button></div>`;
   };
   const label = (s) => ({ native: t('Recorded here and imported files'), notion: 'Notion', linear: 'Linear', obsidian: 'Obsidian' }[s.kind] || s.name);
   const card = (s) => {
@@ -93,6 +108,7 @@ export async function render(main, { alive = () => true } = {}) {
     return `<section class="panel" data-src="${s.id}">
       <div class="panel-head"><h3>${icon(s.kind === 'obsidian' ? 'book' : SERVICES[s.kind]?.ic || 'folder')} ${esc(s.name)}</h3><span class="badge ${s.enabled ? (err ? 'danger' : 'ok') : ''}">${s.enabled ? (err ? t('Problem') : t('On')) : t('Paused')}</span></div>
       <div class="small muted ellipsis" title="${esc(s.config.path || '')}">${esc(s.config.path || (s.config.remote ? (s.config.repos || s.config.channels || []).join(', ') || s.config.query || '' : ''))}</div>
+      ${s.kind === 'telegram' ? chatsLine(s) : ''}
       <div class="row between mt-s" style="flex-wrap:wrap;gap:8px">
         <div class="small" ${err && !s.syncing ? 'style="color:var(--danger)"' : ''}>${status}</div>
         <div class="small muted">${s.items} ${s.items === 1 ? t('note') : t('notes')} · <a href="#/documents?source=${s.id}">${t('Open')}</a></div>
@@ -129,6 +145,42 @@ export async function render(main, { alive = () => true } = {}) {
       const card = b.closest('[data-svc]');
       S.settings = await api('PUT', '/api/settings', { slack: { ...(S.settings.slack || {}), ideaReactions: card.querySelector('[data-ideas-on]').checked, ideaEmoji: card.querySelector('[data-ideas-emoji]').value.trim() } });
       return say(t('Saved'));
+    }
+    if (act === 'slack-forget') {
+      if (!await confirmDialog(t('Forget the Slack user token on this computer? Live search, ideas from reactions and Slack, for me stop until you sign in again. Nothing at Slack is changed.'))) return;
+      await api('POST', '/api/slack/disconnect');
+      S.settings = await api('GET', '/api/settings');
+      return say(t('User token forgotten.'));
+    }
+    if (act === 'slack-signin') {
+      const c = S.settings.slack || {}, port0 = c.oauthPort || 47680;
+      const box = (f, label, on) => `<label class="row" style="gap:6px"><input type="checkbox" data-sk-f value="${f}" ${on ? 'checked' : ''}> ${label}</label>`;
+      const got = await modal({ title: t('Sign in with Slack'), body: `<div class="stack">
+        <div class="hint">${t('In your own Slack app (api.slack.com/apps) → OAuth & Permissions: turn on PKCE (Slack cannot turn it off again), add the redirect URL below exactly, and leave token rotation off.')}</div>
+        <div class="field"><label>${t('Redirect URL')}</label><code id="sk-uri">http://localhost:${port0}/callback</code></div>
+        <div class="formgrid"><div class="field"><label for="sk-id">${t('Client ID')}</label><input id="sk-id" value="${esc(c.clientId || '')}" placeholder="1234567890.1234567890" autocomplete="off" spellcheck="false"></div><div class="field"><label for="sk-port">${t('Port')}</label><input id="sk-port" value="${port0}" inputmode="numeric"></div></div>
+        <div class="field"><label>${t('What the token is for')}</label><div class="stack tight">${box('search', t('Live search (search:read)'), true)}${box('reactions', t('Ideas from reactions (reactions:read)'), c.ideaReactions)}${box('me', t('Direct messages and mentions (Slack, for me)'), (c.userScopes || []).includes('im:history'))}</div></div>
+        <div class="small" id="sk-msg" style="color:var(--danger)"></div></div>`,
+      foot: `<button class="btn" data-close>${t('Cancel')}</button><button class="btn primary" data-ok>${t('Sign in')}</button>`,
+      onMount: (dl, close) => {
+        const port = dl.querySelector('#sk-port');
+        port.oninput = () => { dl.querySelector('#sk-uri').textContent = `http://localhost:${port.value.trim() || 47680}/callback`; };
+        dl.querySelector('[data-ok]').onclick = () => {
+          const clientId = dl.querySelector('#sk-id').value.trim(), features = [...dl.querySelectorAll('[data-sk-f]:checked')].map((x) => x.value);
+          if (!clientId || !features.length) { dl.querySelector('#sk-msg').textContent = t('Fill in the client ID and tick at least one.'); return; }
+          close({ clientId, oauthPort: Number(port.value) || 47680, features });
+        };
+      } });
+      if (!got) return;
+      let c2;
+      try { c2 = await api('POST', '/api/slack/connect', got); } catch (e) { return say(e.message, true); }
+      done(t('Finish the sign-in in your browser.'));
+      if (!c2.opened && c2.authUrl) window.open(c2.authUrl, '_blank', 'noopener');
+      const ev = await new Promise((resolve) => { const h = (e) => { if (['slack.connected', 'slack.error'].includes(e.detail?.type)) { window.removeEventListener('wb:event', h); resolve(e.detail); } }; window.addEventListener('wb:event', h); setTimeout(() => { window.removeEventListener('wb:event', h); resolve({ type: 'timeout' }); }, 5 * 60_000); });
+      if (ev.type === 'slack.error') return say(ev.data?.message || t('Sign-in failed'), true);
+      if (ev.type !== 'slack.connected') return say(t('The sign-in did not finish.'), true);
+      S.settings = await api('GET', '/api/settings');
+      return say(ev.data?.team ? t('Signed in to Slack ({team}).', { team: ev.data.team }) : t('Signed in to Slack.'));
     }
     if (act === 'outlook-add') {
       const ov = await api('GET', '/api/outlook/status');
@@ -209,6 +261,19 @@ export async function render(main, { alive = () => true } = {}) {
       if (!r) return;
       try { await api('POST', '/api/sources', { service: 'notion-db', name: `Notion · ${picked.name || t('database')}`, config: { databaseId: picked.databaseId, role: picked.role, mapping: picked.mapping }, grant: r.grant }); draft.svc = null; done(t('Added. Reading…')); return draw(); } catch (e) { return say(e.message, true); }
     }
+    if (act === 'tg-export') {
+      const p = (b.closest('[data-svc]').querySelector('[data-tg-path]').value || '').trim();
+      draft.tgPath = p;
+      if (!p) return say(t('Type where the export is: its folder, its result.json or the ZIP.'), true);
+      let scan;
+      try { scan = await api('POST', '/api/telegram/export/scan', { path: p }); } catch (e) { return say(e.message, true); }
+      if (!scan.chats.length) return say(t('This export has no chats.'), true);
+      const pick = await openChatPicker({ chats: scan.chats.map((c) => ({ ...c, on: false })) });
+      if (!pick) return;
+      const r = await openAccessSheet({ provider: 'telegram', mode: 'connect', current: { readLevel: 'metadata' } });   // chats start at who and when only
+      if (!r) return;
+      try { await api('POST', '/api/sources/telegram-export', { path: p, name: scan.me?.name ? `Telegram · ${scan.me.name}` : 'Telegram export', chats: pick.chats, autoInclude: pick.autoInclude, defaults: pick.defaults, grant: r.grant }); draft.svc = null; draft.tgPath = ''; done(t('Added. Reading…')); return draw(); } catch (e) { return say(e.message, true); }
+    }
     if (act === 'check') { try { const r = await api('POST', '/api/sources/check', { service: kind }); return say(`${t('Works')}: ${r.user || r.team || r.bot || r.email || t('connected')}`); } catch (e) { return say(e.message, true); } }
     if (act === 'add') {
       const r = await openAccessSheet({ provider: kind, mode: 'connect' });
@@ -225,7 +290,7 @@ export async function render(main, { alive = () => true } = {}) {
     }
     if (e.target.id === 'src-kind') { draft.flavour = e.target.value; draft.check = null; return draw(); }
   };
-  main.oninput = (e) => { if (e.target.id === 'src-path') { draft.path = e.target.value; if (draft.check || draft.error) { draft.check = null; draft.error = ''; const b = main.querySelector('[data-act="add"]'); if (b) b.disabled = true; } } };
+  main.oninput = (e) => { if (e.target.matches('[data-tg-path]')) draft.tgPath = e.target.value; if (e.target.id === 'src-path') { draft.path = e.target.value; if (draft.check || draft.error) { draft.check = null; draft.error = ''; const b = main.querySelector('[data-act="add"]'); if (b) b.disabled = true; } } };
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     try {
@@ -253,6 +318,10 @@ export async function render(main, { alive = () => true } = {}) {
         const src = main._sources.find((x) => x.id === b.dataset.access);
         const r = await openAccessSheet({ provider: src.kind, mode: 'change', current: { ...src }, accounts: [] });
         if (r) { await api('PATCH', `/api/sources/${src.id}`, { config: r.config }); const res = await api('PATCH', `/api/sources/${src.id}/grant`, r.grant); done(res.purged ? t('Saved. {n} items were forgotten.', { n: res.purged }) : t('Saved')); await draw(); }
+      } else if (b.dataset.tgChats) {
+        const src = main._sources.find((x) => x.id === b.dataset.tgChats);
+        const pick = await openChatPicker({ chats: Object.entries(src.config.chats || {}).map(([key, c]) => ({ key, ...c })), config: src.config, ok: t('Save') });
+        if (pick) { await api('PATCH', `/api/sources/${src.id}`, { config: { chats: pick.chats, autoInclude: pick.autoInclude, defaults: pick.defaults } }); await api('POST', `/api/sources/${src.id}/sync`); done(t('Saved. Reading…')); await draw(); }
       } else if (b.dataset.reconnect) {
         const src = main._sources.find((x) => x.id === b.dataset.reconnect);
         if (src.kind === 'outlook') { const c = await api('POST', '/api/outlook/connect', { level: src.readLevel === 'metadata' ? 'metadata' : 'part', actions: src.actions || [] }); if (!c.opened && c.authUrl) window.open(c.authUrl, '_blank', 'noopener'); done(t('Finish the sign-in in your browser.')); return; }

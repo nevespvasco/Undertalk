@@ -8,7 +8,8 @@
 //   part:     the channels config lists, minus the "never read" list (channels, people, words), applied before anything is stored
 //   all:      every text channel of the server in config.guildId (up to 300), minus the same list
 const { request } = require('./http');
-const { DAY, startOfDay, saveDays, add, levelOf, blockedReason, skippedRun, cursorsFor, cursorPatch, filterNever, channelBlocked, forgetChannel } = require('./chat');
+const { DAY, startOfDay, saveDays, add, skippedRun, cursorsFor, cursorPatch, filterNever, channelBlocked, forgetChannel } = require('./chat');
+const { levelOf, blockedReason } = require('../access/grants');
 
 const BASE = 'https://discord.com/api/v10';
 const EPOCH = 1420070400000n;

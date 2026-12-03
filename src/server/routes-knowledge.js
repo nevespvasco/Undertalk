@@ -150,6 +150,7 @@ module.exports = function knowledgeRoutes(add, app, { HttpError, noteOr404, read
   // ---- send to other tools ----
   // sending can carry the translation too; a language or mode that does not exist is refused as it is for an export
   const sendOptions = (body) => { const shown = withTranslation(body); return { ...body, lang: shown.lang, translation: shown.mode }; };
+  r('GET', '/api/task-targets', async () => app.integrations.taskTargets());
   r('POST', '/api/notes/:id/send', async ({ params, body }) => { noteOr404(params.id); return app.integrations.send(params.id, sendOptions(body)); });
   r('POST', '/api/send', async ({ body }) => {
     const results = [], options = sendOptions(body);

@@ -8,13 +8,43 @@ import { preflightOn, preflightHtml, preflightAct, warmPreflight } from '../pref
 import { openExport } from './transfer.js';
 import { renderChat } from './chat.js';
 import { follow } from '../follow.js';
+import { grokOn, openGrokSheet } from '../grok-sheet.js';
 import { todayIso, dueText, dueChip, ownerChip, dueClick, setDue, offerUndo } from '../task-chips.js';
+import { sendMenu, sentBadge } from '../task-targets.js';
 import { assistantSlot, dropAssistant } from './assistant-panel.js';
+import { mountWebPanel } from '../web-panel.js';
 import { highlight } from '../highlight.js';
 
 const TABS = [['summary', 'Summary', 'sparkles'], ['transcript', 'Transcript', 'waves'], ['notes', 'Notes', 'edit'], ['snippets', 'Snippets', 'star'], ['chat', 'Chat', 'chat']];
 let N = null; // the open meeting's state
 let offEvents = null;
+let webSlotFor = null;   // { id, el }: this meeting's web panel. The same node every time, so a search in progress survives the aside's redraws
+
+// "From the web" for this meeting and the people invited: the shared panel (ui/web-panel.js), nothing sent until Search is pressed
+function webSlot() {
+  if (webSlotFor?.id === N.id) return webSlotFor.el;
+  const el = document.createElement('section');
+  el.className = 'panel';
+  el.innerHTML = `<div class="panel-head"><h3>${icon('globe')} ${t('From the web')}</h3></div><div class="web-panel"></div>`;
+  // calendar / Meetup links on the note (or the invite's eventUid so the server can still find the Meetup page)
+  const subject = () => {
+    const urls = (N.links || []).map((l) => l.url).filter((u) => /^https?:\/\//i.test(String(u || '')));
+    return {
+      title: N.note.title || '', start: N.note.eventStart || N.note.createdAt || null,
+      attendees: (N.note.attendees || []).map((a) => ({ name: a.name, email: a.email })),
+      url: urls[0] || '', description: urls.slice(1).join('\n').slice(0, 2000),
+      eventUid: N.note.eventUid || '',
+    };
+  };
+  mountWebPanel(el.querySelector('.web-panel'), {
+    bare: true, meeting: N.note.title || '', title: t('Search the web'),
+    suggest: () => api('POST', '/api/web/suggest', subject()),
+    search: (queries) => api('POST', '/api/web/search', { ...subject(), queries }),
+    person: (who) => (N.note.attendees || []).find((a) => a.name && a.name === who) || null,
+  });
+  webSlotFor = { id: N.id, el };
+  return el;
+}
 
 // alive(): false once the user has moved on. N is shared by the whole module, so a slow load that comes back late must stop
 // before it touches N (it would be the next meeting's) or the page; every await below is followed by that check.
@@ -269,8 +299,8 @@ function actionsHtml() {
     <div class="txt"><div class="t">${esc(a.text)}</div>
       <div class="meta"><span class="row" style="gap:5px">${a.owner ? `${avatar(a.owner, { cls: 'xs' })} ${esc(a.owner)}` : `${icon('user', 'sm')} <span class="faint">${t('Unassigned')}</span>`}</span>
       ${a.due ? `<span class="row${late ? ' late' : ''}" style="gap:4px" title="${esc(a.due)}">${icon('calendar', 'sm')} ${late ? `${t('Overdue')} · ` : ''}${esc(dueText(a.due))}</span>` : ''}
-      ${a.extUrl ? `<a href="${esc(a.extUrl)}" target="_blank" rel="noopener noreferrer" class="badge accent">${icon('link', 'sm')} ${esc(a.extId || 'Linear')}</a>` : ''}</div></div>
-    <div class="tools"><button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extUrl && S.integrations?.linear?.configured ? `<button class="btn ghost icon xs" data-act="a-linear" title="${t('Create a Linear issue')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
+      ${sentBadge(a)}</div></div>
+    <div class="tools">${grokOn() ? `<button class="btn ghost icon xs" data-act="a-grok" title="${esc(t('Ask Grok to help with this'))}" aria-label="${esc(t('Ask Grok to help with this'))}">${icon('sparkles', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extKind && !a.extUrl && !a.done ? `<button class="btn ghost icon xs" data-act="a-send" title="${t('Send to a task tool')}" aria-label="${t('Send to a task tool')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
   }).join('');
   return `<div id="actlist" class="act-list">${rows || `<div class="muted small" style="padding:4px 0 8px">${t('No action items yet.')} ${tip(t('No action items yet. Enhancing or analysing the meeting finds them; you can also add your own.'))}</div>`}</div>
     ${addActionHtml()}`;
@@ -450,14 +480,15 @@ function showDraft(d) {
 const jumpHtml = () => `<button type="button" class="jump-latest${recHere() ? ' live' : ''}" id="jump-latest" hidden title="${esc(recHere() ? t('Back to the live transcript') : t('Go to the end'))}" aria-label="${esc(recHere() ? t('Back to the live transcript') : t('Go to the end'))}">${icon('chevdown', 'sm')}${recHere() ? `<span>${t('Latest')}</span>` : ''}</button>`;
 // On the transcript and chat tabs the page itself does not scroll: the box is sized to end above the bottom of the window (and
 // the recording bar while it shows) and the side cards scroll inside their own column, so there is exactly one scrollbar for the
-// lines. Any other tab leaves the page to scroll as usual.
+// lines. Any other tab leaves the page to scroll as usual. The side column scrolls inside itself on every tab (when it sits beside
+// the tabs), so a long list of suggestions never pushes the other cards out of reach.
 const BAR_CLEARANCE = 100;   // the floating recording bar (20px off the bottom, ~46px tall) plus the card's own padding
 const EDGE_CLEARANCE = 30;   // no recording bar: the card's own padding and a little air
 let fitWired = false;
 function fitLive() {
   if (!fitWired) {
     fitWired = true;
-    const refit = () => { if ($('#segs') || $('#chatlog')) fitLive(); };
+    const refit = () => { if ($('#tabbody') || $('#chatlog')) fitLive(); };
     window.addEventListener('resize', refit);
     matchMedia('(min-width: 1101px)').addEventListener('change', refit);   // side by side <-> stacked, however the window got there
   }
@@ -471,14 +502,16 @@ function fitLive() {
   if (box) box.style.height = '';
   const asideTop = aside ? aside.scrollTop : 0;   // measuring below without the cap would clamp the column back to its top
   if (aside) aside.style.removeProperty('--aside-max');
-  if (!fit) return;
-  if (sideBySide) main.scrollTop = 0;
   const top = (el) => el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+  // measured from the grid, not the column: a column stuck below the top of a scrolled page would report where it is stuck
+  const capAside = () => { if (aside && grid && sideBySide) aside.style.setProperty('--aside-max', `${Math.max(200, main.clientHeight - top(grid) - 40)}px`); };
+  if (!fit) { if (body) { capAside(); if (aside && asideTop && aside.scrollTop !== asideTop) aside.scrollTop = asideTop; } return; }
+  if (sideBySide) main.scrollTop = 0;
   // the chat keeps its question box (and the suggestions above it) under the answers
   const wrap = box.parentElement;
   const below = box.id === 'chatlog' ? [...wrap.parentElement.children].filter((el) => el !== wrap && top(el) > top(wrap)).reduce((h, el) => h + el.offsetHeight + (parseFloat(getComputedStyle(el).marginTop) || 0), 0) : 0;
   box.style.height = `${Math.max(box.id === 'chatlog' ? 220 : 140, main.clientHeight - top(box) - below - (S.rec.active ? BAR_CLEARANCE : EDGE_CLEARANCE))}px`;
-  if (aside && sideBySide) aside.style.setProperty('--aside-max', `${Math.max(200, main.clientHeight - top(aside) - 40)}px`);
+  capAside();
   if (aside && asideTop && aside.scrollTop !== asideTop) aside.scrollTop = asideTop;
   if (box.id !== 'segs') { box.follow?.update(); return; }
   if (N.restoreTop != null) { const to = N.restoreTop === 'end' ? box.scrollHeight : N.restoreTop; if (Math.abs(box.scrollTop - to) > 1) box.scrollTop = to; N.restoreTop = null; }
@@ -579,7 +612,7 @@ function renderAside() {
       <label class="xsmall muted grow" for="sp-count">${t('Others on the call')} ${tip(t('How many other people talk on the call (not counting you). Set it before you press Stop: who said what is worked out when the recording ends.'))}</label>
       <select id="sp-count" style="width:auto"><option value="">${t('Auto')}</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${N.note.speakerCount === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>` : '';
   box.innerHTML = `
-    <section class="panel"><div class="panel-head"><h3>${icon('users')} ${t('Speakers')} <span class="badge">${sp.length}</span></h3></div>
+    <section class="panel" id="n-speakers"><div class="panel-head"><h3>${icon('users')} ${t('Speakers')} <span class="badge">${sp.length}</span></h3></div>
       ${count}
       ${sp.length ? `<table class="sp-table"><thead><tr><th>${t('Participant')}</th><th title="${t('Words per minute')}">WPM</th><th>${t('Talk')}</th><th>${t('Talk / listen')}</th></tr></thead><tbody>${sp.map((s) => `<tr>
         <td><div class="sp-name">${avatar(s.label, { cls: 'sm', color: speakerColor(s.speakerId, s.label) })}<div style="min-width:0"><b>${esc(s.label)}</b><span class="xsmall muted">${s.turns} ${t('turns')}${s.questions ? ` · ${s.questions} ?` : ''}</span></div></div></td>
@@ -597,6 +630,7 @@ function renderAside() {
     ${N.related.length ? `<section class="panel"><div class="panel-head"><h3>${icon('layers')} ${t('Related meetings')}</h3></div><div class="list">${N.related.map((r) => meetingRow(r, { snippet: esc(r.reasons.join(' · ')) })).join('')}</div></section>` : ''}`;
   void loadRelatedMail(box);   // it reports nothing: a failure just leaves the panel hidden
   box.prepend(assistantSlot(N.id));   // the same node every time: a suggestion being written survives the redraw
+  if ((N.note.attendees || []).length || (N.note.title || '').trim()) box.querySelector('#n-speakers')?.after(webSlot());
   if (box.scrollTop !== keepTop) box.scrollTop = keepTop;
   fitLive();
 }
@@ -746,7 +780,8 @@ function bind(main) {
       else if (a === 'a-edit') { const it = N.actions.find((x) => x.id === btn.closest('.act-row').dataset.aid); N.editAction = it.id; N.editOwner = it.owner || ''; N.editDue = it.due || ''; rerenderActions(); const inp = $('.act-row.editing .act-text'); inp?.focus(); inp?.setSelectionRange(inp.value.length, inp.value.length); }
       else if (a === 'a-cancel') { N.editAction = null; rerenderActions(); }
       else if (a === 'a-save') await saveAction();
-      else if (a === 'a-linear') { btn.disabled = true; const id = btn.closest('.act-row').dataset.aid; const r = await api('POST', `/api/notes/${N.id}/send`, { target: 'linear', mode: 'actions', itemIds: [id] }); toast(t('Created {id}', { id: r.issues[0].identifier }), { ok: true }); await reloadOverview(main); }
+      else if (a === 'a-grok') await openGrokSheet({ kind: 'action', ref: btn.closest('.act-row').dataset.aid });
+      else if (a === 'a-send') { const id = btn.closest('.act-row').dataset.aid; await sendMenu(btn, { noteId: N.id, itemIds: [id], onDone: () => reloadOverview(main) }); }
       else if (a === 'add-topic') { const name = await promptDialog(t('Add a topic'), '', { placeholder: t('e.g. Pricing') }); if (name) { N.topics = await api('POST', `/api/notes/${N.id}/topics`, { name }); renderAside(); window.dispatchEvent(new Event('wb:refresh')); } }
       else if (a === 'add-link') await addLink();
       else if (a === 'snip-del') { const id = btn.closest('[data-snip]').dataset.snip; await api('DELETE', `/api/snippets/${id}`); N.snippets = N.snippets.filter((s) => s.id !== id); renderTab(); updateCounts(); }

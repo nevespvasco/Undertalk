@@ -62,15 +62,14 @@ const { JobRunner } = require('../jobs/runner');
 const { AiRuns } = require('../audit/ai-runs');
 const { ChunkIndex } = require('../search/index');
 const { LlmEmbedder } = require('../search/embedder');
-const { can } = require('../access/grants');
-const { neverRead } = require('../connectors/chat');
+const { Access } = require('../access');
 const { AccessLog } = require('../access/log');
 const { AccessCenter } = require('../access/center');
 const { LiveSearch } = require('../search/live');
 const { WebResearch } = require('../search/web');
 const { Timeline } = require('../knowledge/timeline');
 const { Assertions } = require('../brain/assertions');
-const { Tasks, promiseAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
+const { Tasks, promiseAdapter, actionItemAdapter, obsidianAdapter, githubAdapter } = require('../brain/tasks');
 const { extractAssertions } = require('../brain/extract');
 const { Reminders } = require('../brain/reminders');
 const { Briefs } = require('../brain/brief');
@@ -90,6 +89,8 @@ const ocrTools = require('../importers/ocr');
 const { Actions, HANDLERS: ACTION_HANDLERS } = require('../brain/actions');
 const { HANDLERS: LOCAL_HANDLERS } = require('../brain/actions-local');
 const { McpProposals } = require('../brain/mcp-proposals');
+const { AgentRuns } = require('../agents/runs');
+const { GrokService } = require('../agents/service');
 const { backupTo, list: listBackups } = require('../core/backup');
 const gh = require('../connectors/github'), slackSvc = require('../connectors/slack'), discordSvc = require('../connectors/discord'), gmailSvc = require('../connectors/gmail'), pollSvc = require('../connectors/poll');
 const { ItemStore } = require('../items/store');
@@ -152,8 +153,16 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const scheduler = new LlmScheduler(llm, { onRun: (r) => aiRuns.record(r), modelFor: quickModelFor });   // every AI call is noted (never its text): the egress log
   const knowledge = new Knowledge({ db: conn, notes, settings, bus });
   const briefings = new Briefings({ db: conn, bus });
-  const ai = new AiService({ notes, templates, settings, llm: scheduler, bus, knowledge });   // its own lanes: summary, background, chat
-  const translator = new Translator({ notes, settings, llm: scheduler.client('translation'), bus });
+  // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
+  let SERVICE_HANDLERS = {};
+  try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...LOCAL_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS, ...require('../brain/actions-slack').HANDLERS };
+  // Access (src/access, docs/adr/0028-access-module.md): the one place that answers "may this meeting, item or source be read, shown to the
+  // AI server in use, served over MCP, exported, or acted on?". Every module that needs the answer is given it and fails without it.
+  const items = new ItemStore(conn, { bus });
+  const access = new Access({ items, notes, llmConfig: () => settings.get('llm'), providerOf: (kind) => ALL_HANDLERS[kind]?.provider });
+  const ai = new AiService({ notes, templates, settings, llm: scheduler, bus, knowledge, access });   // its own lanes: summary, background, chat
+  const translator = new Translator({ notes, settings, llm: scheduler.client('translation'), bus, access });
   translator.attach();   // live translation while recording, and the catch-up after Stop
   const discord = new DiscordVoice({ getConfig: () => settings.get('discord'), libs: discordLibs });
   const meet = new MeetService({ settings, bus, version, llm: scheduler.client('background'), captureWindow, isRecording: () => recording.status().active, onTabAudio: (c) => recording.acceptTabAudio(c), platformId: plat.id === 'fake' ? process.platform : plat.id, dataDir, roots: [path.join(__dirname, '..', '..', 'build'), path.join(__dirname, '..', '..', 'native'), process.resourcesPath ? path.join(process.resourcesPath, '') : ''].filter(Boolean) });
@@ -205,7 +214,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const account = new Account({ db: conn, notes, settings, speakers, models, dataDir, bus, knowledge, semantic });
 
   // May the AI read a transcript to name voices? (the setting, for 'auto' an AI server on this computer, and what the meeting's source allows)
-  const namesFromTranscriptAllowed = (noteId) => ai.configured() && (settings.get('speakerNamesFromTranscript') === 'on' || (settings.get('speakerNamesFromTranscript') === 'auto' && isLocalServer(settings.get('llm').baseUrl))) && mayShare('note', noteId);
+  const namesFromTranscriptAllowed = (noteId) => ai.configured() && (settings.get('speakerNamesFromTranscript') === 'on' || (settings.get('speakerNamesFromTranscript') === 'auto' && isLocalServer(settings.get('llm').baseUrl))) && access.may('ai.remote', 'note', noteId);
   // ...and the same while the meeting is still going, for the voices that have no name yet
   new LiveNames({ notes, speakers, evidence, llm: scheduler.client('background'), bus, allowed: (noteId) => settings.get('speakerDetection') && namesFromTranscriptAllowed(noteId), userName: () => settings.get('userName') }).attach();
   // May work nobody clicked send a transcript to the AI server? Always to one on this computer; elsewhere only with autoRemote (Settings → AI)
@@ -273,36 +282,25 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   runner.register('note.assertions', async ({ noteId }, { signal }) => {
     if (!notes.get(noteId)) return { skipped: 'deleted' };
     if (!ai.configured()) return { skipped: 'no AI server' };
-    if (!mayShare('note', noteId)) return { added: 0, dropped: 0, windows: 0, skipped: 'local-only' };   // kept on this computer
+    if (!access.may('ai.remote', 'note', noteId)) return { added: 0, dropped: 0, windows: 0, skipped: 'local-only' };   // kept on this computer
     return extractAssertions({ notes, knowledge, llm: scheduler.client('background'), assertions, settings }, noteId, { signal });   // the job's deadline reaches the AI calls
   });
   // Items and sources (src/items, src/connectors): every meeting is also an item, and folders/vaults are sources. Their work runs
-  // in its own lane, so a big vault being read never holds up the summary of a meeting.
-  const items = new ItemStore(conn, { bus });
+  // in its own lane, so a big vault being read never holds up the summary of a meeting. (Built early: Access, below, needs them.)
   const connectorCtx = { settings, get google() { return google; }, googleFor: (source) => googleAccounts.forSource(source), pdfToText: (buf) => pdfToText(buf), get integrations() { return integrations; }, get app() { return self; }, get entities() { return knowledge.entities; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, sleep: connectorOptions.sleep };
   // OCR for scanned PDFs, only where pdftoppm and tesseract are installed (checked once, the first time a PDF has no text)
   let ocrReady = null;
   const ocr = async (buf) => { ocrReady ??= (connectorOptions.ocrExec ? { available: true } : await ocrTools.available()); if (!ocrReady.available) throw new Error(ocrReady.reason); return ocrTools.ocrPdf(buf, { lang: settings.get('ocrLanguages'), exec: connectorOptions.ocrExec }); };
-  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
+  const sources = new SourceManager({ items, runner, bus, pdfToText: (buf) => pdfToText(buf), ocr, watch: detect, services: { github: gh, slack: slackSvc, 'slack-me': require('../connectors/slack-me'), discord: discordSvc, telegram: require('../connectors/telegram'), gmail: gmailSvc, outlook: require('../connectors/outlook'), imap: require('../connectors/imap'), notion: pollSvc.notion, 'notion-db': require('../connectors/notion-db'), linear: pollSvc.linear }, ctx: connectorCtx });
   const tick = () => new Promise((r) => setImmediate(r));
 
   // The search index over meetings and items (src/search/index.js): words always, meaning when an embedding model is set.
   const embedder = new LlmEmbedder({ getConfig: () => settings.get('llm'), getModel: () => settings.get('embeddingModel'), onRun: (r) => aiRuns.record(r) });   // in the egress ledger too
   const chunkIndex = new ChunkIndex({ db: conn, notes, items, embedder });
   account.chunkIndex = chunkIndex; account.dbFile = path.join(dataDir, DB_FILE);
-  // What may be shown to the AI server in use (src/access/grants.js): an item by its own and its source's grant, a meeting by the
-  // source it came from (the recorder, or a Notion / Linear / Obsidian import, which a person can keep on this computer too).
-  // A meeting not yet filed under a source is the recorder's. Anything unknown is not shared.
-  const mayShare = (kind, id) => {
-    const llmConfig = settings.get('llm');
-    if (kind === 'note') { const src = items.sourceOfNote(id); return src ? can(src, 'ai.remote', { llmConfig }) : !!notes.get(id); }
-    if (kind !== 'item') return false;
-    const it = items.item(id);
-    return !!it && can(items.source(it.sourceId), 'ai.remote', { item: it, llmConfig });
-  };
   // mail older than a year is searched by words only: embedding a whole mailbox would take hours and most of it is never asked about
   const oldMail = (kind, id) => { if (kind !== 'item') return false; const it = items.item(id); return !!it && it.kind === 'email' && it.occurredAt < Date.now() - 365 * 86_400_000; };
-  ai.index = chunkIndex; ai.mayShare = mayShare; translator.mayShare = mayShare;
+  ai.index = chunkIndex;
   translator.terms = (id) => termsForNote({ notes, speakers, knowledge, settings, briefings, fixes: dictationFixes }, id);   // names and glossary terms are kept as written
   // Live search (src/search/live.js): one adapter per service; those that need a token are only asked when they are connected.
   const liveSearch = new LiveSearch({ db: conn, items, accessLog, ctx: Object.defineProperties({ items }, Object.getOwnPropertyDescriptors(connectorCtx)) });   // (keeps connectorCtx's lazy getters lazy)
@@ -316,13 +314,12 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   ai.live = liveSearch; ai.items = items;
   // The live assistant sees the latest mail with the people on the call, one line each, if (and only if) this AI server may see that source
   assistant.mailContext = (noteId) => {
-    const llmConfig = settings.get('llm');
     const lines = [];
     for (const r of conn.prepare("SELECT DISTINCT entity_id FROM mentions WHERE note_id = ? AND role IN ('attendee', 'speaker')").all(noteId)) {
       const name = knowledge.entities.summary(r.entity_id)?.name || '';
       for (const it of knowledge.entities.itemsOf(r.entity_id, { limit: 2 })) {
         const full = items.item(it.id);
-        if (full && can(items.source(it.sourceId), 'ai.remote', { item: full, llmConfig })) lines.push(`${name}: "${it.title}" (${new Date(it.at).toISOString().slice(0, 10)})${full.text ? ` ${full.text.replace(/\s+/g, ' ').slice(0, 220)}` : ''}`);
+        if (full && access.may('ai.remote', 'item', full)) lines.push(`${name}: "${it.title}" (${new Date(it.at).toISOString().slice(0, 10)})${full.text ? ` ${full.text.replace(/\s+/g, ' ').slice(0, 220)}` : ''}`);
       }
     }
     return lines.length ? [{ title: 'Recent mail with the people on this call', kind: 'mail', text: lines.slice(0, 8).join('\n') }] : [];
@@ -339,27 +336,22 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (e.type !== 'items.purged') return; try { runner.enqueue('index.sync', {}, { key: 'purge', maxAttempts: 2 }); } catch { /* closing */ } });
   // Internet research for the brief (src/search/web.js): the public web, asked only from the brief's own button
   const webResearch = new WebResearch({ settings, llm: () => scheduler.client('chat'), accessLog });
-  const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, mayShare, items, live: liveSearch, visible: (sid) => { const s = items.source(sid); return !!s && s.enabled && s.readLevel !== 'none' && (s.expiresAt == null || s.expiresAt > Date.now()); }, web: webResearch });
+  const briefs = new Briefs({ notes, entities: knowledge.entities, assertions, index: chunkIndex, access, items, live: liveSearch, web: webResearch });
   const projects = new Projects({ db: conn, notes, items, assertions });
-  const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes });
+  const projectSuggestions = new ProjectSuggestions({ db: conn, items, projects, notes, access });
   // Grouping and bringing ideas back: an idea taken from a source follows that source's grant (a source that is gone, may no longer be read, or
   // has the idea's channel / person / words on its never-read list shows nothing), and its text is only ever embedded by a server on THIS
   // computer (docs/adr/0015-idea-groups.md): any other server, or none, and words are compared instead.
-  const ideaVisible = (idea) => {
-    if (!idea.sourceRef) return true;
-    const s = idea.sourceId && items.source(idea.sourceId);
-    return !!s && can(s, 'read.body') && !neverRead(s.filter?.never, { channel: idea.sourceLabel, text: idea.text });
-  };
   const ideaEmbed = async (texts) => (embedder.configured() && isThisComputer(embedder.target().baseUrl) ? embedder.embed(texts) : null);
-  const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, visible: ideaVisible, perDay: () => settings.get('ideaResurfacePerDay'), tasks: () => tasks });
+  const ideas = new Ideas({ db: conn, projects, knowledge, bus, embed: ideaEmbed, access, items, perDay: () => settings.get('ideaResurfacePerDay'), tasks: () => tasks });
   dictation.ideas = ideas;   // the second dictation key saves what is said here (docs/adr/0018-idea-voice-capture.md)
   // One task list across sources (docs/adr/0003-task-list.md): a view, plus the tasks typed by hand and each task's own state. A promise
   // from a meeting leaves this computer (MCP, a remote AI) only if that meeting's source may, by both of those grants.
-  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => { const s = items.sourceOfNote(id); return mayShare('note', id) && (s ? can(s, 'mcp') : true); } }), obsidianAdapter({ items, can }), githubAdapter({ items, can })] });
+  const tasks = new Tasks({ db: conn, bus, adapters: [promiseAdapter({ assertions, notes, shared: (id) => access.may('ai.remote', 'note', id) && access.may('mcp', 'note', id) }), actionItemAdapter({ knowledge, notes, settings, shared: (id) => access.may('ai.remote', 'note', id) && access.may('mcp', 'note', id) }), obsidianAdapter({ items, access }), githubAdapter({ items, access })] });
   // Asks made to me in Slack and GitHub, offered as suggested tasks with the words they rest on (src/brain/asks.js,
   // docs/adr/0012-ask-suggestions.md). Only on items the grant lets this AI server read; accepting a suggestion is what makes a task.
   const myGithubLogin = () => (settings.get('myAccounts').accounts || []).map((a) => /^github:(.+)$/i.exec(String(a))?.[1]).find(Boolean) || '';
-  const asks = new Asks({ db: conn, items, tasks, llm: scheduler.client('background'), can, llmConfig: () => settings.get('llm'), bus, myLogin: myGithubLogin,
+  const asks = new Asks({ db: conn, items, tasks, llm: scheduler.client('background'), access, llmConfig: () => settings.get('llm'), bus, myLogin: myGithubLogin,
     isMine: (m, kind) => (kind === 'github' ? knowledge.entities.isMyAccount(`github:${m.who}`) : !!settings.get('userName') && m.who.trim().toLowerCase() === String(settings.get('userName')).trim().toLowerCase()) });
   runner.register('source.asks', async ({ sourceId }, { signal }) => {
     if (!settings.get('autoAsks') || !ai.configured() || !autoSendAllowed()) return { skipped: 'off' };
@@ -380,46 +372,37 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   // Ask AI reaches the whole workspace, not only meetings (src/llm/workspace.js)
   ai.workspace = { assertions, projects, items, entities: knowledge.entities, calendar, dictations: dictationHistory };
   const supersession = new Supersession({ db: conn, assertions });
-  // Every outbound action: the old ones (Linear, webhook, Obsidian), Gmail's, and the other services' (src/brain/actions-services.js)
-  let SERVICE_HANDLERS = {};
-  try { SERVICE_HANDLERS = require('../brain/actions-services').HANDLERS; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
-  const ALL_HANDLERS = { ...ACTION_HANDLERS, ...LOCAL_HANDLERS, ...require('../brain/actions-gmail').HANDLERS, ...SERVICE_HANDLERS, ...require('../brain/actions-vault').HANDLERS, ...require('../brain/actions-projectnote').HANDLERS, ...require('../brain/actions-slack').HANDLERS };
-  // may this source's grant do this? An action made for one source (args.sourceId) needs that source to allow it; one for a service with no
-  // source row (a token set up in Integrations, approved each time; webhooks) keeps working as before. The service is the handler's
-  // provider, or the first part of its kind (slack.post -> slack), so every kind is checked, not only Gmail's.
-  const actionAllowed = (kind, args) => {
-    const provider = ALL_HANDLERS[kind]?.provider || String(kind).split('.')[0];
-    if (!provider) return true;
-    if (args?.sourceId) { const s = items.source(args.sourceId); return !!s && can(s, `action.${kind}`); }
-    const own = items.sources().filter((s) => s.kind === provider);
-    return !own.length || own.some((s) => can(s, `action.${kind}`));
-  };
   // small facts the app remembers about what it already did (a hash, never text): index_meta
   const indexMemo = { get: (k) => conn.prepare('SELECT value FROM index_meta WHERE key = ?').get(k)?.value ?? null, set: (k, v) => { conn.prepare('INSERT INTO index_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(k, String(v)); } };
-  const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, allowed: actionAllowed, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
-    deps: { settings, items, tasks, reminders, notes, assertions, projects, memo: indexMemo, shareable: (noteId) => { const s = items.sourceOfNote(noteId); return s ? can(s, 'export') : true; }, rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
+  const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, access, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
+    deps: { settings, items, tasks, reminders, notes, assertions, projects, memo: indexMemo, shareable: (noteId) => access.may('export', 'note', noteId), rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
-  const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true });
+  // Work handed to Grok (docs/adr/0033-grok-agent.md). A run cut off by a quit is marked failed before the job queue starts again, so the
+  // text is never sent a second time without a new click. Its suggestions come back as proposals (origin "grok"), like those of an MCP client.
+  const agentRuns = new AgentRuns(conn, { bus });
+  agentRuns.recoverInterrupted();
+  const grok = new GrokService({ settings, runs: agentRuns, runner, tasks, knowledge, notes, access, accessLog, actions, fetchImpl: connectorOptions.grok?.fetchImpl, url: connectorOptions.grok?.url });
+  const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true, access });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });
   rules.attach();
   // mail rules look at what a sync just brought (cheap: only threads changed since the last look)
   bus.subscribe((e) => { if (e.type === 'sources.changed') { try { rules.runMail(); } catch { /* a rule never breaks a sync */ } } });
   const accessCenter = new AccessCenter({ db: conn, items, accounts: googleAccounts, settings, accessLog, aiRuns, account, outlook: () => require('../connectors/outlook').authFor(connectorCtx), listBackups: () => listBackups(settings.get('backupDir')), bus });
   const inbox = new Inbox({ notes, assertions, entities: knowledge.entities, reminders, items, db: conn, actions, supersession, projects, projectSuggestions, access: accessCenter, asks, tasks });
-  const projectPages = new ProjectPages({ db: conn, projects, tasks, items, notes, assertions, settings, mayShare, ideas });
+  const projectPages = new ProjectPages({ db: conn, projects, tasks, items, notes, assertions, settings, access, ideas });
   briefs.projectPages = projectPages;
   // Proposals an MCP client left for the app (src/mcp/queue.js): checked again here and shown in the Inbox, never run by themselves
-  const mcpProposals = new McpProposals({ dir: McpProposals.dirIn(dataDir), settings, actions, projects, assertions, notes, items, accessLog });
+  const mcpProposals = new McpProposals({ dir: McpProposals.dirIn(dataDir), settings, actions, projects, assertions, notes, items, access, accessLog });
   mcpProposals.start();
-  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, mayShare, ideas });
+  const days = new Days({ notes, assertions, inbox, reminders, projects, items, settings, access, ideas });
   const todaysEvents = async () => { const d = new Date(); d.setHours(0, 0, 0, 0); return (await calendar.events({ from: d.getTime(), to: d.getTime() + 86_400_000 })).events || []; };
-  const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, mayShare });
+  const digest = new Digest({ days, settings, actions, bus, calendarEvents: todaysEvents, access });
   const reviews = new Reviews({ db: conn, notes, assertions, entities: knowledge.entities, items, inbox });
   runner.register('index.sync', async () => {
     let total = 0;
     for (;;) { const r = chunkIndex.syncBatch(40); total += r.done; if (!r.done || !r.left) break; await tick(); }
     let embedded = 0;
-    for (let i = 0, after = 0; i < 500; i++) { const r = await chunkIndex.embedPending({ batch: 16, after, mayEmbed: (k, id) => mayShare(k, id) && !oldMail(k, id) }); embedded += r.embedded; if (r.next == null || r.left < 0) break; after = r.next; await tick(); }
+    for (let i = 0, after = 0; i < 500; i++) { const r = await chunkIndex.embedPending({ batch: 16, after, mayEmbed: (k, id) => access.may('ai.remote', k, id) && !oldMail(k, id) }); embedded += r.embedded; if (r.next == null || r.left < 0) break; after = r.next; await tick(); }
     return { indexed: total, embedded };
   }, { lane: 'sources' });
   // Housekeeping, once a day while the app runs: old finished jobs and AI-call records go, people who may be the same are looked for, the
@@ -505,7 +488,8 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
     if (mode === 'selected' && !knowledge.eventPrefs()[ev.id]) return;
     try {
       const n = notes.create({ title: ev.summary || '', eventUid: ev.uid, eventStart: ev.start, attendees: (ev.attendees || []).map((a) => ({ name: a.name, email: a.email })), source: 'recorded', templateId: settings.get('defaultTemplate') });
-      if (ev.url) knowledge.addLink(n.id, { kind: 'calendar', url: ev.url, title: 'Meeting link' });
+      const link = ev.url || require('../meetings/ics').meetingUrl(ev.location, ev.description);
+      if (link) knowledge.addLink(n.id, { kind: 'calendar', url: link, title: 'Meeting link' });
       await recording.start(n.id);
       bus.publish('meeting.autostarted', { noteId: n.id, platform: null, event: ev });
     } catch (err) { bus.publish('meeting.autostart-failed', { message: err.message }); }
@@ -559,7 +543,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, mayShare, assertions, tasks, asks, reminders, mcpProposals, briefs, webResearch, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, access, mayShare: (kind, id) => access.may('ai.remote', kind, id), assertions, tasks, asks, reminders, mcpProposals, agentRuns, grok, briefs, webResearch, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk

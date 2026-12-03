@@ -61,20 +61,32 @@ withdraws access (a token that expired, a password change), syncing pauses, what
 
 ## Internet research
 
-A meeting's brief has **Research on the internet**: the public web is asked about the meeting's title and each person
-coming, so a first meeting with strangers is not an empty page. It runs **only when you click the button** — never
-when a brief opens, never on a schedule — and the button says exactly what will be sent (the title and the names) and
-to whom. The provider is chosen in Settings → AI: DuckDuckGo (no key), Brave Search (your own key, kept as a secret;
-asked for the past month), or your AI server when it can search the web (OpenRouter, xAI, the OpenAI API). What is
+A meeting's brief has **Search the web**: the public web is asked about the meeting and each person coming, so a first
+meeting with strangers is not an empty page. The button first shows **the exact searches that would be sent** — the
+meeting's name as a quoted phrase with its place and year, each person's quoted name with their company's mail domain
+(never a free-mail one, never your own name) and a lean towards public profiles (LinkedIn, GitHub, X, Bluesky) — and nothing leaves the machine until you press **Search**; you can change,
+untick or add searches first. Never when a brief opens, never on a schedule. The suggestions are worked out locally.
+The provider is chosen in Settings → AI: DuckDuckGo (no key), SearXNG run on your own computer (no key),
+Wikipedia (no key), Brave Search (your own key, kept as a secret), or your AI server when it can search the web
+(OpenRouter, xAI, the OpenAI API). When the chosen service does not answer a search, Wikipedia is asked instead unless
+you turned that off; the composer says so, and the brief says when it happened. Results that do not mention the quoted
+words are left out behind a count you can open. What is
 found is shown with its links and then gone: nothing is stored, indexed or turned into items. The access log records
-that a question went out, never the words (ADR 0020).
+that a question went out, never the words (ADR 0020, ADR 0022, ADR 0023, ADR 0025, ADR 0026). A profile is called theirs only
+when the page itself agrees — the company is mentioned, or the profile address is the person's name — and the brief
+shows which of those it used. That judgement stays on this machine: it reads the pages that already came back. When
+the invite (or a search hit) is a Meetup event page, that one public page may be opened on the same Search click to
+read host names for further searches; the log records `web.fetch` with the host only, never the path. The same panel also
+appears on a meeting's note page and on a person's page (ADR 0027), with the same rule: nothing is sent before Search.
+Pressing **This is them** on a profile keeps that public address on a person already known, locally, as one of their
+accounts — it sends nothing, it never creates a person, and the person's page lists it with a Remove button.
 
 ## Linking mail to people and meetings
 
 Mail and messages are tied to the people in them **only when they are people you already know** (met in a meeting, or merged by an
 e-mail address). A newsletter or no-reply sender never creates a person. That gives:
 - a **timeline** on each person's page (meetings, mail and messages in one line) and on each project;
-- **recent mail** with the people coming to a meeting in its brief (with “Look in my mail now” for a live look), and for the live
+- **recent mail** with the people coming to a meeting in its brief (with “Check mail now” for a live look), and for the live
   assistant during a call, only when its AI server may see that source;
 - **related mail and messages** on a meeting page, which you can unlink. The invitation mail of the very event is tied to it too.
 
@@ -132,11 +144,35 @@ Meetings kept only on this computer are never written to Notion, even if you app
 your own Slack app's bot. It never contains the transcript, and a meeting kept only on this computer is never posted, even if you approve.
 A project can ask for this proposal after each meeting is enhanced; it still waits for you.
 
+## Sending work to Grok
+
+Off until you switch it on in Integrations (an xAI API key, or the AI key when the AI server is already xAI). A task, an action item or a
+typed request is sent only when you press **Send** on the exact text shown (`docs/adr/0033-grok-agent.md`); nothing starts one by itself.
+
+- **What may go.** It is judged as for any remote AI server, whatever the AI server in Settings is: a task or action item from a meeting
+  or source you keep on this computer is refused and the sheet says so, even when your AI server is also on this computer. A source set
+  to *ask each time* is asked by that sheet. A task you typed is your own words. The meeting summary goes only when you tick it.
+- **Checked again** when the run starts, and the text must still be the one you saw, or nothing is sent.
+- **Placeholders.** With "hide emails, phone numbers and keys" on (the default) they are replaced before sending and put back in the answer.
+- **Grok can only suggest** a task, a reminder or "this task is done". Each waits in the Inbox, marked *Proposed by Grok*, with its exact
+  words, under the same limits as an MCP program (20 an hour, 30 waiting). It cannot read any other note or meeting.
+- **Recorded.** The access log has one entry per run (the kind of item and the run id, never the words). The run keeps what was sent,
+  the answer, its sources and the cost xAI reports.
+- **Not tried against the real xAI service**, only against a simulated one.
+
 ## Other services
 
-The same five choices apply to Slack, GitHub, Discord, Notion, Linear, folders and vaults, the calendar (*everything* or *only when
+The same five choices apply to Slack, GitHub, Discord, Telegram, Notion, Linear, folders and vaults, the calendar (*everything* or *only when
 I am busy*) and, in `docs/access-mail.md`, Outlook / Microsoft 365, any IMAP mailbox and a Google Takeout `.mbox`. The Teams, Meet and
 Zoom transcripts have their cards under Integrations.
+
+Telegram adds one thing: each ticked chat may be set to *only who and when* or *only an AI on this computer* on its own. That is a chat-level
+setting that can only make the source stricter (it is stored as the items' own AI reach, which `can(...)` already takes as the stricter of item
+and source), never looser. See [ADR 0029](adr/0029-telegram.md).
+
+## Opening a file beside Insights
+
+The panel beside Insights (`docs/adr/0032-files-beside-insights.md`) can show the original file of a folder or vault item. That is a read of the body: `GET /api/items/:id/file` answers only when `can(source, 'read.body')` holds, only for a file inside the source's own folder after resolving links, and only to the local UI. A source narrowed to *only who and when* does not serve its files. What is open is shown on screen and is never given to an AI. A file picked from the computer is turned to text on this computer, shown and forgotten.
 
 ## What is and is not done
 
@@ -144,7 +180,7 @@ Zoom transcripts have their cards under Integrations.
   permission like the real one.
 - **Not tried against the real services** (Gmail, Slack, GitHub, Discord, Notion, Linear, Outlook, IMAP servers, the platforms'
   transcript APIs): that needs your own accounts. Expect a difference or two the first time; the card of a source says what the
-  service answered. The same holds for internet research: Brave, DuckDuckGo and the AI servers' search switches are tested against
+  service answered. The same holds for internet research: Brave, DuckDuckGo, SearXNG, Wikipedia and the AI servers' search switches are tested against
   simulated answers, and DuckDuckGo's html page can change shape at any time — a failure shows as a message in the brief, never a crash.
 - **Google's rules:** the Gmail permissions (`metadata`, `readonly`, `compose`, `modify`) are “restricted”. A client left in
   Google's “Testing” mode makes tokens expire after 7 days; publish it (“In production”), and without Google's security review the

@@ -7,6 +7,7 @@ import * as meetPanel from './meet-panel.js';
 import { openSetup } from './setup.js';
 import { SETTINGS_SECTIONS, SETTINGS_GROUPS } from '../nav.js';
 import { isThisComputer } from '../locality.js';
+import { swapTheme, centreOf } from '../circle-reveal.js';
 
 const SECTIONS = SETTINGS_SECTIONS;   // shared with the Setup door's panel (ui/nav.js)
 let modelListener = null; // the Audio section's download listener (see bind)
@@ -202,6 +203,7 @@ const SECTION = {
     return `<section class="panel"><div class="panel-head"><h3>${t('Appearance')}</h3></div>
       ${row(t('Language'), '', `<select id="set-lang"><option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option><option value="pt" ${s.language === 'pt' ? 'selected' : ''}>Português</option></select>`)}
       ${row(t('Theme'), '', `<div class="seg-ctl" role="tablist">${[['system', t('System'), 'settings'], ['light', t('Light'), 'sun'], ['dark', t('Dark'), 'moon']].map(([v, l, ic]) => `<button type="button" role="tab" data-theme-v="${v}" aria-selected="${s.theme === v}">${icon(ic, 'sm')}${l}</button>`).join('')}</div>`)}
+      ${row(t('Workspace'), t('Studio is for recording, importing, setting up and writing. Insights is one clean page to search, see your widgets and ask.'), `<select id="set-workspace"><option value="studio" ${s.workspace !== 'insights' ? 'selected' : ''}>${t('Studio')}</option><option value="insights" ${s.workspace === 'insights' ? 'selected' : ''}>${t('Insights')}</option></select>`)}
       ${row(t('Start page'), t('What you see when you open the app.'), `<select id="set-start"><option value="home" ${s.startPage !== 'meetings' ? 'selected' : ''}>${t('Home')}</option><option value="meetings" ${s.startPage === 'meetings' ? 'selected' : ''}>${t('Meetings')}</option></select>`)}
       ${togTip('set-collapsed', s.sidebarCollapsed, t('Compact sidebar'), t('Only the four doors on the left; the list next to them is hidden.'))}</section>
       <section class="panel"><div class="panel-head"><h3>${t('Updates')}</h3></div>
@@ -321,7 +323,7 @@ const SECTION = {
       ${textPanel}
       ${builtinPanel}
       <section class="panel"><div class="panel-head"><h3>${t('Measure on this computer')} ${tip(t('Loads each installed speech model once, one after the other, and times it on a short clip: how long it takes to load, how much faster than speech it reads, and how much memory it holds. It only runs when you press the button, never while you record or dictate, and it stops if you start. The advice above then quotes these numbers.'))}</h3></div>
-        <div class="list">${installed.map((m) => `<div class="li"><div class="grow"><div class="main-t">${esc(m.name)}</div><div class="small muted">${m.measured ? `${t('Loads in {s} s', { s: (m.measured.loadMs / 1000).toFixed(1) })} · ${t('{x}× faster than speech', { x: Math.max(1, Math.round(1 / (m.measured.rtf || 1))) })} · ${m.measured.rssMB} MB` : t('Not measured yet')}</div></div>${m.measured ? `<span class="badge">${new Date(m.measured.at).toLocaleDateString()}</span>` : ''}</div>`).join('') || `<p class="small muted">${t('None installed')}</p>`}</div>
+        <div class="list">${installed.map((m) => `<div class="li"><div class="grow"><div class="main-t">${esc(m.name)}</div><div class="small muted">${m.measured ? `${t('Loads in {s} s', { s: (m.measured.loadMs / 1000).toFixed(1) })} · ${t('{x}× faster than speech', { x: Math.max(1, Math.round(1 / (m.measured.rtf || 1))) })} · ${m.measured.rssMB} MB` : t('Not measured yet')}</div></div>${m.measured ? `<span class="badge">${new Date(m.measured.at).toLocaleDateString()}</span>` : ''}</div>`).join('') || `<div class="li"><span class="small muted">${t('None installed')}</span></div>`}</div>
         <div class="row mt-s"><button class="btn" data-act="mc-measure" ${installed.length ? '' : 'disabled'}>${icon('refresh', 'sm')} ${t('Measure on this computer')}</button><span class="small muted" id="mc-measure-status"></span></div></section>`;
   },
   async ai() {
@@ -359,13 +361,17 @@ const SECTION = {
         ${field('llm-embed', t('Embedding model'), `<input id="llm-embed" value="${esc(S.settings.embeddingModel || '')}" placeholder="embeddinggemma" autocomplete="off" spellcheck="false">`)}
         ${togTip('set-rerank', S.settings.rerank, t('Let the AI order the excerpts'), t('For each question, the AI server rates which excerpts answer it best before they are used. One extra request per question; it only changes the order.'))}
         <div class="small muted" id="ix-detail"></div></section>
-      <section class="panel"><div class="panel-head"><h3>${t('Internet research')} ${tip(t('Before a meeting, its brief can look the meeting and the people coming up on the public web (“Research on the internet”). Nothing is ever searched by itself: it happens only when you click the button in a brief, and only the meeting’s title and the people’s names are sent to the provider chosen here. What is found is shown, never kept.'))}</h3></div>
-        ${rowTip(t('Provider'), t('DuckDuckGo needs no key. Brave Search uses your own key (brave.com/search/api). Your AI server answers only if it can search the web (OpenRouter, xAI or the OpenAI API).'), `<select id="ws-provider">
+      <section class="panel"><div class="panel-head"><h3>${t('Internet research')} ${tip(t('Before a meeting, its brief can look the meeting and the people coming up on the public web (“Search the web”). Nothing is ever searched by itself: the brief first shows the searches it would send (the meeting’s name, its place and year, each person’s name and company), you can change them, and only when you press Search do they go to the provider chosen here. What is found is shown, never kept. A person’s search also leans towards public social profiles; those words are in the list you see first, and a profile is only called theirs when the page itself agrees (their company, or a profile address that is their name).'))}</h3></div>
+        ${rowTip(t('Provider'), t('DuckDuckGo needs no key but often refuses automated questions. SearXNG is a search engine you run yourself (for example with Docker): no key, and it asks several engines for you. Wikipedia needs no key and never refuses, but only knows well-known people, companies and events. Brave Search uses your own key (brave.com/search/api). Your AI server answers only if it can search the web (OpenRouter, xAI or the OpenAI API).'), `<select id="ws-provider">
           <option value="duckduckgo" ${ws.provider === 'duckduckgo' ? 'selected' : ''}>${t('DuckDuckGo (no key needed)')}</option>
+          <option value="searxng" ${ws.provider === 'searxng' ? 'selected' : ''}>${t('SearXNG (no key needed)')}</option>
+          <option value="wikipedia" ${ws.provider === 'wikipedia' ? 'selected' : ''}>${t('Wikipedia (no key needed)')}</option>
           <option value="brave" ${ws.provider === 'brave' ? 'selected' : ''}>Brave Search</option>
           <option value="llm" ${ws.provider === 'llm' ? 'selected' : ''} ${wsAvail && !wsAvail.llmSearch ? 'disabled' : ''}>${t('My AI server')}</option>
         </select>`)}
         ${ws.provider === 'brave' ? field('ws-key', t('Brave Search API key'), `<input type="password" id="ws-key" value="${esc(ws.braveApiKey)}" autocomplete="off">`) : ''}
+        ${ws.provider === 'searxng' ? `${field('ws-searx', t('SearXNG address'), `<input type="url" id="ws-searx" value="${esc(ws.searxngUrl || '')}" placeholder="http://localhost:8080" autocomplete="off" spellcheck="false">`)}<div class="xsmall muted">${t('Its JSON answers must be on: add json under search → formats in its settings.yml.')}</div>` : ''}
+        ${ws.provider !== 'wikipedia' ? togTip('ws-wiki', ws.wikipediaFallback !== false, t('When it does not answer, ask Wikipedia'), t('If the service above refuses or cannot be reached, the same question (the meeting’s title or a person’s name) goes to Wikipedia instead, so the brief still shows something. The brief says when this happened.')) : ''}
         ${ws.provider === 'llm' && wsAvail && !wsAvail.ok ? `<div class="xsmall muted">${esc(wsAvail.reason || '')}</div>` : ''}</section>`;
   },
   // Translation (src/llm/translate.js): off until switched on. The languages chosen are the ones a meeting offers, in this order; the
@@ -467,10 +473,11 @@ function bind(main, sec, body) {
     'set-notify': (v) => ({ notifyUpcoming: v }), 'set-autosum': (v) => ({ autoSummarize: v }), 'set-insights': (v) => ({ autoInsights: v }), 'def-tpl': (v) => ({ defaultTemplate: v }),
     'set-mic': (v) => ({ micEnabled: v }), 'set-sys': (v) => ({ systemAudioEnabled: v }), 'set-echo': (v) => ({ echoDedupe: v }), 'set-speakers': (v) => ({ speakerDetection: v }), 'set-refine': (v) => ({ speakerRefine: v }), 'set-counthint': (v) => ({ speakerCountHint: v }), 'set-diarize': (v) => ({ speakerDiarize: v }), 'set-splitlive': (v) => ({ speakerSplitLive: v }), 'set-pipeline': (v) => ({ speakerPipeline: v ? 'owned' : 'sherpa' }), 'set-float': (v) => ({ floatingRecorder: v }), 'set-names-text': (v) => ({ speakerNamesFromTranscript: v }), 'set-device': (v) => ({ micDevice: v }), 'set-asr': (v) => ({ asrModel: v }), 'set-aec': (v) => ({ echoCancel: v }), 'set-ns': (v) => ({ micNoiseSuppression: v }), 'set-agc': (v) => ({ micAutoGain: v }), 'set-hotwords': (v) => ({ asrHotwords: v }), 'set-livedraft': (v) => ({ liveDraft: v }),
     'mc-choice': (v) => ({ modelChoice: v }), 'mc-meetings': (v) => ({ asrModel: v }), 'mc-dictation': (v) => ({ dictation: { model: v } }), 'mc-keep': (v) => ({ dictation: { keepReady: v } }), 'mc-text-keep': (v) => ({ textAi: { keepReady: v } }), 'mc-quick': (v) => ({ llm: { quickModel: v } }),
-    'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-asks': (v) => ({ autoAsks: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
+    'set-collapsed': (v) => ({ sidebarCollapsed: v }), 'set-start': (v) => ({ startPage: v }), 'set-workspace': (v) => ({ workspace: v }), 'llm-embed': (v) => ({ embeddingModel: String(v).trim() }), 'bk-dir': (v) => ({ backupDir: String(v).trim() }), 'set-rerank': (v) => ({ rerank: v }), 'set-assertions': (v) => ({ autoAssertions: v }), 'set-asks': (v) => ({ autoAsks: v }), 'set-dayNarration': (v) => ({ dayNarration: v }), 'set-projectStatus': (v) => ({ projectStatus: v }), 'set-autoremote': (v) => ({ autoRemote: v }),
     'dg-enabled': (v) => ({ digest: { enabled: v } }), 'dg-time': (v) => ({ digest: { time: v } }), 'dg-wrap': (v) => ({ digest: { wrap: v } }), 'dg-wraptime': (v) => ({ digest: { wrapTime: v } }), 'dg-weekdays': (v) => ({ digest: { weekdaysOnly: v } }), 'dg-obsidian': (v) => ({ digest: { obsidian: v } }), 'dg-note': (v) => ({ digest: { dailyNote: String(v).trim() || 'YYYY-MM-DD' } }), 'dg-slack': (v) => ({ digest: { slack: v } }), 'dg-slackuser': (v) => ({ digest: { slackUser: String(v).trim() } }),
     'tr-enabled': (v) => ({ translation: { enabled: v } }), 'tr-live': (v) => ({ translation: { live: v } }), 'tr-view': (v) => ({ translation: { view: v } }), 'tr-notes': (v) => ({ translation: { notesLanguage: v } }),
     'ws-provider': (v) => ({ webSearch: { provider: v } }), 'ws-key': (v) => ({ webSearch: { braveApiKey: String(v).trim() } }),
+    'ws-searx': (v) => ({ webSearch: { searxngUrl: String(v).trim() } }), 'ws-wiki': (v) => ({ webSearch: { wikipediaFallback: v } }),
     'tr-add': (v) => (v ? { translation: { targets: [...S.settings.translation.targets, v] } } : null),
     'as-enabled': (v) => ({ assistant: { enabled: v } }), 'as-mode': (v) => ({ assistant: { mode: v } }), 'as-trigger': (v) => ({ assistant: { trigger: v } }), 'as-reveal': (v) => ({ assistant: { revealMs: Number(v) } }),
     'as-words': (v) => ({ assistant: { words: Number(v) } }), 'as-lang': (v) => ({ assistant: { language: v } }), 'as-summary': (v) => ({ assistant: { liveSummaryMin: Number(v) } }), 'as-terms': (v) => ({ assistant: { termCards: v } }), 'as-remote': (v) => ({ assistant: { allowRemote: v } }),
@@ -484,6 +491,7 @@ function bind(main, sec, body) {
       const patch = f(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
       if (!patch) return;
       await save(patch);
+      if (e.target.id === 'set-workspace') { await window.wb?.setWorkspace?.(S.settings.workspace, { stay: true, origin: centreOf(e.target) }); done(t('Saved')); return; }   // the frame changes at once, the page stays
       if (e.target.id === 'set-collapsed') { document.getElementById('app')?.classList.toggle('collapsed', !!S.settings.sidebarCollapsed); done(t('Saved')); }   // a class on the app: no reload needed
       else if (['set-lang', 'set-speakers'].includes(e.target.id)) location.reload();
       else if (e.target.id.startsWith('mc-')) { S.state = await api('GET', '/api/state'); await rerender(); }   // what is used now follows what was chosen
@@ -498,7 +506,10 @@ function bind(main, sec, body) {
     const b = e.target.closest('button');
     if (!b) return;
     try {
-      if (b.dataset.themeV) { await save({ theme: b.dataset.themeV }); await rerender(); }
+      if (b.dataset.themeV) {
+        const r = b.getBoundingClientRect();
+        await swapTheme(b.dataset.themeV, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, async () => { await save({ theme: b.dataset.themeV }); await rerender(); });
+      }
       else if (b.dataset.trDel) { await save({ translation: { targets: S.settings.translation.targets.filter((c) => c !== b.dataset.trDel) } }); await rerender(); }
       else if (b.dataset.trFirst) { await save({ translation: { targets: [b.dataset.trFirst, ...S.settings.translation.targets.filter((c) => c !== b.dataset.trFirst)] } }); await rerender(); }
       else if (b.dataset.act === 'as-save-keys') {

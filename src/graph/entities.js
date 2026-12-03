@@ -193,6 +193,11 @@ class Entities {
 
   accountsOf(id) { return this.db.prepare("SELECT value FROM entity_identities WHERE entity_id = ? AND kind = 'account'").all(id).map((r) => r.value); }
 
+  // Take one identity away (a platform account the person said was not theirs after all). True when it was there.
+  removeIdentity(entityId, kind, value) {
+    return this.db.prepare('DELETE FROM entity_identities WHERE entity_id = ? AND kind = ? AND value = ?').run(entityId, kind, value).changes > 0;
+  }
+
   emailsOf(id) { return this.db.prepare("SELECT value FROM entity_identities WHERE entity_id = ? AND kind = 'email'").all(id).map((r) => r.value); }
 
   addIdentity(entityId, kind, value) {

@@ -2,13 +2,13 @@
 // Sends meetings to other tools (Notion, Obsidian, Linear, webhooks) and brings material back in.
 // Clients are built from settings on every call so a changed token takes effect immediately.
 const { NotionClient } = require('./notion');
-const { LinearClient, actionItemsToIssues } = require('./linear');
+const { LinearClient } = require('./linear');
 const { ObsidianVault } = require('./obsidian');
 const { postWebhook } = require('./webhook');
 const { isLanguage } = require('../llm/languages');
 const { toMarkdown } = require('../knowledge/meeting');
-const { can } = require('../access/grants');
 const { ideaToMarkdown, noteName, searchWords } = require('./ideas-export');
+const taskTargets = require('./task-targets');
 
 const err = (message, status = 400, code) => Object.assign(new Error(message), { status, code });
 
@@ -54,6 +54,28 @@ class Integrations {
     throw err('unknown integration');
   }
 
+  // Which task tools are set up, and where each one writes: the "Send to…" menu of the Action items page.
+  taskTargets() { return taskTargets.status(this.settings); }
+
+  // The open action items of a meeting that were not sent yet, one task each in the chosen tool (src/integrations/task-targets.js). Each item
+  // remembers where it went as soon as it is sent, so when one fails the earlier ones stay marked and a second click sends only the rest.
+  async sendActions(noteId, m, { target, webhookId, teamId, itemIds } = {}) {
+    const def = taskTargets.TARGETS[target];
+    if (!def) throw err('unknown target');
+    const { app } = this;
+    def.check(this, { webhookId, teamId });
+    const items = app.knowledge.actionItems({ noteId }).filter((a) => !a.done && !a.extKind && !a.extUrl && (!itemIds || itemIds.includes(a.id)));
+    if (!items.length) throw err('There are no open action items to send.', 400, 'nothing');
+    const sent = [];
+    const onItem = (item, { id, url, title }) => {
+      app.knowledge.updateAction(item.id, { ext: { kind: target, id, url } });
+      if (url) { try { app.knowledge.addLink(noteId, { kind: ['linear', 'notion', 'obsidian'].includes(target) ? target : 'url', ref: id, url, title: title || id }); } catch { /* a link is a convenience: the task is sent */ } }
+      sent.push({ itemId: item.id, id, url });
+    };
+    const extra = await def.send(this, items, m, onItem, { webhookId, teamId });
+    return { target, sent, ...extra };
+  }
+
   // ---- out ----
   async send(noteId, { target, webhookId, teamId, mode = 'issue', transcript, itemIds, lang, translation } = {}) {
     const { app } = this;
@@ -62,8 +84,9 @@ class Integrations {
     // a meeting whose source keeps it on this computer is not sent to another service (the 'export' grant). The Obsidian vault too:
     // it is a folder here, but vaults are often synced elsewhere
     const src = app.items?.sourceOfNote?.(noteId);
-    if (src && !can(src, 'export', { item: app.items.forNote?.(noteId) })) throw err('This meeting comes from a source you keep on this computer, so it is not sent to other services. Change what that source allows in Access.', 403, 'local-only');
+    if (src && !app.access.may('export', 'source', src, { item: app.items.forNote?.(noteId) })) throw err('This meeting comes from a source you keep on this computer, so it is not sent to other services. Change what that source allows in Access.', 403, 'local-only');
     const link = (l) => app.knowledge.addLink(noteId, l);
+    if (mode === 'actions') return this.sendActions(noteId, m, { target, webhookId, teamId, itemIds });
     if (target === 'notion') {
       const c = this.settings.get('notion');
       if (!c.parentId) throw err('Pick a Notion page or database to export into (Integrations → Notion).', 412, 'no-parent');
@@ -78,22 +101,7 @@ class Integrations {
       const cfg = this.settings.get('linear');
       const team = teamId || cfg.teamId;
       if (!team) throw err('Pick a Linear team (Integrations → Linear).', 412, 'no-team');
-      const l = this.linear();
-      if (mode === 'actions') {
-        const items = app.knowledge.actionItems({ noteId }).filter((a) => !a.done && !a.extUrl && (!itemIds || itemIds.includes(a.id)));
-        if (!items.length) throw err('There are no open action items to send.', 400, 'nothing');
-        const users = await l.users().catch(() => []);
-        const inputs = actionItemsToIssues({ ...m, actionItems: items.map((a) => ({ text: a.text, owner: a.owner, due: a.due, done: false })) }, { teamId: team, users });
-        const created = [];
-        for (let i = 0; i < inputs.length; i++) {
-          const issue = await l.createIssue(inputs[i]);
-          app.knowledge.updateAction(items[i].id, { ext: { kind: 'linear', id: issue.identifier, url: issue.url } });
-          link({ kind: 'linear', ref: issue.identifier, url: issue.url, title: `${issue.identifier} ${issue.title}` });
-          created.push(issue);
-        }
-        return { target, issues: created };
-      }
-      const issue = await l.createIssue({ teamId: team, title: m.title.slice(0, 250), description: toMarkdown(m, { transcript: false }).replace(/^# .*\n+/, '') });
+      const issue = await this.linear().createIssue({ teamId: team, title: m.title.slice(0, 250), description: toMarkdown(m, { transcript: false }).replace(/^# .*\n+/, '') });
       return { target, url: issue.url, issues: [issue], link: link({ kind: 'linear', ref: issue.identifier, url: issue.url, title: `${issue.identifier} ${issue.title}` }) };
     }
     if (target === 'webhook') {
@@ -121,7 +129,7 @@ class Integrations {
     if (!idea.sourceRef && !idea.sourceId) return null;                              // your own words: typed, spoken
     const src = idea.sourceId && this.app.items?.source(idea.sourceId);
     if (!src) return 'its source is gone';
-    if (!can(src, 'export')) return 'it comes from a source you keep on this computer (change what it allows in Access)';
+    if (!this.app.access.may('export', 'source', src)) return 'it comes from a source you keep on this computer (change what it allows in Access)';
     if (!this.app.ideas.visible(idea)) return 'its source no longer allows reading it';
     return null;
   }
@@ -137,7 +145,7 @@ class Integrations {
     const q = searchWords(idea.text);
     ctx.meetings = !q ? [] : app.notes.search(q, 8, { any: true }).map((h) => h.note)
       .filter((n) => (n.startedAt || n.createdAt) < idea.createdAt)
-      .filter((n) => { const s = app.items?.sourceOfNote?.(n.id); return !s || can(s, 'export', { item: app.items.forNote?.(n.id) }); })
+      .filter((n) => { const s = app.items?.sourceOfNote?.(n.id); return !s || app.access.may('export', 'source', s, { item: app.items.forNote?.(n.id) }); })
       .slice(0, 5).map((n) => ({ title: n.title || 'Untitled', startedAt: n.startedAt || n.createdAt }));
     return ctx;
   }

@@ -2,6 +2,16 @@
 // HTTP routes for the brain layer: sources (folders, vaults) and their items, people merges, and the AI-run ledger.
 // Registered by http.js BEFORE the knowledge routes, so /api/people/proposals is not read as a person's key.
 
+const fs = require('node:fs');
+const path = require('node:path');
+const { suggestQueries, eventPageUrl, accountOfProfile } = require('../search/web');
+const { inside } = require('../connectors/folder');
+const { textOf } = require('../knowledge/briefings');
+
+// What the file panel beside Insights can show (specs/insights-files/spec.md, docs/adr/0032-files-beside-insights.md)
+const FILE_TYPES = { '.pdf': 'application/pdf', '.md': 'text/markdown; charset=utf-8', '.markdown': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const MAX_FILE = 30 * 1024 * 1024;        // the same cap the folder connector puts on a PDF
+
 module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   const object = (b) => { if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'expected a JSON object'); return b; };
   const wrap = (fn) => async (ctx) => {
@@ -54,6 +64,18 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     app.bus.publish('sources.changed', { id: src.id });
     return { source: src.id, ...r };
   });
+  // Telegram Desktop's own export (a folder with result.json, the file, or a ZIP): list its chats to tick (no message text is returned),
+  // then add it as a source with the person's choices. Private by default; nothing is read from a chat that is not ticked.
+  r('POST', '/api/telegram/export/scan', async ({ body }) => {
+    const e = require('../connectors/telegram-export').readExport(String(object(body).path || ''));
+    return { me: e.me, stamp: e.stamp, chats: e.chats.map((c) => ({ key: c.key, type: c.type, name: c.name, messages: c.messages.length, lastAt: c.lastAt })) };
+  });
+  r('POST', '/api/sources/telegram-export', async ({ body }) => {
+    const b = object(body);
+    require('../connectors/telegram-export').readExport(String(b.path || ''));   // refuses what is not an export before anything is added
+    const grant = b.grant && typeof b.grant === 'object' ? object(b.grant) : {};
+    return app.sources.addRemote({ kind: 'telegram', name: String(b.name || 'Telegram export').slice(0, 120), config: { mode: 'export', path: b.path, chats: object(b.chats || {}), autoInclude: object(b.autoInclude || {}), defaults: object(b.defaults || {}) }, grant });
+  });
   // A Google Takeout / any .mbox file on this computer, read in place into a source ('mbox'): the level and the never-read list apply
   r('POST', '/api/sources/mbox', async ({ body }) => {
     const b = object(body);
@@ -85,6 +107,27 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
   r('POST', '/api/outlook/disconnect', async () => { await require('../connectors/outlook').authFor(app.sources.ctx).disconnect(); return { ok: true }; });
   r('GET', '/api/outlook/status', async () => { const c = app.settings.get('outlook'); return { configured: !!c.clientId, connected: !!c.refreshToken, email: c.email, needsReconnect: !!c.needsReconnect, scopes: c.scopes || [] }; });
+  // Slack: sign in for the USER token through the person's own Slack app (PKCE, no secret; ADR 0021). Adds no source and reads nothing.
+  r('POST', '/api/slack/connect', async ({ body }) => {
+    const b = object(body);
+    const slackAuth = require('../connectors/slack-auth');
+    const patch = {};
+    if (typeof b.clientId === 'string' && b.clientId.trim()) patch.clientId = b.clientId.trim();
+    if (b.oauthPort !== undefined) patch.oauthPort = Number(b.oauthPort);
+    if (Object.keys(patch).length) app.settings.update({ slack: patch });
+    if (!app.settings.get('slack').clientId) throw new HttpError(400, 'Add the client ID of your Slack app first.');
+    let scopes;
+    try { scopes = slackAuth.scopesFor(Array.isArray(b.features) ? b.features.map(String) : []); } catch (e) { throw new HttpError(400, e.message); }
+    let auth;
+    try { auth = await slackAuth.authFor(app.sources.ctx).beginAuth({ openExternal: app.openExternal || undefined, features: b.features }); } catch (e) { throw new HttpError(e.code === 'auth' ? 409 : 500, e.message); }
+    auth.done.then((r2) => app.bus.publish('slack.connected', { team: r2?.team || '', scopes: r2?.scopes || [] }), (e) => app.bus.publish('slack.error', { message: e.message }));
+    return { authUrl: auth.authUrl, redirectUri: auth.redirectUri, scopes, opened: !!app.openExternal };
+  });
+  r('POST', '/api/slack/disconnect', async () => { await require('../connectors/slack-auth').authFor(app.sources.ctx).disconnect(); return { ok: true }; });
+  r('GET', '/api/slack/status', async () => {
+    const c = app.settings.get('slack');
+    return { configured: !!c.clientId, clientId: c.clientId, connected: /^xoxp-/.test(c.userToken || ''), scopes: c.userScopes || [], port: c.oauthPort, redirectUri: `http://localhost:${c.oauthPort}/callback` };
+  });
   // IMAP: try a mailbox account (host, user, password) before adding it as a source
   r('POST', '/api/imap/test', async ({ body }) => {
     const imap = require('../connectors/imap');
@@ -145,6 +188,34 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (!it || it.deletedAt) throw new HttpError(404, 'item not found');
     const src = app.items.source(it.sourceId);
     return { ...it, sourceName: src?.name || '', sourceKind: src?.kind || '' };
+  });
+  // The original file behind a folder or vault item, for the file panel: the bytes, never a path. Only inside the source's folder (a link
+  // swapped in since the last scan cannot lead out of it) and only while the source's grant lets its body be read.
+  r('GET', '/api/items/:id/file', async ({ params }) => {
+    const it = app.items.item(params.id);
+    if (!it || it.deletedAt || !it.path) throw new HttpError(404, 'there is no file for this item');
+    const src = app.items.source(it.sourceId);
+    if (!src || !['folder', 'obsidian'].includes(src.kind) || !src.config?.path) throw new HttpError(404, 'there is no file for this item');
+    if (!app.access.may('read.body', 'item', it)) throw new HttpError(403, 'This source does not let its files be opened.', 'access');
+    let root, real, st;
+    try { root = fs.realpathSync(src.config.path); real = fs.realpathSync(it.path); st = fs.statSync(real); } catch { throw new HttpError(410, 'The file is no longer on this computer.', 'gone'); }
+    if (!inside(root, real)) throw new HttpError(403, 'The file is outside its folder.', 'outside');
+    if (!st.isFile()) throw new HttpError(410, 'The file is no longer on this computer.', 'gone');
+    const type = FILE_TYPES[path.extname(real).toLowerCase()];
+    if (!type) throw new HttpError(415, 'This kind of file cannot be shown here.');
+    if (st.size > MAX_FILE) throw new HttpError(413, 'This file is too large to open here.');
+    return { raw: fs.readFileSync(real), type, filename: path.basename(real) };
+  });
+  // A file the person picked on their computer, read as text for the panel (Word, Markdown, text). Nothing is stored or indexed: it
+  // is answered and forgotten. A PDF never comes here: the panel shows the file itself.
+  r('POST', '/api/files/preview', async ({ req, query }) => {
+    const name = path.basename(String(query.name || '').trim());
+    if (!name) throw new HttpError(400, 'name is required (the file name, e.g. ?name=report.docx)');
+    const ext = path.extname(name).toLowerCase();
+    if (ext === '.pdf' || !FILE_TYPES[ext]) throw new HttpError(415, ext === '.pdf' ? 'A PDF is shown as the file itself.' : 'This kind of file cannot be shown here. Open a PDF, .docx, .md or .txt file.');
+    const buf = await readBody(req, MAX_FILE);
+    if (!buf.length) throw new HttpError(400, 'The file is empty.');
+    return { text: await textOf(name, buf), format: ext === '.txt' ? 'text' : 'markdown' };
   });
 
   // ---- people: merge proposals, merge, undo ----
@@ -230,10 +301,84 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   r('POST', '/api/brief', async ({ body, res }) => {
     const b = object(body);
     // web: the "Research on the internet" button — only then do the title and names leave the machine (src/search/web.js)
-    const brief = await app.briefs.build({ title: b.title || '', start: b.start || null, attendees: Array.isArray(b.attendees) ? b.attendees : [] }, { live: b.live === true, web: b.web === true });
+    // queries: the searches the brief's composer shows, as you left them; they go out exactly as given (src/search/web.js cleans and caps them)
+    const queries = Array.isArray(b.queries) ? b.queries : undefined;
+    const url = typeof b.url === 'string' && /^https?:\/\//i.test(b.url.trim()) ? b.url.trim().slice(0, 500) : '';
+    const description = typeof b.description === 'string' ? b.description.slice(0, 2000) : '';
+    const brief = await app.briefs.build({
+      title: b.title || '', start: b.start || null,
+      location: typeof b.location === 'string' ? b.location.slice(0, 300) : '',
+      url, description,
+      attendees: Array.isArray(b.attendees) ? b.attendees : [],
+    }, { live: b.live === true, web: b.web === true, queries });
+    markKept(brief.web);
     // optional: a model phrases the facts (only the facts, each cited); without a server, or when it cites nothing, the facts stand alone
     if (b.narrate && (!brief.empty || brief.web) && app.ai.configured()) { try { brief.narrative = await require('../brain/brief').narrate(app.scheduler.client('chat'), brief, { mayShare: app.mayShare, local: require('../core/policy').isThisComputer(app.settings.get('llm')?.baseUrl || ''), signal: gone(res) }); } catch { brief.narrative = null; } }
     return brief;
+  });
+  // The web panel on the brief, a meeting note and a person's page (ui/web-panel.js). Suggesting works the searches out locally and sends
+  // nothing; searching sends exactly the ticked searches, only on that click (src/search/web.js cleans and caps them).
+  const subject = (b) => ({
+    title: typeof b.title === 'string' ? b.title.slice(0, 300) : '', start: b.start || null,
+    location: typeof b.location === 'string' ? b.location.slice(0, 300) : '',
+    url: typeof b.url === 'string' && /^https?:\/\//i.test(b.url.trim()) ? b.url.trim().slice(0, 500) : '',
+    description: typeof b.description === 'string' ? b.description.slice(0, 2000) : '',
+    attendees: Array.isArray(b.attendees) ? b.attendees : [],
+  });
+  // A note often has eventUid but no Linked Meetup URL (the link lived only in the invite description). Pull url/description
+  // from the calendar when needed so Search can still open the event page and find hosts.
+  const enrichFromCalendar = async (event, b) => {
+    if (eventPageUrl(event) || !app.calendar) return event;
+    const uid = typeof b.eventUid === 'string' ? b.eventUid.trim() : '';
+    if (!uid) return event;
+    const at = Number(event.start) || Date.now();
+    const { events } = await app.calendar.events({ from: at - 2 * 86400000, to: at + 14 * 86400000 }).catch(() => ({ events: [] }));
+    const ev = events.find((e) => e.uid === uid);
+    if (!ev) return event;
+    return {
+      ...event,
+      url: event.url || ev.url || '',
+      description: event.description || String(ev.description || '').slice(0, 2000),
+      location: event.location || String(ev.location || '').slice(0, 300),
+      attendees: event.attendees.length ? event.attendees : (ev.attendees || []).map((a) => ({ name: a.name || '', email: a.email || '' })),
+    };
+  };
+  // A profile that is already some person's account says whose (keptBy), so the panel shows "Saved" instead of offering it again
+  const markKept = (web) => {
+    for (const row of web?.results || []) {
+      const owner = row.account ? app.entities.byIdentity('account', row.account) : null;
+      if (owner) row.keptBy = app.entities.summary(owner)?.name || '';
+    }
+    return web;
+  };
+  r('POST', '/api/web/suggest', async ({ body }) => {
+    const b = object(body);
+    const event = await enrichFromCalendar(subject(b), b);
+    const page = eventPageUrl(event);
+    return { queries: suggestQueries(event), ...(page ? { eventPage: page } : {}) };
+  });
+  r('POST', '/api/web/search', async ({ body }) => {
+    const b = object(body);
+    const event = await enrichFromCalendar(subject(b), b);
+    return markKept(await app.webResearch.research(event, { queries: Array.isArray(b.queries) ? b.queries : undefined }));
+  });
+  // "This is them": a found profile kept on a person already known, as an account identity. Never makes a person, never moves an account
+  // that is someone else's; the way back is DELETE below.
+  r('POST', '/api/people/profiles', async ({ body }) => {
+    const b = object(body);
+    const account = accountOfProfile(String(b.uri || ''));
+    if (!account) throw new HttpError(400, 'That is not the address of a profile on a known platform.');
+    const id = app.entities.resolve({ name: String(b.name || ''), email: String(b.email || ''), create: false });
+    if (!id) throw new HttpError(404, 'person not found');
+    const owner = app.entities.byIdentity('account', account);
+    if (owner && owner !== id) throw new HttpError(409, `That account already belongs to ${app.entities.summary(owner)?.name || 'someone else'}.`);
+    app.entities.addIdentity(id, 'account', account);
+    return { ok: true, account, key: app.entities.summary(id)?.key || '' };
+  });
+  r('DELETE', '/api/people/:key/profiles/:account', async ({ params }) => {
+    const id = app.entities.find(params.key);
+    if (!id || !app.entities.removeIdentity(id, 'account', params.account)) throw new HttpError(404, 'profile not found');
+    return { ok: true };
   });
   // who would answer "Research on the internet" right now (the button's hint; the settings panel's picker)
   r('GET', '/api/web-search', async () => ({ ...app.webResearch.available(), llmSearch: app.webResearch.llmCanSearch() }));
@@ -404,6 +549,6 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
   r('GET', '/api/projects/:id/slack-auto', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return { on: app.indexMemo.get(`slack-auto:${params.id}`) === '1' }; });
   r('PUT', '/api/projects/:id/slack-auto', async ({ params, body }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); app.indexMemo.set(`slack-auto:${params.id}`, object(body).on === true ? '1' : '0'); return { on: object(body).on === true }; });
-  r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)) }));
+  r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)), q: String(query.q || '').slice(0, 100), before: Number(query.before) || null }));
   r('GET', '/api/ai-runs', async ({ query }) => ({ summary: app.aiRuns.summary(Number(query.days) || 30), runs: app.aiRuns.list(Math.max(1, Math.min(500, Number(query.limit) || 50))) }));
 };
