@@ -260,14 +260,14 @@ test('a backup is a consistent copy of the database in the chosen folder; only t
   db.prepare("INSERT INTO notes (id, title, created_at, updated_at) VALUES ('n1', 'Kept in the backup', 1, 1)").run();
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const target = path.join(dir, 'backups', "it's here");   // created if missing; odd characters are fine
-  assert.throws(() => backupTo(db, ''), /Choose a folder/);
-  const first = backupTo(db, target, { now: new Date(2026, 10, 1, 9, 0, 0) });
+  await assert.rejects(backupTo(db, ''), /Choose a folder/);
+  const first = await backupTo(db, target, { now: new Date(2026, 10, 1, 9, 0, 0) });
   const copy = new DatabaseSync(first.file, { readOnly: true });
   assert.equal(copy.prepare("SELECT title FROM notes WHERE id = 'n1'").get().title, 'Kept in the backup');
   assert.equal(copy.prepare('PRAGMA user_version').get().user_version, db.prepare('PRAGMA user_version').get().user_version);
   copy.close();
-  assert.throws(() => backupTo(db, target, { now: new Date(2026, 10, 1, 9, 0, 0) }), /just made/);
-  for (let i = 1; i <= KEEP + 2; i++) backupTo(db, target, { now: new Date(2026, 10, 1 + i, 9, 0, 0) });
+  await assert.rejects(backupTo(db, target, { now: new Date(2026, 10, 1, 9, 0, 0) }), /just made/);
+  for (let i = 1; i <= KEEP + 2; i++) await backupTo(db, target, { now: new Date(2026, 10, 1 + i, 9, 0, 0) });
   const kept = list(fs.realpathSync(target));
   assert.equal(kept.length, KEEP, 'the oldest are removed');
   assert.ok(!kept.some((b) => b.name.includes('2026-11-01')));
