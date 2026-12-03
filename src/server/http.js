@@ -530,7 +530,7 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
       if (req.method !== 'GET' && req.headers.origin && !hostOk(new URL(req.headers.origin).host)) throw new HttpError(403, 'cross-origin request refused');
 
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-      return serveStatic(res, url.pathname);
+      return serveStatic(req, res, url.pathname);
     } catch (e) {
       const status = e.status || 500;
       if (status === 500) console.error('[server]', e);
@@ -566,21 +566,40 @@ function createServer(app, { uiDir, token = crypto.randomBytes(24).toString('hex
     throw new HttpError(404, 'not found');
   }
 
-  function serveStatic(res, pathname) {
+  // The UI files are kept in memory with a validator (an ETag of their content). The 70-odd modules of the page are asked for at every
+  // start and at every reload, by up to three windows; they used to be read from disk and sent whole each time, and with no validator the
+  // browser could never answer "unchanged". Cache-Control stays no-cache, so the page still asks every time and a new version is
+  // never missed. A file that changes (a development tree) is noticed by its time and size.
+  const staticCache = new Map();   // absolute path -> { mtimeMs, size, data, etag }
+  const STATIC_KEEP_MAX = 4 * 1024 * 1024;
+  const sameTag = (header, etag) => String(header || '').split(',').some((x) => x.trim().replace(/^W\//, '') === etag);
+
+  function serveStatic(req, res, pathname) {
     if (!uiDir) throw new HttpError(404, 'no UI');
     const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '');
     const file = path.resolve(uiDir, rel);
     if (!file.startsWith(path.resolve(uiDir) + path.sep)) throw new HttpError(403, 'forbidden');
-    let data;
-    try { data = fs.readFileSync(file); } catch { throw new HttpError(404, 'not found'); }
-    res.writeHead(200, {
+    let st;
+    try { st = fs.statSync(file); } catch { staticCache.delete(file); throw new HttpError(404, 'not found'); }
+    if (!st.isFile()) throw new HttpError(404, 'not found');
+    let hit = staticCache.get(file);
+    if (!hit || hit.mtimeMs !== st.mtimeMs || hit.size !== st.size) {
+      let data;
+      try { data = fs.readFileSync(file); } catch { staticCache.delete(file); throw new HttpError(404, 'not found'); }
+      hit = { mtimeMs: st.mtimeMs, size: st.size, data, etag: `"${crypto.createHash('sha256').update(data).digest('base64url').slice(0, 22)}"` };
+      if (data.length <= STATIC_KEEP_MAX) staticCache.set(file, hit); else staticCache.delete(file);
+    }
+    const headers = {
       'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
+      ETag: hit.etag,
       // frame-src blob: is the print preview (transfer.js printNote); nothing else frames, posts a form elsewhere or needs a plugin
       'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; media-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       'X-Content-Type-Options': 'nosniff',
-    });
-    res.end(data);
+    };
+    if (sameTag(req.headers['if-none-match'], hit.etag)) { res.writeHead(304, headers); return res.end(); }
+    res.writeHead(200, { ...headers, 'Content-Length': hit.data.length });
+    res.end(hit.data);
   }
 
   const server = http.createServer((req, res) => { void handle(req, res); }); // handle() answers its own errors

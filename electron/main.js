@@ -9,6 +9,7 @@ const { SIZE, shouldShow, placeWithin, defaultBounds, expandedSize } = require('
 const { planHotkeys } = require('../src/assistant/hotkeys');
 const { shouldShowPrompter, defaultPrompterBounds, restorePrompterBounds, MIN: PROMPTER_MIN } = require('./prompter');
 const { sameOrigin } = require('./origin');
+const { createLogWriter } = require('./app-log');
 const { FLAG: SECRETS_HELPER, PENDING: SECRETS_PENDING, runHelper: runSecretsHelper, openWithHelper, resealLegacySecrets } = require('./legacy-secrets');
 const { moveAppData, renameLegacyDb, DB_FILE } = require('../src/core/data-files');
 const { toKeysyms, modMask } = require('../src/dictation/accelerator');
@@ -44,11 +45,13 @@ const LOG = (() => {
   } catch { return null; }
 })();
 const logText = (x) => (x instanceof Error ? x.stack || x.message : typeof x === 'string' ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })());
+const logWriter = LOG ? createLogWriter(LOG) : null;   // batched and off the critical path (electron/app-log.js)
+process.on('exit', () => logWriter?.flushSync());
 for (const level of ['log', 'warn', 'error']) {
   const orig = console[level].bind(console);
   console[level] = (...args) => {
     orig(...args);
-    if (LOG) { try { fs.appendFileSync(LOG, `${new Date().toISOString()} ${level.toUpperCase()} ${args.map(logText).join(' ').replace(/([?&#](?:t|token|key)=)[^&\s]+/gi, '$1…')}\n`); } catch { /* disk full: keep going */ } }
+    logWriter?.write(`${new Date().toISOString()} ${level.toUpperCase()} ${args.map(logText).join(' ').replace(/([?&#](?:t|token|key)=)[^&\s]+/gi, '$1…')}\n`);
   };
 }
 process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));

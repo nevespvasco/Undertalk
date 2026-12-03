@@ -43,8 +43,9 @@ import { DOORS, door, doorOf, isCurrent } from './nav.js';
 const appEl = $('#app'), sidebar = $('#sidebar'), main = $('#main'), topbar = $('#topbar');
 
 // ---------- data ----------
-export async function refreshCounts() {
-  const [spaces, tags, st] = await Promise.all([api('GET', '/api/spaces'), api('GET', '/api/tags'), api('GET', '/api/state')]);
+// `state`: the state the caller has just fetched (boot does), so it is not fetched twice
+export async function refreshCounts(state = null) {
+  const [spaces, tags, st] = await Promise.all([api('GET', '/api/spaces'), api('GET', '/api/tags'), state || api('GET', '/api/state')]);
   S.spaces = spaces; S.tags = tags; S.state = st;
   renderSidebar();
 }
@@ -448,7 +449,7 @@ async function boot() {
     S.detector = S.state.detector;
     S.lock = await api('GET', '/api/lock').catch(() => null);
     applyTheme();
-    await refreshCounts();
+    await refreshCounts(S.state);
     syncRec(S.state.recording);
     renderTopbar();
     connectEvents();
