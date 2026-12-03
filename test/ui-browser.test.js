@@ -12,6 +12,15 @@ const { browserMissing, launch, sleep } = require('./support/cdp');
 
 const skip = browserMissing() || false;
 
+// Which page is on screen. route() (ui/app.js) stamps data-route with a new number on every page it has finished drawing, so
+// "a page has been drawn" is a changed number: the page that was there before is still on screen, with its own number, until the
+// next one replaces it. Waiting only for a hash or for ANY page, then typing, types into the old page, and the router's own redraw of a
+// page that came back late (app.js, `shownSeq`) then wipes the text: the cause of the flaky Insights and widgets tests.
+const pageId = (b) => b.evaluate(`document.querySelector('#main > [data-route]')?.dataset.route || ''`);
+const pageDrawn = (b, was, ms = 10000) => b.waitFor(`(() => { const e = document.querySelector('#main > [data-route]'); return !!e && e.dataset.route !== ${JSON.stringify(was)} && !document.querySelector('#main[aria-busy]'); })()`, ms);
+// goes to a page and returns when that page is drawn
+const goTo = async (b, hash) => { const was = await pageId(b); await b.evaluate(`location.hash = ${JSON.stringify(hash)}`); await pageDrawn(b, was); };
+
 // motion: false asks the page for reduced motion. While a view transition runs, clicks land on its overlay, so a test that
 // clicks right after a switch of workspace would be eaten; that test turns the circle off. It stays on elsewhere, because
 // reduced motion also turns off every CSS animation and some pages behave differently without them.
@@ -26,6 +35,7 @@ async function boot(t, { motion = true } = {}) {
   t.after(async () => { b.close(); await srv.close(); app.close(); await app.settled; fs.rmSync(dataDir, { recursive: true, force: true }); });
   if (!motion) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await b.goto(`http://127.0.0.1:${port}/?token=${token}`);
+  await pageDrawn(b, '');   // the first page is drawn, not just started: a test that navigates at once would leave it in flight
   await b.waitFor(`!!document.querySelector('#main .page')`, 10000);
   return { app, b, base: `http://127.0.0.1:${port}` };
 }
@@ -396,7 +406,7 @@ test('workspaces: a second switch asked for while one runs joins it and does not
 test('workspaces: the search bar finds as you type, opens a result with the keyboard, and Enter asks', { skip, timeout: 60000 }, async (t) => {
   const { app, b } = await boot(t);
   seedInsights(app);
-  await b.evaluate(`location.hash = '#/insights'`);
+  await goTo(b, '#/insights');
   await b.waitFor(`!!document.querySelector('#ins-q')`);
   await b.clickOn('#ins-q');
   await b.insertText('pricing');
@@ -405,10 +415,12 @@ test('workspaces: the search bar finds as you type, opens a result with the keyb
   assert.equal(await b.evaluate(`!!document.querySelector('#ins-hits [data-ask]')`), true, 'asking the AI is always offered');
   await b.press('ArrowDown', 'ArrowDown', 40);
   assert.equal(await b.evaluate(`document.querySelector('#ins-q').getAttribute('aria-activedescendant')`), 'ins-hit-0');
+  const onInsights = await pageId(b);
   await b.press('Enter', 'Enter', 13);
   await b.waitFor(`location.hash.startsWith('#/note/')`);
+  await pageDrawn(b, onInsights);   // the note is drawn: Insights, with its search box still holding "pricing", is gone from the screen
   // back, and Enter with nothing chosen asks: the conversation takes the middle with the question in it
-  await b.evaluate(`location.hash = '#/insights'`);
+  await goTo(b, '#/insights');
   await b.waitFor(`!!document.querySelector('#ins-q')`);
   await b.clickOn('#ins-q');
   await b.insertText('What did we decide?');
@@ -542,9 +554,11 @@ test('widgets: a day opens the calendar, a task is ticked, capture adds, and the
   await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent !== ${JSON.stringify(now)}`);
   await b.clickOn('[data-widget="month"] [data-wact="now"]');
   await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent === ${JSON.stringify(now)}`);
+  const onWidgets = await pageId(b);
   await b.clickOn('[data-widget="month"] a.ins-day.today');
   await b.waitFor(`location.hash.startsWith('#/calendar?date=')`);
-  await b.evaluate(`location.hash = '#/insights'`);
+  await pageDrawn(b, onWidgets);   // the calendar is drawn before the test leaves it
+  await goTo(b, '#/insights');
   await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
   // capture: a task typed here is a task
   // a widget repaint (wb:refresh, debounced 600 ms) can replace the input just after the click and swallow the typing; once the input has focus
