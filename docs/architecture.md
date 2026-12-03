@@ -1,6 +1,7 @@
 # Architecture
 
 ```
+electron/app-log.js     the app log writer (batched appends, one in flight; flushed synchronously at exit)
 electron/main.js        window, tray, notifications, global dictation shortcut, loopback capture handler, floating recorder window (electron/float.js, widget-preload.js; page in ui/widget.*)
 src/server/app.js       composition root (no HTTP): stores + services + platform adapter
 src/server/http.js      local HTTP API + SSE on 127.0.0.1 (random port, per-launch token cookie, Host/Origin checks, CSP)

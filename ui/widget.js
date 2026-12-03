@@ -2,7 +2,7 @@
 // front: a pill (pulsing dot + timer) that opens into the live transcript, like a glance at the meeting notes.
 // It talks to the same local API as the main window; the only native help it needs is move / resize / "open app".
 import { api, events, stream } from './api.js';
-import { setLang, t } from './i18n.js';
+import { loadLang, setLang, t } from './i18n.js';
 import { esc } from './md.js';
 import { icon } from './icons.js';
 import { speakerColor, fmtTimer, speakerText, lineText } from './lib.js';
@@ -264,6 +264,7 @@ events({
 async function applySettings() {
   try {
     const s = await api('GET', '/api/settings');
+    await loadLang(s.language).catch(() => {});
     setLang(s.language);
     document.documentElement.dataset.theme = s.theme || 'system';
     const tr = s.translation;

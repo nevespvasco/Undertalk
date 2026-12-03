@@ -439,7 +439,8 @@ class Settings {
     };
   }
 
-  all() {
+  // The settings as the database and the policy make them, built once and then kept. Never handed out as it is: all() and get() give copies.
+  built() {
     if (!this.cache) {
       const out = structuredClone(DEFAULTS);
       for (const row of this.db.prepare('SELECT key, value FROM settings').all()) {
@@ -454,8 +455,10 @@ class Settings {
       this.applyPolicy(out);
       this.cache = out;
     }
-    return structuredClone(this.cache);
+    return this.cache;
   }
+
+  all() { return structuredClone(this.built()); }
 
   // locked settings take the policy's value, and an AI server that is not local is not used when the policy says so
   applyPolicy(all) {
@@ -477,7 +480,9 @@ class Settings {
     if (this.policy.requireLocalLlm && next.llm && !isLocalUrl(next.llm.baseUrl)) throw new Error('the AI server must be on this computer or the local network: managed by your organisation');
   }
 
-  get(key) { return this.all()[key]; }
+  // One setting. Only that one is copied (get() is called from loops: per item in an index pass, per event on the bus), and a plain
+  // value (a string, a number, a flag) is not copied at all.
+  get(key) { const v = this.built()[key]; return v !== null && typeof v === 'object' ? structuredClone(v) : v; }
 
   // Public view: secrets are masked so they never travel to the UI.
   publicView() {

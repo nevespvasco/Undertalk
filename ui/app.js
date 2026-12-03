@@ -1,6 +1,6 @@
 import { S, $, $$, api, t, esc, icon, toast, fail, go, avatar, debounce, menu, menuIsOpen, promptDialog, confirmDialog, PLATFORMS, callLabel, tip, findOnPage } from './lib.js';
 import { logo } from './icons.js';
-import { setLang } from './i18n.js';
+import { loadLang, setLang } from './i18n.js';
 import { events, ApiError } from './api.js';
 import { translateChip, translateMenu } from './translate-chip.js';
 import { startRecording, stopRecording, renderRecbar, syncRec, handleCaptureRequest, takeNotesFor, recordDetected, recEvents, setRecConsent } from './recording.js';
@@ -8,33 +8,7 @@ import { copyNotice, setConsent } from './consent.js';
 import { openPalette } from './palette.js';
 import { watchLists } from './lists.js';
 import { openImport, openExport } from './views/transfer.js';
-import * as home from './views/home.js';
-import * as meetings from './views/meetings.js';
-import * as note from './views/note.js';
-import * as calendar from './views/calendar.js';
-import * as actions from './views/actions.js';
-import * as topics from './views/topics.js';
-import * as glossary from './views/glossary.js';
-import * as dictations from './views/dictations.js';
-import * as briefings from './views/briefings.js';
-import * as people from './views/people.js';
-import * as chat from './views/chat.js';
-import * as integrations from './views/integrations.js';
-import * as settings from './views/settings.js';
-import * as activity from './views/activity.js';
-import * as sources from './views/sources.js';
-import * as access from './views/access.js';
-import * as documents from './views/documents.js';
-import * as inbox from './views/inbox.js';
-import * as promises from './views/promises.js';
-import * as tasks from './views/tasks.js';
 import { loadGrok } from './grok-sheet.js';
-import * as review from './views/review.js';
-import * as wrapup from './views/wrapup.js';
-import * as projects from './views/projects.js';
-import * as ideas from './views/ideas.js';
-import * as rules from './views/rules.js';
-import * as insights from './views/insights.js';
 import { openBrief } from './brief.js';
 import { circleReveal, centreOf, WORKSPACE_MOTION } from './circle-reveal.js';
 import { setupOnFirstRun } from './views/setup.js';
@@ -43,8 +17,9 @@ import { DOORS, door, doorOf, isCurrent } from './nav.js';
 const appEl = $('#app'), sidebar = $('#sidebar'), main = $('#main'), topbar = $('#topbar');
 
 // ---------- data ----------
-export async function refreshCounts() {
-  const [spaces, tags, st] = await Promise.all([api('GET', '/api/spaces'), api('GET', '/api/tags'), api('GET', '/api/state')]);
+// `state`: the state the caller has just fetched (boot does), so it is not fetched twice
+export async function refreshCounts(state = null) {
+  const [spaces, tags, st] = await Promise.all([api('GET', '/api/spaces'), api('GET', '/api/tags'), state || api('GET', '/api/state')]);
   S.spaces = spaces; S.tags = tags; S.state = st;
   renderSidebar();
 }
@@ -80,7 +55,7 @@ async function switchWorkspace(ws, { stay = false, origin } = {}) {
   const changes = S.settings.workspace !== ws;
   const animates = appEl.classList.contains('ws-insights') !== (ws === 'insights');
   const target = ws === 'insights' ? '#/insights' : '#/';
-  const loads = ws === 'insights' ? { name: 'insights', load: insights.preload } : { name: '', load: home.preload };
+  const loads = ws === 'insights' ? { name: 'insights', load: () => loadPage('insights').then((v) => v.preload()) } : { name: '', load: () => loadPage('').then((v) => v.preload()) };
   let data = null;
   // not the circle's time: a page that cannot load in time is drawn inside the circle instead, as before (the bar shows it is busy)
   const busy = setTimeout(() => appEl.classList.add('loading'), 150);
@@ -117,9 +92,41 @@ function setDrawer(open) {
 }
 
 // ---------- routing ----------
-const ROUTES = {
-  '': home, meetings, note, calendar, actions, topics, topic: topics, glossary, term: glossary, dictations, briefings, people, person: people, chat, integrations, settings, activity, sources, access, documents, inbox, promises, tasks, review, wrapup, projects, project: projects, ideas, rules, insights,
+// Pages are loaded when they are first opened: reading all 26 at start was 700 KB of code that the first page never used. The
+// browser keeps what it has loaded, so a page is a request once; the ones people reach first are fetched when the app is idle (below).
+const PAGES = {
+  home: () => import('./views/home.js'),
+  meetings: () => import('./views/meetings.js'),
+  note: () => import('./views/note.js'),
+  calendar: () => import('./views/calendar.js'),
+  actions: () => import('./views/actions.js'),
+  topics: () => import('./views/topics.js'),
+  glossary: () => import('./views/glossary.js'),
+  dictations: () => import('./views/dictations.js'),
+  briefings: () => import('./views/briefings.js'),
+  people: () => import('./views/people.js'),
+  chat: () => import('./views/chat.js'),
+  integrations: () => import('./views/integrations.js'),
+  settings: () => import('./views/settings.js'),
+  activity: () => import('./views/activity.js'),
+  sources: () => import('./views/sources.js'),
+  access: () => import('./views/access.js'),
+  documents: () => import('./views/documents.js'),
+  inbox: () => import('./views/inbox.js'),
+  promises: () => import('./views/promises.js'),
+  tasks: () => import('./views/tasks.js'),
+  review: () => import('./views/review.js'),
+  wrapup: () => import('./views/wrapup.js'),
+  projects: () => import('./views/projects.js'),
+  ideas: () => import('./views/ideas.js'),
+  rules: () => import('./views/rules.js'),
+  insights: () => import('./views/insights.js'),
 };
+const ROUTES = {
+  '': 'home', meetings: 'meetings', note: 'note', calendar: 'calendar', actions: 'actions', topics: 'topics', glossary: 'glossary', dictations: 'dictations', briefings: 'briefings', people: 'people', chat: 'chat', integrations: 'integrations', settings: 'settings', activity: 'activity', sources: 'sources', access: 'access', documents: 'documents', inbox: 'inbox', promises: 'promises', tasks: 'tasks', review: 'review', wrapup: 'wrapup', projects: 'projects', ideas: 'ideas', rules: 'rules', insights: 'insights', topic: 'topics', term: 'glossary', person: 'people', project: 'projects',
+};
+const pageOf = (name) => (Object.hasOwn(ROUTES, name) ? ROUTES[name] : 'home');
+const loadPage = (name) => PAGES[pageOf(name)]();
 // Each page gets a signal that aborts when the next one starts, and alive(): a slow page that comes back after the user has
 // moved on must not draw over the new one (views check alive() after their awaits; route() drops what a stale one throws).
 // Listeners and timers a page adds to document/window go with { signal: S.route.signal }.
@@ -136,7 +143,6 @@ async function route() {
   let name = parts[0] || '';
   if (name === 'space' && parts[1]) { params.set('space', parts[1]); name = 'meetings'; }
   if (name === 'search') { openPalette(params.get('q') || ''); name = ''; }
-  const view = ROUTES[name] || home;
   // what a switch of workspace loaded for this page (used once, and only if it is fresh and is for this very page)
   const prepared = preparedSlot?.name === name && Date.now() - preparedSlot.at < PREPARED_FRESH ? preparedSlot.data : undefined;
   preparedSlot = null;
@@ -150,7 +156,11 @@ async function route() {
   // the next page's buttons (a Briefings "delete" handler once fired on Action items).
   for (const k of ['onclick', 'onchange', 'oninput', 'onsubmit', 'onkeydown', 'ondblclick']) main[k] = null;
   const slow = setTimeout(() => { appEl.classList.add('loading'); main.setAttribute('aria-busy', 'true'); }, 220);
-  try { await view.render(main, { parts, params, name, signal: ac.signal, alive, prepared }); } catch (e) {
+  try {
+    const view = await loadPage(name);
+    if (!alive()) return;   // the person moved on while it loaded
+    await view.render(main, { parts, params, name, signal: ac.signal, alive, prepared });
+  } catch (e) {
     if (!alive() || e?.name === 'AbortError') return;
     if (e instanceof ApiError && e.status === 404) { toast(t('That item no longer exists.'), { error: true }); go('#/'); return; }
     fail(e);
@@ -445,10 +455,11 @@ window.addEventListener('wb:locked', showLock);
 async function boot() {
   try {
     [S.settings, S.state, S.templates, S.models] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/state'), api('GET', '/api/templates'), api('GET', '/api/models')]);
+    await loadLang(S.settings.language).catch(() => {});   // Portuguese strings only for Portuguese (ui/i18n.js)
     S.detector = S.state.detector;
     S.lock = await api('GET', '/api/lock').catch(() => null);
     applyTheme();
-    await refreshCounts();
+    await refreshCounts(S.state);
     syncRec(S.state.recording);
     renderTopbar();
     connectEvents();
@@ -456,10 +467,18 @@ async function boot() {
     if (/^#?\/?$/.test(location.hash) && (inInsights() || S.settings.startPage === 'meetings')) history.replaceState(null, '', inInsights() ? '#/insights' : '#/meetings');   // Insights opens on itself   // no hashchange: route() below reads it
     route().catch(fail);
     void setupOnFirstRun();   // the first launch only, and only if something needs attention
+    prefetchPages();
   } catch (e) {
     if (e instanceof ApiError && e.status === 423) { showLock(); return; }
     main.innerHTML = `<div class="page"><div class="banner warn mt">${icon('alert')}<div class="grow">${esc(e.message)} — ${e instanceof ApiError && e.status === 401 ? t('open the app from its launcher or the printed login URL.') : t('is the server running?')}</div></div></div>`;
   }
 }
+// When the app is idle, fetch the pages people open first, so the first click is not a request. Only a few: each is code the browser parses.
+function prefetchPages() {
+  const run = () => { for (const name of [inInsights() ? '' : 'insights', 'meetings', 'note']) loadPage(name).catch(() => { /* loaded on use, with its error */ }); };
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 }); else setTimeout(run, 2000);
+}
+// The language was changed to Portuguese before its strings were here (Settings): draw again, now translated
+window.addEventListener('wb:lang', () => { renderSidebar(); renderTopbar(); route().catch(fail); });
 Object.assign(window, { wb: { openImport, openExport, openPalette, go, startRec: () => startRecording(null), setWorkspace } });
 boot().catch(fail);

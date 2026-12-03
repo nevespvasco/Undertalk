@@ -454,6 +454,20 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
 
   const { MyAccounts } = require('../connectors/identities');
   const myAccounts = new MyAccounts({ settings, entities: knowledge.entities, ctx: connectorCtx });
+  // What the platform can do (tools found, PipeWire, paste helpers). On Linux that is a few spawned shells, and /api/state asks for it at
+  // every start, every refresh and every model event, so the answer is kept for a minute. The Setup check always looks again (the person
+  // has just installed something) and what it finds replaces the kept answer.
+  const CAPABILITIES_KEEP_MS = 60_000;
+  let capsKept = null, capsAt = 0;
+  const capabilities = (fresh = false) => {
+    if (fresh || !capsKept || Date.now() - capsAt > CAPABILITIES_KEEP_MS) {
+      capsAt = Date.now();
+      const asked = Promise.resolve().then(() => plat.capabilities());
+      asked.catch(() => { if (capsKept === asked) capsKept = null; });
+      capsKept = asked;
+    }
+    return capsKept;
+  };
   const self = {};
   const importer = new Importer(self);
   const integrations = new Integrations({ app: self });
@@ -528,7 +542,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const retentionTimer = detect ? setInterval(sweep, 86400000) : null;
   // a copy of the database every day, once a folder is chosen (and a first one when the app starts, if the last is older than a day)
   const backupNow = () => backupTo(conn, settings.get('backupDir'));
-  const backupIfDue = () => { const dir = settings.get('backupDir'); if (!dir) return; try { const last = listBackups(dir)[0]; if (!last || Date.now() - last.at > 86400000) { backupNow(); bus.publish('backup.done', {}); } } catch (e) { bus.publish('backup.failed', { message: e.message }); } };
+  const backupIfDue = async () => { const dir = settings.get('backupDir'); if (!dir) return; try { const last = listBackups(dir)[0]; if (!last || Date.now() - last.at > 86400000) { await backupNow(); bus.publish('backup.done', {}); } } catch (e) { bus.publish('backup.failed', { message: e.message }); } };
   const backupTimer = detect ? setInterval(backupIfDue, 3600000) : null;
   backupTimer?.unref();
   if (detect) ready.then(() => setTimeout(backupIfDue, 20000).unref()).catch(() => {});
@@ -563,7 +577,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
         } catch { /* nothing answers there */ } finally { clearTimeout(timer); }
         return out;
       };
-      const [caps, perms] = await Promise.all([plat.capabilities(), Promise.resolve().then(() => permissions()).catch(() => ({}))]);
+      const [caps, perms] = await Promise.all([capabilities(true), Promise.resolve().then(() => permissions()).catch(() => ({}))]);
       return buildSetup({
         platform: plat.id, caps, perms, has: (cmd) => which(cmd, process.platform), osRelease: os.release(),
         models: { speech: !!models.resolve(settings.get('asrModel')), vad: models.vadInstalled(), speaker: models.speakerInstalled() && models.segmentationInstalled() },
@@ -571,7 +585,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
       });
     },
     async state() {
-      const caps = await plat.capabilities();
+      const caps = await capabilities();
       const model = models.resolve(settings.get('asrModel'));
       return {
         version, platform: plat.id, capture: plat.capture, capabilities: caps,
