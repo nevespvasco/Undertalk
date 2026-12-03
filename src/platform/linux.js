@@ -16,8 +16,41 @@ const has = async (cmd) => (await run('sh', ['-c', `command -v ${cmd}`])) !== nu
 const STDBUF = ['/usr/bin/stdbuf', '/bin/stdbuf', '/usr/local/bin/stdbuf'].find((p) => fs.existsSync(p)) || null;
 
 // ---- pw-dump parsing (pure, unit-tested against fixtures) ----
+// pw-dump prints more than one JSON array when the graph changes while it runs: the full list, and a short one for each object that
+// went away ([{ "id": 99, "info": null }]), after the list or before it (about 1 dump in 100 with two applications playing).
+// JSON.parse refuses that, and "no answer" made a capture of one application fall back to the whole output. The arrays are read one
+// by one: an object with info null is gone, a later object with the same id replaces an earlier one. Anything that is not arrays
+// of objects still throws, so pwDump() still answers null for output it cannot trust.
+function parseDumpText(text) {
+  try { return JSON.parse(text); } catch (first) {
+    const arrays = [];
+    let depth = 0, start = -1, inString = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inString) { if (c === '\\') i++; else if (c === '"') inString = false; continue; }
+      if (c === '"' && depth > 0) inString = true;
+      else if (c === '[') { if (depth === 0) start = i; depth++; }
+      else if (c === ']') { depth--; if (depth === 0) arrays.push(text.slice(start, i + 1)); else if (depth < 0) throw first; }
+      else if (depth === 0 && !/\s/.test(c)) throw first;   // something that is not an array between or after them
+    }
+    if (depth !== 0 || arrays.length < 2) throw first;
+    const byId = new Map();
+    let anonymous = 0;
+    for (const a of arrays) {
+      const list = JSON.parse(a);
+      if (!Array.isArray(list)) throw first;
+      for (const o of list) {
+        if (!o || typeof o !== 'object') throw first;
+        const key = o.id ?? `?${anonymous++}`;
+        if (o.info === null) byId.delete(key); else byId.set(key, o);
+      }
+    }
+    return [...byId.values()];
+  }
+}
+
 function parsePwDump(json) {
-  const objs = typeof json === 'string' ? JSON.parse(json) : json;
+  const objs = typeof json === 'string' ? parseDumpText(json) : json;
   const out = { defaultSink: null, defaultSource: null, sources: [], sinks: [], inputStreams: [], outputStreams: [] };
   for (const o of objs) {
     if (o.type === 'PipeWire:Interface:Metadata') {

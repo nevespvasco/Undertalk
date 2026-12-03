@@ -17,7 +17,12 @@ const which = (c) => { try { return cp.execFileSync('sh', ['-c', `command -v ${c
 const browser = () => (process.platform !== 'linux' || process.env.WB_SKIP_BROWSER || !which('Xvfb') ? '' : ['brave-browser', 'chromium', 'chromium-browser', 'google-chrome'].map(which).find((p) => p && !fs.realpathSync(p).startsWith('/snap/')) || '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function readPages(cases, { timeoutMs = 45000 } = {}) {
+const TIMEOUT_MESSAGE = 'the browser did not report in time';
+
+// One browser for all the pages. A start that times out (a loaded machine: a starved core took about 45 s, as long as the wait) or hangs
+// is tried again with a fresh browser; anything else is not retried. attempt only changes the display number, so a half-killed first
+// Xvfb is not in the way.
+async function readPagesOnce(cases, { timeoutMs = 45000, attempt = 1 } = {}) {
   const bin = browser();
   if (!bin) throw new Error('no browser');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-pages-'));
@@ -45,7 +50,7 @@ async function readPages(cases, { timeoutMs = 45000 } = {}) {
     r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(html);
   });
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
-  const display = `:${300 + (process.pid % 90)}`;
+  const display = `:${300 + ((process.pid + (attempt - 1) * 13) % 90)}`;
   run('Xvfb', [display, '-screen', '0', '1280x800x24']);
   await waitForDisplay(display);
   const b = cp.spawn(bin, [`--user-data-dir=${path.join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--password-store=basic', ...(process.env.CI ? ['--no-sandbox'] : []), `http://127.0.0.1:${web.address().port}/`], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, DISPLAY: display } });
@@ -54,7 +59,7 @@ async function readPages(cases, { timeoutMs = 45000 } = {}) {
   b.on('exit', (code, sig) => { browserErr += `\n[browser exited: ${code ?? sig}]`; });
   kids.push(b);
   try {
-    return await Promise.race([result, sleep(timeoutMs).then(() => { throw new Error(`the browser did not report in time${browserErr ? `: ${browserErr.trim()}` : ''}`); })]);
+    return await Promise.race([result, sleep(timeoutMs).then(() => { throw Object.assign(new Error(`${TIMEOUT_MESSAGE}${browserErr ? `: ${browserErr.trim()}` : ''}`), { retryable: true }); })]);
   } finally {
     web.close();
     for (const k of kids.reverse()) { try { k.kill('SIGTERM'); } catch { /* gone */ } }
@@ -64,4 +69,13 @@ async function readPages(cases, { timeoutMs = 45000 } = {}) {
   }
 }
 
-module.exports = { readPages, browser };
+// fn(attempt) -> result. Retries only what says it is retryable (a timeout), up to `attempts` tries in all; the last error is the one reported.
+async function withRetry(fn, { attempts = 2 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await fn(attempt); } catch (e) { if (!e?.retryable || attempt >= attempts) throw e; }
+  }
+}
+
+const readPages = (cases, opts = {}) => withRetry((attempt) => readPagesOnce(cases, { ...opts, attempt }), { attempts: opts.attempts });
+
+module.exports = { readPages, readPagesOnce, withRetry, browser, TIMEOUT_MESSAGE };

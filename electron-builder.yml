@@ -26,11 +26,13 @@ asarUnpack:
   # the owned speaker pipeline runs the segmentation model with onnxruntime-node (a .node binding that loads libonnxruntime beside it)
   - "**/node_modules/onnxruntime-node/**"
 # Electron fuses, flipped in the packaged binary right before signing (they cannot be changed by a flag or an environment variable
-# later). runAsNode stays on: the speech and speaker workers are fork()ed with ELECTRON_RUN_AS_NODE=1 (src/asr/engine.js,
-# src/speakers/diarizer.js, src/speakers/owned/index.js). The asar integrity check applies on macOS and Windows; files in
+# later). runAsNode is off: with it on, any local process can run code with the app's identity by setting ELECTRON_RUN_AS_NODE=1. The
+# speech and speaker workers used to be fork()ed that way; they are Electron utility processes now (src/core/worker-process.js, used by
+# src/asr/engine.js, src/speakers/diarizer.js and src/speakers/owned/index.js), and the smoke test of every packaged build checks it
+# (electron/main.js: SMOKE_WORKERS, SMOKE_DIARIZE). Nothing in the app starts its own binary as Node. The asar integrity check applies on macOS and Windows; files in
 # app.asar.unpacked (the native modules above) are allowed by onlyLoadAppFromAsar, which only decides where the app's code comes from.
 electronFuses:
-  runAsNode: true
+  runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
@@ -93,6 +95,9 @@ mac:
     - "!**/test/**"
     - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**"
+    # libonnxruntime.1.31.1.dylib is a byte-identical copy of libonnxruntime.1.dylib (45 MB), the only name the binding loads
+    # (@rpath/libonnxruntime.1.dylib, rpath @loader_path); nothing can ask for the versioned one. scripts/verify-onnx-package.js runs it for real in CI.
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.*.*.*.dylib"
   target: [dmg, zip]
   category: public.app-category.productivity
   icon: build/icon.png
@@ -124,6 +129,9 @@ win:
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**"
     # the Windows installers are built for x64 only (71 MB less); remove this line if an arm64 Windows target is ever added
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+    # DirectML.dll and dxcompiler.dll (36 MB) are loaded only when the DirectML execution provider is created (onnxruntime.dll reaches
+    # DirectML through its delay-load table, and neither is a static import); the speaker segmentation asks for no provider, so it runs on the CPU.
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler}.dll"
   target: [nsis, portable]
   icon: build/icon.png
   extraResources:

@@ -11,6 +11,8 @@
 //                     result {id, text}   resampled {id, pcm}   progress {id, p}   imported {id, segments}   hotwords-set {phrases}
 //                     partial {ch, text, startMs}   (draft words of the utterance in progress; text '' = no draft any more)
 //                     draft-set {id, enabled, ms?, error?}   draft-off {reason}   error {message, id?}
+const parent = require('../core/worker-channel').parentChannel();   // the utilityProcess port inside the app, process.send in a forked process
+const send = (m) => parent.send(m);
 const { wordsOf, confidenceOf, loudestWindow } = require('./segment-info');
 const turns = require('../speakers/turn-split');
 const WINDOW = 512;
@@ -49,7 +51,7 @@ const DRAFT_GRACE_SEC = 3;                // an utterance whose drafting takes l
 const DRAFT_MAX_LOAD = 0.9;
 const DRAFT_MAX_STRIKES = 3;              // that many give-ups in a row switch drafts off for the rest of the recording
 
-function send(m) { process.send(m); }
+
 
 // Samples processed, reported in batches (about one message a second of audio) so the parent knows how far behind it is.
 let unacked = 0;
@@ -368,9 +370,9 @@ async function handle(m) {
 // Messages run one at a time in arrival order (a recognizer rebuild must finish before audio is decoded). A file
 // import is the exception: it runs alongside, so a resample or a config change is not stuck behind it.
 let chain = Promise.resolve();
-process.on('message', (m) => {
+parent.on((m) => {
   const fail = (e) => send({ t: 'error', message: String(e && e.stack || e), id: m && m.id });
   if (m && m.t === 'import') { importJob(m).catch(fail); return; }
   chain = chain.then(() => handle(m)).catch(fail);
 });
-process.on('disconnect', () => process.exit(0));
+parent.onDisconnect(() => process.exit(0));

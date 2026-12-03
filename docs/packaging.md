@@ -57,8 +57,12 @@ validation off for the native speech engine, microphone, audio input, Apple even
   it (`codesign -d --entitlements - Undertalk.app`, then record a meeting and run the owned speaker pipeline) and drop it if
   everything still loads.
 - Electron fuses (`electronFuses` in `electron-builder.yml`) are flipped before signing: no `NODE_OPTIONS`, no `--inspect`, the
-  app only from `app.asar`, asar integrity checked (macOS and Windows). `runAsNode` stays on because the speech and speaker
-  workers run as `ELECTRON_RUN_AS_NODE=1` children; moving them to `utilityProcess` would let it be turned off.
+  app only from `app.asar`, asar integrity checked (macOS and Windows), and `runAsNode` off (any local process could otherwise run code
+  with the app's identity by setting `ELECTRON_RUN_AS_NODE=1`). The speech and speaker workers are Electron utility processes
+  (`src/core/worker-process.js`; named `speech-live`, `speech-dictation`, `speech-batch`, `speakers-diarize`, `speakers-owned` in
+  `app.getAppMetrics()`), not `fork()`ed copies of the app; every packaged build's smoke test checks that (`SMOKE_WORKERS`,
+  `SMOKE_DIARIZE` in `electron/main.js`), and `electron scripts/verify-workers-electron.js` does the same from a source tree.
+  Outside the Electron main process (the tests, `npm run serve`) a worker is still a forked Node process.
 
 ## 3. The Linux sandbox and `--no-sandbox`
 
@@ -123,6 +127,6 @@ onnxruntime binaries, the NVIDIA CUDA / TensorRT providers on Linux (284 MB, nev
 `du -sh dist/linux-unpacked/resources/app.asar.unpacked/node_modules/*` with the last release's assets. A new native dependency or a
 new `asarUnpack` entry should say in its ADR what it adds to each installer.
 
-Still open (needs the real system, see the ADR): the duplicate `libonnxruntime*.dylib` on macOS arm64, `DirectML.dll` /
-`dxcompiler.dll` on Windows, and the second ONNX Runtime that sherpa ships.
-
+Checked for real in CI, on each system, by `scripts/verify-onnx-package.js` against the built app: that onnxruntime-node loads and runs a
+model with what the installer carries (the NVIDIA providers on Linux, the duplicate library on macOS and DirectML on Windows are left out).
+Still open: the second ONNX Runtime that sherpa ships, and Intel Macs, for which onnxruntime-node ships no binary (the check warns).

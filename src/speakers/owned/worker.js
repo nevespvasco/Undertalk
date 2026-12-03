@@ -11,6 +11,8 @@
 //     parent -> worker  finish {samples, numSpeakers, fallbackSpeakers}   (the spool is complete)
 //     worker -> parent  diarized {...} | error {message}
 // Times are seconds of spooled audio (toTimeline maps them to the note).
+const parent = require('../../core/worker-channel').parentChannel();   // the utilityProcess port inside the app, process.send in a forked process
+const send = (m) => parent.send(m);
 const fs = require('node:fs');
 const { Segmenter, LOCAL, FRAMES, frameSamples, RATE, WINDOW } = require('./segmentation');
 const { DiarizationState, runs } = require('./pipeline');
@@ -108,9 +110,9 @@ async function startLive(m) {
           const before = live.state.windows.length;
           await live.state.add(next, { read: live.src.read, segment: (w) => live.segmenter.run(w), embed: live.embed });
           for (const w of live.state.windows.slice(before)) emitOverlaps(w);
-          process.send({ t: 'progress', windows: live.state.windows.length, seconds: (live.state.windows.at(-1)?.start + WINDOW) / RATE });
+          send({ t: 'progress', windows: live.state.windows.length, seconds: (live.state.windows.at(-1)?.start + WINDOW) / RATE });
         }
-      } catch (e) { process.send({ t: 'warning', message: String(e && e.message || e) }); } finally { live.busy = false; }
+      } catch (e) { send({ t: 'warning', message: String(e && e.message || e) }); } finally { live.busy = false; }
     }
     if (live && !live.finishing) live.timer = setTimeout(tick, live.state.pending(live.src.size()).length ? 0 : (m.pollMs || 1000));
   };
@@ -126,7 +128,7 @@ function emitOverlaps(w) {
     if (end - start < 0.5) continue;
     if (live.emitted.some(([s, e]) => start < e && s < end)) { const r = live.emitted.find(([s, e]) => start < e && s < end); r[0] = Math.min(r[0], start); r[1] = Math.max(r[1], end); continue; }
     live.emitted.push([start, end]);
-    process.send({ t: 'overlap', start, end });
+    send({ t: 'overlap', start, end });
   }
 }
 
@@ -148,16 +150,16 @@ async function finishLive(m) {
   return out;
 }
 
-process.on('message', async (m) => {
+parent.on(async (m) => {
   try {
-    if (m.t === 'diarize') process.send({ t: 'diarized', ...(await oneShot(m)) });
+    if (m.t === 'diarize') send({ t: 'diarized', ...(await oneShot(m)) });
     else if (m.t === 'live') { starting = startLive(m).catch((e) => { startError = e; throw e; }); await starting; }
     else if (m.t === 'finish') {
       if (!live && starting) await starting.catch(() => {}); // Stop came while the models were still loading
       if (!live) throw startError || new Error('not following a recording');
-      process.send({ t: 'diarized', ...(await finishLive(m)) });
+      send({ t: 'diarized', ...(await finishLive(m)) });
     }
     else throw new Error(`unknown message ${m.t}`);
-  } catch (e) { process.send({ t: 'error', message: String(e && e.stack || e) }); }
+  } catch (e) { send({ t: 'error', message: String(e && e.stack || e) }); }
 });
-process.on('disconnect', () => process.exit(0));
+parent.onDisconnect(() => process.exit(0));

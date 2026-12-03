@@ -20,7 +20,7 @@ src/brain/task-links.js the same task from two sources shown once: issue referen
 src/graph/              people as entities: identities (e-mail, voice, name), merge proposals, reversible merges, mentions (also Slack and GitHub accounts, and which accounts are the user's own: `src/connectors/identities.js`)
 src/access/             the grant rule over one source row (`grants.js`) and the Access module every path asks (`index.js`): may this meeting, item or source be read, shown to the AI server in use, served over MCP, exported or acted on (docs/adr/0002-access-grants.md, docs/adr/0028-access-module.md)
 src/audit/              the AI-run ledger: every AI call, and whether it left this computer (never the text)
-src/asr/                model catalog/installer, ASR worker process (VAD + recognizer + voice embeddings + optional streaming drafts)
+src/asr/                model catalog/installer, ASR worker process (VAD + recognizer + voice embeddings + optional streaming drafts); the live worker is unloaded after 10 idle minutes and warmed when a call is detected (docs/adr/0036-unload-idle-speech-worker.md)
 src/recording/          recording manager (channels, timeline, echo removal, speaker labels), audio import
 src/speakers/           online voice clustering, cluster merging, voice profiles, after-recording refinement (pitch + timbre, refine.js)
 src/audio/features.js   acoustic voice features: pitch, MFCC timbre, brightness

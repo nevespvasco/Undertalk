@@ -93,11 +93,12 @@ test('setIdle: each engine has its own idle limits; 0 means never; it applies to
   a.setIdle('dictation', 0);
   assert.equal(a.idleMs.dictation, 0);
   assert.notEqual(b.idleMs.dictation, 0, 'another engine is not touched');
-  a.setIdle('live', 5);     // the live worker is never stopped for being idle
+  a.setIdle('live', 5);     // the live worker has a limit too (test/asr-live-idle.test.js); it is never stopped during a recording
   a.setIdle('dictation', -1);
   a.setIdle('dictation', NaN);
   assert.equal(a.idleMs.dictation, 0, 'nonsense is ignored');
-  assert.equal('live' in a.idleMs, false);
+  assert.equal(a.idleMs.live, 5);
+  assert.equal(b.idleMs.live > 5, true, 'another engine is not touched');
   // a running dictation worker with a short limit gives its memory back; with 0 it stays
   const engine = new AsrEngine({ pools: 'split', cpus: 32, idleMs: { batch: 0, dictation: 0 } });
   spy(engine);
