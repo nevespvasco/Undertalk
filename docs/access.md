@@ -144,6 +144,22 @@ Meetings kept only on this computer are never written to Notion, even if you app
 your own Slack app's bot. It never contains the transcript, and a meeting kept only on this computer is never posted, even if you approve.
 A project can ask for this proposal after each meeting is enhanced; it still waits for you.
 
+## Sending work to Grok
+
+Off until you switch it on in Integrations (an xAI API key, or the AI key when the AI server is already xAI). A task, an action item or a
+typed request is sent only when you press **Send** on the exact text shown (`docs/adr/0033-grok-agent.md`); nothing starts one by itself.
+
+- **What may go.** It is judged as for any remote AI server, whatever the AI server in Settings is: a task or action item from a meeting
+  or source you keep on this computer is refused and the sheet says so, even when your AI server is also on this computer. A source set
+  to *ask each time* is asked by that sheet. A task you typed is your own words. The meeting summary goes only when you tick it.
+- **Checked again** when the run starts, and the text must still be the one you saw, or nothing is sent.
+- **Placeholders.** With "hide emails, phone numbers and keys" on (the default) they are replaced before sending and put back in the answer.
+- **Grok can only suggest** a task, a reminder or "this task is done". Each waits in the Inbox, marked *Proposed by Grok*, with its exact
+  words, under the same limits as an MCP program (20 an hour, 30 waiting). It cannot read any other note or meeting.
+- **Recorded.** The access log has one entry per run (the kind of item and the run id, never the words). The run keeps what was sent,
+  the answer, its sources and the cost xAI reports.
+- **Not tried against the real xAI service**, only against a simulated one.
+
 ## Other services
 
 The same five choices apply to Slack, GitHub, Discord, Telegram, Notion, Linear, folders and vaults, the calendar (*everything* or *only when

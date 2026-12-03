@@ -1,6 +1,7 @@
 // Every action item across meetings: filter by status/owner, group by owner or meeting, send to Linear.
 import { S, $, $$, api, t, esc, icon, fail, done, toast, debounce, groupBy, empty, avatar, menu, fmtDate } from '../lib.js';
 import { offerUndo } from '../task-chips.js';
+import { loadGrok, grokOn, grokRunsMap, grokRunHtml, grokClick, openGrokSheet } from '../grok-sheet.js';
 
 let st = { status: 'open', group: 'meeting', q: '' };
 
@@ -12,11 +13,12 @@ export async function render(main) {
       <div class="seg-ctl" role="tablist">${[['open', t('Open')], ['done', t('Done')], ['all', t('All')]].map(([v, l]) => `<button type="button" role="tab" data-st="${v}" aria-selected="${st.status === v}">${l}</button>`).join('')}</div>
       <button class="btn sm" data-act="group">${icon('layers', 'sm')} ${st.group === 'owner' ? t('By owner') : st.group === 'due' ? t('By due date') : t('By meeting')}</button>
     </div><div id="a-list"></div></div>`;
-  let rows = [];
+  let rows = [], runs = new Map();
   const load = async () => {
     const p = new URLSearchParams({ limit: '1000' });
     if (st.status !== 'all') p.set('done', st.status === 'done' ? '1' : '0');
     rows = await api('GET', `/api/actions?${p}`);
+    await loadGrok(); runs = await grokRunsMap('action');   // empty while Grok is off
     draw();
   };
   const draw = () => {
@@ -30,11 +32,14 @@ export async function render(main) {
       const linearable = g.items.some((a) => !a.done && !a.extUrl) && S.integrations?.linear?.configured && st.group === 'meeting';
       return `<div class="datagroup"><h4 class="row between"><span class="row" style="gap:8px">${head} <span class="faint">${g.items.length}</span></span>${linearable ? `<button class="btn xs ghost" data-linear="${g.key}">${icon('checksq', 'sm')} ${t('Send open items to Linear')}</button>` : ''}</h4>
         <div class="list">${g.items.map((a) => `<div class="li act-item ${a.done ? 'done' : ''}" data-aid="${a.id}"><input type="checkbox" class="cbx" ${a.done ? 'checked' : ''} aria-label="${t('Done')}">
-          <div class="main-t"><div class="t" style="white-space:normal">${esc(a.text)}</div><div class="s">${[`${icon('user', 'sm')} ${a.owner ? esc(a.owner) : `<span class="faint">${t('Unassigned')}</span>`}`, a.due ? `${icon('calendar', 'sm')} ${esc(a.due)}` : '', st.group !== 'meeting' ? `<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a>` : ''].filter(Boolean).join(' · ')}</div></div>
-          <div class="side">${a.extUrl ? `<a class="badge accent" href="${esc(a.extUrl)}" target="_blank" rel="noopener noreferrer">${esc(a.extId || 'Linear')}</a>` : ''}<button class="btn ghost icon xs" data-del="${a.id}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`).join('')}</div></div>`;
+          <div class="main-t"><div class="t" style="white-space:normal">${esc(a.text)}</div>${runs.get(a.id) ? grokRunHtml(runs.get(a.id)) : ''}<div class="s">${[`${icon('user', 'sm')} ${a.owner ? esc(a.owner) : `<span class="faint">${t('Unassigned')}</span>`}`, a.due ? `${icon('calendar', 'sm')} ${esc(a.due)}` : '', st.group !== 'meeting' ? `<a href="#/note/${a.noteId}">${esc(a.noteTitle || t('Untitled meeting'))}</a>` : ''].filter(Boolean).join(' · ')}</div></div>
+          <div class="side">${a.extUrl ? `<a class="badge accent" href="${esc(a.extUrl)}" target="_blank" rel="noopener noreferrer">${esc(a.extId || 'Linear')}</a>` : ''}${grokOn() ? `<button class="btn ghost icon xs" data-grok-a="${a.id}" title="${esc(t('Ask Grok to help with this'))}" aria-label="${esc(t('Ask Grok to help with this'))}">${icon('sparkles', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-del="${a.id}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`).join('')}</div></div>`;
     }).join('');
   };
   main.onclick = async (e) => {
+    if (await grokClick(e)) return;
+    const gk = e.target.closest('[data-grok-a]');
+    if (gk) { if (await openGrokSheet({ kind: 'action', ref: gk.dataset.grokA })) load().catch(fail); return; }
     const s = e.target.closest('[data-st]');
     if (s) { st.status = s.dataset.st; $$('[data-st]', main).forEach((b) => b.setAttribute('aria-selected', String(b === s))); return load().catch(fail); }
     const g = e.target.closest('[data-act="group"]');
@@ -52,4 +57,5 @@ export async function render(main) {
   $('#a-q', main).addEventListener('input', debounce((e) => { st.q = e.target.value.trim(); draw(); }, 150));
   if (!S.integrations) S.integrations = await api('GET', '/api/integrations').catch(() => null);
   await load();
+  window.addEventListener('wb:event', (e) => { if (e.detail?.type === 'agent.changed' && S.view.name === 'actions') load().catch(() => {}); }, { signal: S.route.signal });
 }

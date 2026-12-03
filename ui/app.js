@@ -28,6 +28,7 @@ import * as documents from './views/documents.js';
 import * as inbox from './views/inbox.js';
 import * as promises from './views/promises.js';
 import * as tasks from './views/tasks.js';
+import { loadGrok } from './grok-sheet.js';
 import * as review from './views/review.js';
 import * as wrapup from './views/wrapup.js';
 import * as projects from './views/projects.js';
@@ -305,7 +306,7 @@ function connectEvents() {
   const viewEvent = (type, data) => window.dispatchEvent(new CustomEvent('wb:event', { detail: { type, data } }));
   events({
     '*': (type, data) => viewEvent(type, data),
-    open: async () => { try { syncRec(await api('GET', '/api/recording')); S.detector = await api('GET', '/api/detector'); S.dictation = (await api('GET', '/api/dictation').catch(() => null))?.state; renderTopbar(); } catch { /* server restarting */ } },
+    open: async () => { loadGrok(); try { syncRec(await api('GET', '/api/recording')); S.detector = await api('GET', '/api/detector'); S.dictation = (await api('GET', '/api/dictation').catch(() => null))?.state; renderTopbar(); } catch { /* server restarting */ } },
     ...recEvents({ renderTopbar }),
     'note.created': bump, 'note.deleted': (d) => { bump(); if (S.view.name === 'note' && S.view.parts[1] === d.id) go('#/'); },
     'knowledge.changed': bump, 'dictations.changed': bump, 'note.insights': bump, 'sources.changed': bump, 'people.changed': bump, 'assertions.changed': bump, 'reminders.changed': bump,
@@ -359,7 +360,7 @@ function connectEvents() {
     // an idea said out loud (the second dictation key): shown with Undo, which removes it again
     'dictation.idea': (d) => { toast(`💡 ${d.text}`, { ok: true, timeout: 8000, actions: [{ label: t('Undo'), run: () => api('DELETE', `/api/ideas/${d.id}`).then(() => toast(t('Idea removed'), { ok: true })).catch(fail) }, { label: t('Open'), run: () => go('#/ideas') }] }); },
     'dictation.result': (d) => { if (d.text) toast(`🎙 ${d.text}`, { timeout: 4000, actions: d.id ? [{ label: t('Open'), run: () => go(`#/dictations?focus=${d.id}`) }] : [] }); },
-    settings: async () => { S.settings = await api('GET', '/api/settings'); applyTheme(); renderSidebar(); renderTopbar(); renderRecbar(); },
+    settings: async () => { S.settings = await api('GET', '/api/settings'); loadGrok(); applyTheme(); renderSidebar(); renderTopbar(); renderRecbar(); },
   });
 }
 

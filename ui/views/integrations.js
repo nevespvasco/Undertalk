@@ -17,6 +17,8 @@ export async function render(main, { alive = () => true } = {}) {
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   S.integrations = ints;
   const s = S.settings;
+  const gk = await api('GET', '/api/grok').catch(() => ({ enabled: false, configured: false, keyFrom: '', model: 'grok-4.7' }));
+  if (!alive()) return;
   const g = ints.google;
   const items = [
       item('calendar', 'google', '#4285f4', 'calendar', 'Google Calendar', g.connected ? `${t('Connected')} · ${g.email || ''}` : t('See meetings, get reminded, recognise and record them'), g.connected, `
@@ -85,6 +87,17 @@ export async function render(main, { alive = () => true } = {}) {
       item('automation', 'webhook', '#0ea5e9', 'webhook', t('Webhooks'), t('Send meetings anywhere: Zapier, Make, n8n, Slack, your own server'), ints.webhooks.length > 0, `
         <div class="stack tight">${ints.webhooks.map((w) => `<div class="row card" style="padding:10px 12px"><div class="grow"><div class="strong ellipsis">${esc(w.name)}</div><div class="xsmall muted ellipsis">${esc(w.url)}</div></div>${switchEl('', w.auto, t('Send automatically')).replace('id=""', `data-hook-auto="${w.id}"`)}<button class="btn ghost xs" data-hook-test="${w.id}">${t('Test')}</button><button class="btn ghost icon xs" data-hook-del="${w.id}" aria-label="${t('Remove')}">${icon('trash', 'sm')}</button></div>`).join('')}</div>
         <div class="row"><button class="btn" data-act="hook-add">${icon('plus', 'sm')} ${t('Add webhook')}</button></div>`, { about: t('Each POST carries the meeting as JSON (summary, notes, action items, topics, transcript, Markdown). With a secret, it is signed in X-Undertalk-Signature (HMAC-SHA256).') }),
+
+      item('automation', 'grok', '#111', 'sparkles', 'Grok', gk.configured ? `${t('On')} · ${gk.model}` : gk.enabled ? t('Add an xAI API key') : t('Hand a task to Grok and get its answer back'), gk.configured, `
+        ${howto(`<ol class="steps"><li>${t('Create an API key at')} <a href="https://console.x.ai" target="_blank" rel="noopener noreferrer">console.x.ai</a>.</li><li>${t('Paste it here, switch Grok on and press Save & test.')}</li><li>${t('Then use the sparkle button on a task or action item. You always see the exact text before anything is sent.')}</li></ol>`, gk.configured)}
+        ${gk.keyFrom === 'llm' ? `<div class="banner small">${icon('info')}<div class="grow">${t('Using the xAI key from your AI settings. Paste another one below to use a separate key.')}</div></div>` : ''}
+        ${field('gk-key', t('xAI API key'), `<input id="gk-key" type="password" value="${s.grok.apiKey ? MASK : ''}" placeholder="xai-…" autocomplete="off">`)}
+        ${field('gk-model', t('Model'), `<input id="gk-model" value="${esc(s.grok.model)}" placeholder="grok-4.7" autocomplete="off" spellcheck="false">`)}
+        <label class="row between"><span class="small">${t('Switch Grok on')}</span>${switchEl('gk-on', s.grok.enabled)}</label>
+        <label class="row between"><span class="small">${t('Let Grok search the web')}</span>${switchEl('gk-web', s.grok.webSearch)}</label>
+        <label class="row between"><span class="small">${t('Let Grok search X')}</span>${switchEl('gk-x', s.grok.xSearch)}</label>
+        ${field('gk-turns', t('Most rounds per request'), `<input id="gk-turns" inputmode="numeric" maxlength="2" value="${s.grok.maxTurns}" autocomplete="off">`, t('Each round is a request to xAI that is paid for. 1 to 10.'))}
+        <div class="row"><button class="btn primary" data-act="gk-save">${t('Save & test')}</button><span class="small" id="gk-status"></span></div>`, { about: t('Nothing is sent until you press Send on the exact text shown. What Grok suggests (a task, a reminder, “this is already done”) waits in your Inbox until you approve it. Text from a source you keep on this computer is never sent.') }),
 
       ...tsrc.map((x) => transcriptItem(x, s)).filter(Boolean),
 
@@ -282,6 +295,12 @@ function bind(main, ints) {
         if (!S.settings.linear.teamId && r.teams.length === 1) await save({ linear: { teamId: r.teams[0].id, teamName: r.teams[0].name } });
         setTimeout(() => redraw(), 900);
       } else if (a === 'l-remove') { await save({ linear: { apiKey: '', teamId: '', teamName: '' } }); redraw(); }
+      else if (a === 'gk-save') {
+        await save({ grok: { apiKey: $('#gk-key').value.trim(), model: $('#gk-model').value.trim(), maxTurns: Number($('#gk-turns').value) || 6, enabled: $('#gk-on').checked, webSearch: $('#gk-web').checked, xSearch: $('#gk-x').checked } });
+        const r = await api('POST', '/api/grok/test');
+        status('#gk-status', true, r.model);
+        setTimeout(() => redraw(), 900);
+      }
       else if (a === 'd-save') {
         await save({ discord: { token: $('#d-token').value.trim(), userId: $('#d-user').value.trim(), channelId: $('#d-channel').value.trim(), enabled: $('#d-on').checked } });
         $('#d-status').textContent = t('Joining your call for a few seconds — say something…');
@@ -336,7 +355,7 @@ function bind(main, ints) {
       else if (a === 'import-files') await openImport();
     } catch (err) {
       fail(err); b.disabled = false;
-      const map = { 'n-save': '#n-status', 'l-save': '#l-status', 'o-save': '#o-status', 'g-connect': '#g-status', 'd-save': '#d-status', 'r-save': '#r-status', 'r-auth': '#r-status' };
+      const map = { 'n-save': '#n-status', 'l-save': '#l-status', 'o-save': '#o-status', 'g-connect': '#g-status', 'd-save': '#d-status', 'r-save': '#r-status', 'r-auth': '#r-status', 'gk-save': '#gk-status' };
       if (map[a]) status(map[a], false, err.message);
     }
   };
@@ -344,6 +363,7 @@ function bind(main, ints) {
     try {
       if (e.target.dataset.gcal !== undefined) { const sel = $$('[data-gcal]', main).filter((x) => x.checked).map((x) => x.dataset.gcal); await api('PUT', '/api/google/calendars', { selected: sel }); S.settings = await api('GET', '/api/settings'); done(); }
       else if (e.target.id === 'g-detail') { await save({ google: { calendarDetail: e.target.value } }); await api('GET', '/api/calendar/events?refresh=1').catch(() => {}); done(); }
+      else if (['gk-on', 'gk-web', 'gk-x'].includes(e.target.id)) { await save({ grok: { enabled: $('#gk-on').checked, webSearch: $('#gk-web').checked, xSearch: $('#gk-x').checked } }); done(); }
       else if (e.target.id === 'n-auto') { await save({ notion: { autoExport: e.target.checked } }); done(); }
       else if (e.target.id === 'l-team') { const o = e.target.selectedOptions[0]; await save({ linear: { teamId: e.target.value, teamName: o?.dataset.name || '' } }); done(); }
       else if (e.target.dataset.hookAuto) { await save({ webhooks: S.settings.webhooks.map((w) => (w.id === e.target.dataset.hookAuto ? { ...w, auto: e.target.checked } : w)) }); done(); }

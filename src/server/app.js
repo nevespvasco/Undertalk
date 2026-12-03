@@ -89,6 +89,8 @@ const ocrTools = require('../importers/ocr');
 const { Actions, HANDLERS: ACTION_HANDLERS } = require('../brain/actions');
 const { HANDLERS: LOCAL_HANDLERS } = require('../brain/actions-local');
 const { McpProposals } = require('../brain/mcp-proposals');
+const { AgentRuns } = require('../agents/runs');
+const { GrokService } = require('../agents/service');
 const { backupTo, list: listBackups } = require('../core/backup');
 const gh = require('../connectors/github'), slackSvc = require('../connectors/slack'), discordSvc = require('../connectors/discord'), gmailSvc = require('../connectors/gmail'), pollSvc = require('../connectors/poll');
 const { ItemStore } = require('../items/store');
@@ -375,6 +377,11 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   const actions = new Actions({ db: conn, bus, handlers: ALL_HANDLERS, access, onRun: ({ kind, args, ok, error, detail }) => accessLog.add({ sourceId: args?.sourceId || null, op: 'action.run', detail: `${kind} ${ok ? 'done' : `failed: ${String(error).slice(0, 100)}`}${ok && detail ? `: ${detail}` : ''}` }),
     deps: { settings, items, tasks, reminders, notes, assertions, projects, memo: indexMemo, shareable: (noteId) => access.may('export', 'note', noteId), rescan: (sourceId) => sources.enqueueSync(sourceId), get googleAccounts() { return googleAccounts; }, fetchImpl: connectorOptions.fetchImpl, bases: connectorOptions.bases || {}, get integrations() { return integrations; } } });
   actions.recoverInterrupted();   // nothing runs yet: what is still 'running' was cut off by a quit or a crash
+  // Work handed to Grok (docs/adr/0033-grok-agent.md). A run cut off by a quit is marked failed before the job queue starts again, so the
+  // text is never sent a second time without a new click. Its suggestions come back as proposals (origin "grok"), like those of an MCP client.
+  const agentRuns = new AgentRuns(conn, { bus });
+  agentRuns.recoverInterrupted();
+  const grok = new GrokService({ settings, runs: agentRuns, runner, tasks, knowledge, notes, access, accessLog, actions, fetchImpl: connectorOptions.grok?.fetchImpl, url: connectorOptions.grok?.url });
   const timeline = new Timeline({ db: conn, notes, entities: knowledge.entities, items, projects, index: chunkIndex, allow: () => true, access });
   const rules = new Rules({ db: conn, assertions, actions, reminders, notes, bus });
   rules.attach();
@@ -536,7 +543,7 @@ function createApp({ connectorOptions = {}, dataDir, platform, modelsDir, clipbo
   bus.subscribe((e) => { if (detect && e.type === 'settings' && e.data.keys.includes('discord')) warmDiscord(); });
 
   const app = Object.assign(self, {
-    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, access, mayShare: (kind, id) => access.may('ai.remote', kind, id), assertions, tasks, asks, reminders, mcpProposals, briefs, webResearch, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
+    version, dataDir, importer, integrations, google, googleAccounts, bus, db: conn, jobs, runner, backupNow, listBackups: () => listBackups(settings.get('backupDir')), items, sources, aiRuns, accessLog, accessCenter, indexMemo, liveSearch, timeline, chunkIndex, access, mayShare: (kind, id) => access.may('ai.remote', kind, id), assertions, tasks, asks, reminders, mcpProposals, agentRuns, grok, briefs, webResearch, days, digest, inbox, actions, reviews, supersession, projects, projectSuggestions, projectPages, ideas, rules, lock, myAccounts, entities: knowledge.entities, notes, speakers, evidence, semantic, settings, templates, models, textModels, textRuntime, engine, platform: plat, llm, scheduler, ai, translator, briefings, assistant, recording, calendar, detector, dictation, dictationHistory, dictationFixes, account,
     knowledge, analyze, openExternal, renderPdf, discord, discordRpc, discordRpcSource, meet, benchmark, speechAdvice: advice, llmAdvice: refreshLlmAdvice,
     ready,                       // resolves when the secrets are opened: await it before anything reads an API key
     settled: Promise.resolve(),  // after close(): resolves once the last sealed write is on disk
