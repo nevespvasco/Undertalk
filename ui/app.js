@@ -36,6 +36,7 @@ import * as ideas from './views/ideas.js';
 import * as rules from './views/rules.js';
 import * as insights from './views/insights.js';
 import { openBrief } from './brief.js';
+import { circleReveal, centreOf } from './circle-reveal.js';
 import { setupOnFirstRun } from './views/setup.js';
 import { DOORS, door, doorOf, isCurrent } from './nav.js';
 
@@ -61,10 +62,20 @@ export function applyTheme() {
 // Studio: the four doors, for recording, importing, setting up and writing. Insights: no side menu, one clean page of search,
 // widgets and Ask. The same pages open in both; only the frame around them changes.
 const inInsights = () => S.settings?.workspace === 'insights';
-export async function setWorkspace(ws, { stay = false } = {}) {
+// The new frame grows from where it was asked for (origin: the control clicked; none for a keyboard command) as a circle.
+// Saved first, outside the transition, so the screen is never held while the setting is written.
+export async function setWorkspace(ws, { stay = false, origin } = {}) {
   if (S.settings.workspace !== ws) S.settings = await api('PUT', '/api/settings', { workspace: ws });
-  applyTheme(); renderTopbar();
-  if (!stay) go(ws === 'insights' ? '#/insights' : '#/');
+  const showsInsights = appEl.classList.contains('ws-insights');
+  const swap = async () => {
+    applyTheme(); renderTopbar();
+    if (stay) return;
+    const h = ws === 'insights' ? '#/insights' : '#/';
+    if (location.hash === h) { await route(); return; }
+    history.pushState(null, '', h);   // like go(), but no hashchange: the page is drawn here, inside the circle, once
+    await Promise.race([route(), new Promise((r) => setTimeout(r, 300))]);   // a slow page fills in after the circle, not before
+  };
+  if (showsInsights === (ws === 'insights')) await swap(); else await circleReveal(origin || centreOf(null), swap);
 }
 
 // ---------- drawer (phone/tablet sidebar) ----------
@@ -162,8 +173,8 @@ export function renderSidebar() {
       <span class="rail-spacer"></span>
       <button class="door ws-door" data-act="ws-insights" title="${esc(t('Switch to Insights: search, widgets and Ask on one clean page'))}">${icon('graph')}<span>${t('Insights')}</span></button>
       <button class="door rec-door${rec ? ' live' : ''}" data-act="${rec ? 'rec-open' : 'record'}" title="${esc(rec ? t('Go to the meeting being recorded') : t('Start recording a meeting'))}"><span class="rec-bubble">${rec ? '<span class="dot-rec"></span>' : icon('mic')}</span><span>${rec ? t('Recording') : t('Record')}</span></button>
-      <button class="door rail-small" data-act="collapse" aria-pressed="${!collapsed}" title="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}" aria-label="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}">${icon('sidebar')}</button>
       <button class="rail-user" data-act="account-menu" aria-haspopup="menu" title="${esc(name)}" aria-label="${esc(name)}">${avatar(name)}</button>
+      <button class="door rail-small" data-act="collapse" aria-pressed="${!collapsed}" title="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}" aria-label="${esc(collapsed ? t('Show the side panel') : t('Hide the side panel'))}">${icon('sidebar')}</button>
     </nav>
     <div class="door-panel">
       <div class="door-head"><h2>${esc(t(open.label))} ${tip(esc(t(open.hint)))}</h2></div>
@@ -195,7 +206,7 @@ sidebar.addEventListener('click', async (e) => {
     else if (a === 'side-toggle') { const k = e.target.closest('[data-group]').dataset.group; try { localStorage.setItem(`wb.side.${k}`, sideClosed(k) ? '1' : '0'); } catch { /* remembered for this view only */ } renderSidebar(); }
     else if (a === 'side-all') { const k = e.target.closest('[data-group]').dataset.group; if (!sideAll.delete(k)) sideAll.add(k); renderSidebar(); if (sideAll.has(k)) sidebar.querySelector(`[data-group="${k}"] .side-list`)?.scrollIntoView({ block: 'nearest' }); }
     else if (a === 'record') void startRecording(null);   // startRecording reports its own errors
-    else if (a === 'ws-insights') await setWorkspace('insights');
+    else if (a === 'ws-insights') await setWorkspace('insights', { origin: centreOf(e.target.closest('[data-act]')) });
     else if (a === 'search-settings') openPalette('', { kind: 'settings' });
     else if (a === 'rec-open') go(`#/note/${S.rec.noteId}`);
     else if (a === 'collapse') { S.settings = await api('PUT', '/api/settings', { sidebarCollapsed: !S.settings.sidebarCollapsed }); applyTheme(); }
@@ -221,7 +232,7 @@ sidebar.addEventListener('contextmenu', (e) => {
 const liveInds = (rec, det) => `${S.dictation === 'listening' ? `<button class="live-ind" data-top="dictation" title="${t('Dictation is listening. Click to stop.')}"><span class="dot-rec"></span><span class="t">${t('Dictating')}</span></button>` : ''}
     ${rec ? `<button class="live-ind" data-top="live"><span class="dot-rec"></span><span class="t">${t('Recording')}</span></button>` : det ? `<button class="live-ind detected" data-top="detected" aria-label="${esc(`${callLabel(S.detector) || t('Meeting')} · ${t('live')} — ${t('Take notes')}`)}">${icon('video', 'sm')}<span class="t">${esc(callLabel(S.detector) || t('Meeting'))} · ${t('live')}</span></button>` : ''}`;
 // Insights' top bar: a few quiet places on the left, search and the way back to Studio on the right
-const INSIGHT_TABS = [['#/insights', 'Insights', 'graph', ['insights']], ['#/meetings', 'Meetings', 'video', ['meetings', 'note']], ['#/people', 'People', 'users', ['people', 'person']], ['#/topics', 'Topics', 'hash', ['topics', 'topic']], ['#/chat', 'Ask AI', 'sparkles', ['chat']]];
+const INSIGHT_TABS = [['#/insights', 'Insights', 'graph', ['insights']], ['#/meetings', 'Meetings', 'video', ['meetings', 'note']], ['#/people', 'People', 'users', ['people', 'person']], ['#/topics', 'Topics', 'hash', ['topics', 'topic']]];
 export function renderTopbar() {
   const rec = S.rec.active;
   const det = S.detector?.active && !rec;
@@ -257,7 +268,7 @@ topbar.addEventListener('click', async (e) => {
     translateMenu(e.target.closest('[data-top]'), { noteId: noteId && !(S.rec.active && S.rec.noteId === noteId) ? noteId : undefined }).catch(fail);
   }
   else if (a === 'record') void startRecording(null);
-  else if (a === 'studio') setWorkspace('studio').catch(fail);
+  else if (a === 'studio') setWorkspace('studio', { origin: centreOf(e.target.closest('[data-top]')) }).catch(fail);
   else if (a === 'live') go(`#/note/${S.rec.noteId}`);
   else if (a === 'detected') recordDetected(S.detector).catch(fail);
 });

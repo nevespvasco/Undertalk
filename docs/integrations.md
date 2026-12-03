@@ -14,6 +14,20 @@ How to connect Undertalk to calendars and other tools.
   - **Ideas** (off by default; switch on "Write my ideas into the vault" and choose a folder): one note per idea with `created`, `origin`, `status`, `projects`, `topics` and `people` as links, its source link and "Came up before". Export one, some or all from Library > Ideas; a re-export updates the same note and keeps what you wrote below `<!-- undertalk:end -->`. An idea from a source you keep on this computer is not written until that source allows export. "Keep my ideas up to date" writes only your own (typed or spoken) ideas by itself.
 - **Webhooks**: Integrations → Webhooks → *Add webhook*: a name, the URL, an optional secret, and *Send automatically* (after a meeting is enhanced). Each POST carries JSON, signed when there is a secret. What a receiver gets is below.
 
+## Action items as tasks
+
+On the Action items page (and on a meeting's action list) **Send to…** puts the open action items into the task tool you use, one task each. It only ever happens on your click, and an item that was sent shows where it went and is not sent again.
+
+| Tool | What it does | Where it goes |
+|---|---|---|
+| Linear | One issue per item, the owner matched to a Linear user, the due date kept | The team chosen in Integrations → Linear |
+| GitHub | One issue per item, with the meeting, owner and due date in its text | The repository chosen in *Where tasks go* (needs a token that may create issues there) |
+| Notion | One row per item. The title always; the due date and owner only where you named a property of that kind. The status is the database's own default | The database chosen in *Where tasks go* |
+| Obsidian | `- [ ] task (owner) 📅 date` lines under the meeting's heading in one note. Nothing already in the note is changed | `Meetings/Tasks.md`, or the note chosen in *Where tasks go* |
+| Webhook | One signed `actions.exported` post with every item (below) | The webhook you pick, or the only one |
+
+A meeting that comes from a source you keep on this computer is not sent anywhere (docs/access.md). Decision: [ADR 0031](adr/0031-action-item-targets.md).
+
 All tokens and secrets stay in the local database and are never sent to the UI.
 
 ## Receiving webhooks
@@ -62,5 +76,6 @@ The body carries no timestamp or nonce, so the signature does not protect agains
   ```
 
   Times are milliseconds since 1970. `markdown` is the whole meeting as one Markdown document (summary, notes, action items, topics, transcript).
+- `actions.exported`: you sent a meeting's open action items to this webhook (Action items → Send to…): `{ "event": "actions.exported", "meeting": { "id", "title" }, "items": [{ "id", "text", "owner", "due" }] }`; `due` is `YYYY-MM-DD` or empty.
 - `promise.accepted`: you approved sending a promise to this webhook (Promises → send to *A webhook*): `{ "event": "promise.accepted", "kind", "text", "owner", "to", "due", "dueAt", "quote", "meeting" }`, where `meeting` is the meeting's title.
 - `test`: the *Test* button: `{ "event": "test", "sentAt": "<ISO date>" }`.

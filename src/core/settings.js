@@ -151,10 +151,10 @@ const DEFAULTS = {
   microsoft: { clientId: '', tenant: 'organizations', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   googleMeet: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
   zoom: { clientId: '', clientSecret: '', refreshToken: '', accessToken: '', expiresAt: 0 },
-  notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false },
+  notion: { token: '', parentId: '', parentKind: 'page', parentTitle: '', autoExport: false, tasksDb: '', tasksDbTitle: '', tasksMap: {} },   // tasksDb: the database action items are sent to; tasksMap: { due, owner } property names (src/integrations/task-targets.js)
   linear: { apiKey: '', teamId: '', teamName: '' },
-  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
-  github: { token: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
+  obsidian: { vaultPath: '', folder: 'Meetings', transcript: true, autoExport: false, ideasExport: false, ideasFolder: '', ideasAuto: false, tasksNote: '' },   // ideas: written to the vault only when switched on AND a folder is chosen; ideasAuto keeps your own ideas up to date (docs/adr/0016-ideas-to-obsidian.md)
+  github: { token: '', tasksRepo: '' },        // a personal access token (read-only: repository metadata, issues and pull requests): src/connectors/github.js
   slack: { token: '', userToken: '', ideaReactions: false, ideaEmoji: 'bulb', clientId: '', oauthPort: 47680, userScopes: [] },   // token: of YOUR OWN Slack app (internal apps are exempt from the limits on shared apps): src/connectors/slack.js. userToken: a USER token (xoxp-) for live search, ideas and "Slack, for me", pasted or from "Sign in with Slack" (src/connectors/slack-auth.js, ADR 0021): clientId of that same app (not secret: PKCE), oauthPort the fixed redirect port, userScopes what Slack granted
   // The morning digest (src/brain/digest.js). Off by default. A notification with counts only; the copy to the daily note and the Slack
   // message write outside the app, so each is another switch (off) and is only proposed as an action to approve, every time.

@@ -11,12 +11,12 @@ The person picks how the app looks. **Studio** is today's app: the four doors, f
 ## Done when
 
 - [x] `workspace` setting: `studio` (default, so nobody's app changes on update) or `insights`; anything else is refused.
-- [x] Switching: the **Insights** button on the rail, the **Studio** button in Insights' top bar, Settings › Appearance › Workspace, and the ⌘K command. The choice is kept; the app opens on Insights when it was chosen.
-- [x] Insights has no side menu. Its top bar has a few quiet tabs (Insights, Meetings, People, Topics, Ask AI), search (⌘K) and the way back to Studio. Pages opened from it (a meeting, a person) open in the same calm frame.
+- [x] Switching: the **Insights** button on the rail, the **Studio** button in Insights' top bar, Settings › Appearance › Workspace, and the ⌘K command. The choice is kept; the app opens on Insights when it was chosen. The new frame grows as a circle from the control that was used (the middle of the window for ⌘K), and is instant with reduced motion (`ui/circle-reveal.js`).
+- [x] Insights has no side menu. Its top bar has a few quiet tabs (Insights, Meetings, People, Topics), search (⌘K) and the way back to Studio. Pages opened from it (a meeting, a person) open in the same calm frame.
 - [x] What is live (recording, dictation, a detected call) still shows in Insights' top bar: a microphone in use is never invisible.
 - [x] The search bar: results from the same search as ⌘K (`/api/find`) as you type; ↑/↓ and Enter open a result; Enter with none chosen asks the AI. The answer appears in the middle, with its sources, exactly as on the Ask page; tabs switch between **Now** and **Conversation**.
 - [x] The card in the middle (facts only, no AI): next meeting (Prepare opens the brief), last meeting (Open, Ask about it), late promises, what waits in the Inbox, the week in numbers. ← → or the dots turn it. With nothing yet: a card that points to Studio.
-- [x] Widgets (26): clock, this month, at a glance, up next, open action items, promises, recent decisions, needs you, recent meetings, meetings per week, top topics, who you meet most, talk time, projects, latest ideas, glossary, notes & files, dictations, tasks, reminders, coming up (next 7 days), time in meetings (this week vs last), busiest days, longest meetings, spaces, briefings. A side holds up to 16, so every widget fits on the page at once.
+- [x] Widgets (30): clock, this month, at a glance, up next, open action items, promises, recent decisions, needs you, recent meetings, meetings per week, top topics, who you meet most, talk time, projects, latest ideas, glossary, notes & files, dictations, tasks, reminders, coming up (next 7 days), time in meetings (this week vs last), busiest days, longest meetings, spaces, briefings. A side holds up to 16, so every widget fits on the page at once.
 - [x] Insights is reached from its rail button, ⌘K and Settings, not from the Ask door (that door is only about asking).
 - [x] Customise: add from a gallery (each widget with what it shows), drag anywhere on either side, or use ↑ ↓ ← → and × from the keyboard. The layout is saved as `insightsLayout` (`{ left: [...ids], right: [...ids] }`).
 - [x] Empty / no-data behaviour: each widget says what will fill it; an empty side shows nothing; the card has its own empty state.
@@ -24,11 +24,17 @@ The person picks how the app looks. **Studio** is today's app: the four doors, f
 - [x] Loading: each widget and the card show a quiet placeholder until their data comes; one slow widget does not hold the others.
 - [x] Translated (pt); light and dark.
 
+- [x] Ask AI and Insights are one thing: the middle of Insights (card, conversation, search-and-ask bar) is `ui/ask-stage.js`, and `#/chat` draws that same stage on a page of its own, so the Ask door, ⌘K and Insights all lead to the same design and the same conversation. Insights' top bar has no second Ask tab.
+- [x] Every widget does something: rows open what they show, and where a row can be dealt with it is dealt with in place — tick an action item or a task, mark a reminder done or snooze one that is due, accept or dismiss an ask, join or prepare the next meeting, retry a connection. Each day in "This month" opens the calendar on that week (`#/calendar?date=YYYY-MM-DD`), and the month can be turned back and forth. "Meetings per week" bars open their week; the weekly-numbers widgets link to the weekly review.
+- [x] Four widgets added: Quick capture (a task, reminder or idea, without leaving the page), Waiting on me (Slack/GitHub asks and late promises), Recorder (start/stop and the running time), Connections (what is syncing, what needs attention, background jobs).
+- [x] Widgets stay current while the page is open (`wb:refresh` and the recording events), except one the person is typing in and Quick capture.
+
 ## Out of scope
 
 - Free-size widgets or a grid with columns (two side lists cover it for now).
 - Widgets fed by an AI (every number here is counted on this computer).
 - A second window: Insights is the same window with another frame.
+- Reading a PDF or document next to the page: that is `specs/insights-files`.
 
 ## Constraints
 

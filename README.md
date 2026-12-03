@@ -133,7 +133,7 @@ Google Calendar, Notion, Obsidian, Linear, signed webhooks, and import or export
 
 <a href="docs/screenshots/actions.png"><img src="docs/screenshots/actions.png" alt="Action items grouped by meeting, each with its owner"></a>
 
-**Action items.** Found in your meetings automatically, each with an owner and, when someone said one, a due date. Group them by meeting, tick them off, edit them, or send them to Linear.
+**Action items.** Found in your meetings automatically, each with an owner and, when someone said one, a due date. Group them by meeting, tick them off, edit them, or send them to Linear, GitHub, Notion, Obsidian or a webhook, one task each.
 
 </td>
 </tr>

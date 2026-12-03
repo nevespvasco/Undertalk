@@ -7,6 +7,7 @@ import * as meetPanel from './meet-panel.js';
 import { openSetup } from './setup.js';
 import { SETTINGS_SECTIONS, SETTINGS_GROUPS } from '../nav.js';
 import { isThisComputer } from '../locality.js';
+import { swapTheme, centreOf } from '../circle-reveal.js';
 
 const SECTIONS = SETTINGS_SECTIONS;   // shared with the Setup door's panel (ui/nav.js)
 let modelListener = null; // the Audio section's download listener (see bind)
@@ -490,7 +491,7 @@ function bind(main, sec, body) {
       const patch = f(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
       if (!patch) return;
       await save(patch);
-      if (e.target.id === 'set-workspace') { await window.wb?.setWorkspace?.(S.settings.workspace, { stay: true }); done(t('Saved')); return; }   // the frame changes at once, the page stays
+      if (e.target.id === 'set-workspace') { await window.wb?.setWorkspace?.(S.settings.workspace, { stay: true, origin: centreOf(e.target) }); done(t('Saved')); return; }   // the frame changes at once, the page stays
       if (e.target.id === 'set-collapsed') { document.getElementById('app')?.classList.toggle('collapsed', !!S.settings.sidebarCollapsed); done(t('Saved')); }   // a class on the app: no reload needed
       else if (['set-lang', 'set-speakers'].includes(e.target.id)) location.reload();
       else if (e.target.id.startsWith('mc-')) { S.state = await api('GET', '/api/state'); await rerender(); }   // what is used now follows what was chosen
@@ -505,7 +506,10 @@ function bind(main, sec, body) {
     const b = e.target.closest('button');
     if (!b) return;
     try {
-      if (b.dataset.themeV) { await save({ theme: b.dataset.themeV }); await rerender(); }
+      if (b.dataset.themeV) {
+        const r = b.getBoundingClientRect();
+        await swapTheme(b.dataset.themeV, { x: r.left + r.width / 2, y: r.top + r.height / 2 }, async () => { await save({ theme: b.dataset.themeV }); await rerender(); });
+      }
       else if (b.dataset.trDel) { await save({ translation: { targets: S.settings.translation.targets.filter((c) => c !== b.dataset.trDel) } }); await rerender(); }
       else if (b.dataset.trFirst) { await save({ translation: { targets: [b.dataset.trFirst, ...S.settings.translation.targets.filter((c) => c !== b.dataset.trFirst)] } }); await rerender(); }
       else if (b.dataset.act === 'as-save-keys') {

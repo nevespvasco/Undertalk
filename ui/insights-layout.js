@@ -3,7 +3,7 @@
 // The helpers never change the layout they are given; they return a new one.
 
 // Every widget the page knows, in the order the "Add a widget" menu lists them.
-export const WIDGET_IDS = ['clock', 'month', 'stats', 'today', 'todo', 'promises', 'decisions', 'inbox', 'recent', 'rhythm', 'topics', 'people', 'talk', 'projects', 'ideas', 'glossary', 'documents', 'dictations', 'tasks', 'reminders', 'coming', 'meetingtime', 'weekdays', 'longest', 'spaces', 'briefings'];
+export const WIDGET_IDS = ['clock', 'month', 'stats', 'today', 'todo', 'promises', 'decisions', 'inbox', 'recent', 'rhythm', 'topics', 'people', 'talk', 'projects', 'ideas', 'glossary', 'documents', 'dictations', 'tasks', 'reminders', 'coming', 'meetingtime', 'weekdays', 'longest', 'spaces', 'briefings', 'capture', 'waiting', 'recorder', 'sync'];
 
 // The same default as src/core/settings.js (test/insights.test.js checks they agree).
 export const DEFAULT_LAYOUT = Object.freeze({ left: Object.freeze(['rhythm', 'todo', 'people']), right: Object.freeze(['clock', 'month', 'today', 'topics']) });

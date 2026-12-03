@@ -2,7 +2,15 @@
 // HTTP routes for the brain layer: sources (folders, vaults) and their items, people merges, and the AI-run ledger.
 // Registered by http.js BEFORE the knowledge routes, so /api/people/proposals is not read as a person's key.
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { suggestQueries, eventPageUrl, accountOfProfile } = require('../search/web');
+const { inside } = require('../connectors/folder');
+const { textOf } = require('../knowledge/briefings');
+
+// What the file panel beside Insights can show (specs/insights-files/spec.md, docs/adr/0032-files-beside-insights.md)
+const FILE_TYPES = { '.pdf': 'application/pdf', '.md': 'text/markdown; charset=utf-8', '.markdown': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const MAX_FILE = 30 * 1024 * 1024;        // the same cap the folder connector puts on a PDF
 
 module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   const object = (b) => { if (!b || typeof b !== 'object' || Array.isArray(b)) throw new HttpError(400, 'expected a JSON object'); return b; };
@@ -180,6 +188,34 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
     if (!it || it.deletedAt) throw new HttpError(404, 'item not found');
     const src = app.items.source(it.sourceId);
     return { ...it, sourceName: src?.name || '', sourceKind: src?.kind || '' };
+  });
+  // The original file behind a folder or vault item, for the file panel: the bytes, never a path. Only inside the source's folder (a link
+  // swapped in since the last scan cannot lead out of it) and only while the source's grant lets its body be read.
+  r('GET', '/api/items/:id/file', async ({ params }) => {
+    const it = app.items.item(params.id);
+    if (!it || it.deletedAt || !it.path) throw new HttpError(404, 'there is no file for this item');
+    const src = app.items.source(it.sourceId);
+    if (!src || !['folder', 'obsidian'].includes(src.kind) || !src.config?.path) throw new HttpError(404, 'there is no file for this item');
+    if (!app.access.may('read.body', 'item', it)) throw new HttpError(403, 'This source does not let its files be opened.', 'access');
+    let root, real, st;
+    try { root = fs.realpathSync(src.config.path); real = fs.realpathSync(it.path); st = fs.statSync(real); } catch { throw new HttpError(410, 'The file is no longer on this computer.', 'gone'); }
+    if (!inside(root, real)) throw new HttpError(403, 'The file is outside its folder.', 'outside');
+    if (!st.isFile()) throw new HttpError(410, 'The file is no longer on this computer.', 'gone');
+    const type = FILE_TYPES[path.extname(real).toLowerCase()];
+    if (!type) throw new HttpError(415, 'This kind of file cannot be shown here.');
+    if (st.size > MAX_FILE) throw new HttpError(413, 'This file is too large to open here.');
+    return { raw: fs.readFileSync(real), type, filename: path.basename(real) };
+  });
+  // A file the person picked on their computer, read as text for the panel (Word, Markdown, text). Nothing is stored or indexed: it
+  // is answered and forgotten. A PDF never comes here: the panel shows the file itself.
+  r('POST', '/api/files/preview', async ({ req, query }) => {
+    const name = path.basename(String(query.name || '').trim());
+    if (!name) throw new HttpError(400, 'name is required (the file name, e.g. ?name=report.docx)');
+    const ext = path.extname(name).toLowerCase();
+    if (ext === '.pdf' || !FILE_TYPES[ext]) throw new HttpError(415, ext === '.pdf' ? 'A PDF is shown as the file itself.' : 'This kind of file cannot be shown here. Open a PDF, .docx, .md or .txt file.');
+    const buf = await readBody(req, MAX_FILE);
+    if (!buf.length) throw new HttpError(400, 'The file is empty.');
+    return { text: await textOf(name, buf), format: ext === '.txt' ? 'text' : 'markdown' };
   });
 
   // ---- people: merge proposals, merge, undo ----
@@ -513,6 +549,6 @@ module.exports = function brainRoutes(add, app, { HttpError, readBody }) {
   });
   r('GET', '/api/projects/:id/slack-auto', async ({ params }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); return { on: app.indexMemo.get(`slack-auto:${params.id}`) === '1' }; });
   r('PUT', '/api/projects/:id/slack-auto', async ({ params, body }) => { if (!app.projects.get(params.id)) throw new HttpError(404, 'not found'); app.indexMemo.set(`slack-auto:${params.id}`, object(body).on === true ? '1' : '0'); return { on: object(body).on === true }; });
-  r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)) }));
+  r('GET', '/api/access-log', async ({ query }) => app.accessLog.list({ sourceId: query.source || undefined, limit: Math.max(1, Math.min(500, Number(query.limit) || 100)), q: String(query.q || '').slice(0, 100), before: Number(query.before) || null }));
   r('GET', '/api/ai-runs', async ({ query }) => ({ summary: app.aiRuns.summary(Number(query.days) || 30), runs: app.aiRuns.list(Math.max(1, Math.min(500, Number(query.limit) || 50))) }));
 };

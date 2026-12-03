@@ -4,8 +4,16 @@ import { takeNotesFor } from '../recording.js';
 import { openBrief } from '../brief.js';
 
 let offset = 0; // weeks from now
+let openedFor = ''; // the ?date= the page last jumped to (so a redraw does not jump back)
 
-export async function render(main, { alive = () => true } = {}) {
+export async function render(main, { params, alive = () => true } = {}) {
+  // #/calendar?date=2026-12-24 (a day in the month widget) opens the week that has that day
+  const want = params?.get?.('date') || '';
+  if (want !== openedFor) {
+    openedFor = want;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(want);
+    if (m) offset = Math.floor((new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() - dayStart()) / (7 * 86400000));
+  }
   const from = dayStart() + offset * 7 * 86400000, to = from + 7 * 86400000;
   const [cal, prefs, past] = await Promise.all([
     api('GET', `/api/calendar/events?from=${from}&to=${to}&refresh=0`).catch((e) => ({ events: [], errors: [{ source: 'Calendar', error: e.message }] })),

@@ -467,3 +467,45 @@ test('account: the data size leaves out the speech models, even when they are a 
   assert.ok(again.sizes.dataBytes < 3 * 1024 * 1024, 'a linked folder is not counted');
   await assert.rejects(s.json('POST', '/api/account/reveal', { what: '/etc' }), (e) => e.status === 400, 'only "data" or "models", never a path');
 });
+
+test('Ask changes a safe setting from a sentence, keeps it in the conversation, and can be undone', async (t) => {
+  const llm = await startFakeLlm(() => 'an ordinary answer');
+  t.after(llm.close);
+  const s = await boot(t);
+  await s.json('PUT', '/api/settings', { llm: { baseUrl: llm.url, model: 'm' } });
+  const ev = await s.sse('/api/chat', { noteId: null, question: 'enable Translate meetings' });
+  const done = ev.at(-1);
+  assert.equal(done.event, 'done');
+  assert.equal((await s.json('GET', '/api/settings')).translation.enabled, true);
+  assert.equal(done.data.settings.translation.enabled, true);
+  assert.match(done.data.answer, /Translate meetings/);
+  assert.match(done.data.answer, /No language is chosen/);
+  const src = done.data.sources[0];
+  assert.deepEqual([src.kind, src.key, src.applied, src.previous], ['setting', 'translation.enabled', true, false]);
+  assert.equal(llm.requests.length, 0, 'the AI was not needed');
+  const history = await s.json('GET', '/api/chat');
+  assert.equal(history.length, 2);
+  assert.equal(history[1].sources[0].key, 'translation.enabled');
+  // Undo is the same PUT the Settings page makes
+  await s.json('PUT', '/api/settings', { translation: { enabled: src.previous } });
+  assert.equal((await s.json('GET', '/api/settings')).translation.enabled, false);
+  // a connector is only pointed to
+  const g = (await s.sse('/api/chat', { noteId: null, question: 'connect Google' })).at(-1);
+  assert.equal(g.data.sources[0].href, '#/integrations?open=google');
+  // an ordinary question still reaches the AI
+  const q = (await s.sse('/api/chat', { noteId: null, question: 'What did we decide about translation?' })).at(-1);
+  assert.equal(q.event, 'done');
+  assert.ok(llm.requests.length >= 1);
+});
+
+test('Ask does not turn on a setting that sends content to an AI server that is not on this computer', async (t) => {
+  const s = await boot(t);
+  await s.json('PUT', '/api/settings', { llm: { baseUrl: 'https://api.example.com/v1', model: 'm' } });
+  const done = (await s.sse('/api/chat', { noteId: null, question: 'turn on translate meetings' })).at(-1);
+  assert.match(done.data.answer, /not on this computer/);
+  assert.equal((await s.json('GET', '/api/settings')).translation.enabled, false);
+  // a meeting's own chat never changes settings
+  const n = await s.json('POST', '/api/notes', { body: 'x' });
+  await s.sse('/api/chat', { noteId: n.id, question: 'turn on the teleprompter' });
+  assert.equal((await s.json('GET', '/api/settings')).teleprompter.enabled, false);
+});
