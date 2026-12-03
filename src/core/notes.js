@@ -202,9 +202,11 @@ class Notes {
   // display label (speakers/display.js): the name the user gave, else a saved voice profile's name, else "Speaker 2" / "Them" / "Me"
   // (which of them depends on whether the note is being recorded), with labelKind and displayNo for a screen to write it its own way.
   hasSegments(noteId) { return !!this.db.prepare('SELECT 1 FROM segments WHERE note_id = ? LIMIT 1').get(noteId); }
-  segments(noteId) {
-    const rows = this.db.prepare(`SELECT s.id, s.speaker, s.channel, s.speaker_id AS speakerId, s.start_ms AS startMs, s.end_ms AS endMs, s.text,
-        CASE WHEN s.words IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM json_each(s.words) w WHERE json_extract(w.value, '$[3]') = 1) END AS overlap,
+  // { overlap: false } leaves out the count of overlapped words, which costs a JSON scan of every utterance's words: only the transcript
+  // screen and the export show it; the callers that read a long meeting again and again (recording, search, summaries) do not.
+  segments(noteId, { overlap = true } = {}) {
+    const rows = this.db.prepare(`SELECT s.id, s.speaker, s.channel, s.speaker_id AS speakerId, s.start_ms AS startMs, s.end_ms AS endMs, s.text,${overlap ? `
+        CASE WHEN s.words IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM json_each(s.words) w WHERE json_extract(w.value, '$[3]') = 1) END AS overlap,` : ''}
         COALESCE(NULLIF(ns.name, ''), v.name, '') AS speakerName
       FROM segments s LEFT JOIN note_speakers ns ON ns.note_id = s.note_id AND ns.speaker_id = s.speaker_id LEFT JOIN voices v ON v.id = ns.voice_id
       WHERE s.note_id = ? ORDER BY s.start_ms, s.id`).all(noteId);
@@ -241,7 +243,7 @@ class Notes {
   }
 
   transcriptText(noteId) {
-    return this.segments(noteId).map((s) => `${s.label}: ${s.text}`).join('\n');
+    return this.segments(noteId, { overlap: false }).map((s) => `${s.label}: ${s.text}`).join('\n');
   }
 
   clearTranscript(noteId) {
@@ -290,7 +292,7 @@ class Notes {
     if (n.summary) lines.push('## Summary', '', n.summary, '');
     if (n.body) lines.push('## Notes', '', n.body, '');
     if (includeTranscript) {
-      const segs = this.segments(id);
+      const segs = this.segments(id, { overlap: false });
       if (segs.length) {
         lines.push('## Transcript', '');
         for (const s of segs) lines.push(`**${s.label}** [${fmtClock(s.startMs)}] ${s.text}`, '');

@@ -142,7 +142,7 @@ class RecordingManager {
     const want = { mic: mic ?? s.micEnabled, system: system ?? s.systemAudioEnabled };
     if (!want.mic && !want.system) throw new RecordingError('no-channel', 'Enable the microphone or system audio.');
     // Continuing a note that already has a transcript: the new timeline starts after the old one.
-    const prior = this.notes.segments(noteId).reduce((m, x) => Math.max(m, x.endMs), 0);
+    const prior = this.notes.segments(noteId, { overlap: false }).reduce((m, x) => Math.max(m, x.endMs), 0);
     // claim the slot synchronously so concurrent start() calls cannot both pass the check above
     const a = this.active = {
       noteId, chosenApps: apps?.length ? apps : null, reopen: {}, shown: '', micMuted: false, channels: {}, paused: false, finalizing: false, accMs: prior ? prior + 1000 : 0, resumedAt: Date.now(), epoch: { mic: 0, system: 0 },
@@ -700,7 +700,7 @@ class RecordingManager {
       const spool = a.spool[ch];
       const lost = a.draftLost?.[ch] || [];
       if (!spool || spool.broken || !lost.length) continue;
-      const lines = this.notes.segments(a.noteId).filter((x) => x.speaker === (ch === 'mic' ? 'me' : 'them'));
+      const lines = this.notes.segments(a.noteId, { overlap: false }).filter((x) => x.speaker === (ch === 'mic' ? 'me' : 'them'));
       for (const l of lost) {
         if (!(l.spoolTo > l.spoolFrom)) continue;
         const span = l.endMs - l.startMs;
@@ -835,7 +835,7 @@ class RecordingManager {
     if (!seg) return null;
     if (skipCovered) { // a re-decoded lost draft: its padding may reach into a line that was saved; that line is kept, not doubled
       const len = Math.max(1, seg.endMs - seg.startMs);
-      const over = this.notes.segments(a.noteId).filter((y) => y.speaker === seg.speaker).reduce((m, y) => Math.max(m, Math.min(y.endMs, seg.endMs) - Math.max(y.startMs, seg.startMs)), 0);
+      const over = this.notes.segments(a.noteId, { overlap: false }).filter((y) => y.speaker === seg.speaker).reduce((m, y) => Math.max(m, Math.min(y.endMs, seg.endMs) - Math.max(y.startMs, seg.startMs)), 0);
       if (over >= 0.5 * len) return null;
     }
     seg.speakerId = this.identify(a, ch, seg, x.embedding);
@@ -1077,7 +1077,7 @@ class RecordingManager {
     for (const { id } of this.notes.db.prepare("SELECT id FROM notes WHERE status = 'recording'").all()) {
       if (this.active?.noteId === id) continue;
       const note = this.notes.get(id);
-      const lastEnd = this.notes.segments(id).reduce((m, x) => Math.max(m, x.endMs), 0);
+      const lastEnd = this.notes.segments(id, { overlap: false }).reduce((m, x) => Math.max(m, x.endMs), 0);
       const t0 = note.startedAt || note.createdAt;
       this.notes.update(id, { status: 'done', endedAt: Math.min(now, lastEnd ? t0 + lastEnd : (note.updatedAt || t0)) });
       try { this.evidence?.add(id, [{ kind: 'stream', source: 'recorder', key: 'interrupted', name: '', t0: lastEnd, weight: 0, meta: { reason: 'the app stopped while recording (a crash or a forced quit); the note was finished at the next start' } }]); } catch { /* a record only */ }
@@ -1105,7 +1105,7 @@ class RecordingManager {
       try { sp = Spool.attach(l.file); } catch { continue; }
       const ch = sp.meta.channel, stretches = sp.meta.stretches || [];
       const speaker = SPEAKER[ch] || 'them';
-      const mine = () => this.notes.segments(noteId).filter((x) => x.channel === ch && stretches.length && x.startMs >= stretches[0].ms - 1);
+      const mine = () => this.notes.segments(noteId, { overlap: false }).filter((x) => x.channel === ch && stretches.length && x.startMs >= stretches[0].ms - 1);
       const gaps = [...(sp.meta.gaps || [])];
       if (sp.meta.state !== 'deferred') { // a crash: the engine got as far as the channel's last line, nobody knows more
         const lastEnd = mine().reduce((x, y) => Math.max(x, y.endMs), -1);

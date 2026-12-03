@@ -88,7 +88,7 @@ class ChunkIndex {
     const out = [];
     const head = [n.title && `# ${n.title}`, n.summary?.trim(), n.body?.trim() && `Notes:\n${n.body.trim()}`].filter(Boolean).join('\n\n');
     for (const text of chunkText(head, { max: 900 })) out.push({ text, startMs: null, endMs: null, segmentId: null });
-    for (const c of chunkTranscript(this.notes.segments(id))) out.push(c);
+    for (const c of chunkTranscript(this.notes.segments(id, { overlap: false }))) out.push(c);
     return out;
   }
 
