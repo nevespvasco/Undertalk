@@ -4,7 +4,7 @@
 //   speed: scrolls at a steady pace in words per minute, see prompter-scroll.js.
 // Like the floating recorder, it talks only to the app's local API and event stream; the native bridge moves, resizes and hides it.
 import { api, events } from './api.js';
-import { setLang, t } from './i18n.js';
+import { loadLang, setLang, t } from './i18n.js';
 import { esc } from './md.js';
 import { icon } from './icons.js';
 import { initialState, reduce } from './suggestion-state.js';
@@ -46,6 +46,7 @@ function applyCfg() {
 async function loadSettings() {
   try {
     const s = await api('GET', '/api/settings');
+    await loadLang(s.language).catch(() => {});
     setLang(s.language);
     S.cfg = { ...S.cfg, ...(s.teleprompter || {}), ...pending };
     applyCfg();

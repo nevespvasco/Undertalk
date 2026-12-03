@@ -15,7 +15,7 @@ test('every page the router knows lives behind a door', async () => {
   const { DOORS, doorOf } = await load('ui/nav.js');
   const app = fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8');
   const routes = app.match(/const ROUTES = \{([\s\S]*?)\};/)[1];
-  const names = [...routes.matchAll(/(?:^|[\s,])'?([a-z]*)'?\s*[:,]/g)].map((m) => m[1]).map((n) => n || 'home');
+  const names = [...routes.matchAll(/(?:^|[\s,{])(?:'([a-z]*)'|([a-z]+)):/g)].map((m) => m[1] ?? m[2]).map((n) => n || 'home');   // the route names (keys), not the pages they open
   assert.ok(names.length >= 15, `ROUTES parsed: ${names}`);
   const owned = new Set(DOORS.flatMap((d) => d.sections.flatMap((s) => (s.links || []).flatMap((l) => l.views))));
   // Insights is the other workspace, not a page of Studio: its own button on the rail opens it (ui/app.js, specs/insights-workspace)
