@@ -35,7 +35,7 @@ import * as ideas from './views/ideas.js';
 import * as rules from './views/rules.js';
 import * as insights from './views/insights.js';
 import { openBrief } from './brief.js';
-import { circleReveal, centreOf } from './circle-reveal.js';
+import { circleReveal, centreOf, WORKSPACE_MOTION } from './circle-reveal.js';
 import { setupOnFirstRun } from './views/setup.js';
 import { DOORS, door, doorOf, isCurrent } from './nav.js';
 
@@ -62,19 +62,51 @@ export function applyTheme() {
 // widgets and Ask. The same pages open in both; only the frame around them changes.
 const inInsights = () => S.settings?.workspace === 'insights';
 // The new frame grows from where it was asked for (origin: the control clicked; none for a keyboard command) as a circle.
-// Saved first, outside the transition, so the screen is never held while the setting is written.
-export async function setWorkspace(ws, { stay = false, origin } = {}) {
-  if (S.settings.workspace !== ws) S.settings = await api('PUT', '/api/settings', { workspace: ws });
-  const showsInsights = appEl.classList.contains('ws-insights');
+// While the circle's picture of the new page is taken the screen is held, so everything slow happens before it, while the old page
+// is still live: the setting is saved and the page it opens on loads all its data, both at once. The circle then opens onto a
+// finished page, and nothing on it moves afterwards. Asked again while a switch runs, it joins that one (a second transition
+// would cut the first short); asked for the other workspace, it follows.
+const PREPARE_WAIT = 400, DRAW_WAIT = 250, PREPARED_FRESH = 3000;
+const later = (ms) => new Promise((r) => setTimeout(r, ms));
+let switching = null, switchingTo = null;
+let preparedSlot = null;   // { name, data, at }: what a switch loaded for the page it opens on; route() takes it once
+export function setWorkspace(ws, opts = {}) {
+  if (switching) return switchingTo === ws ? switching : switching.then(() => setWorkspace(ws, opts));
+  switchingTo = ws;
+  return (switching = switchWorkspace(ws, opts).finally(() => { switching = null; switchingTo = null; }));
+}
+async function switchWorkspace(ws, { stay = false, origin } = {}) {
+  const changes = S.settings.workspace !== ws;
+  const animates = appEl.classList.contains('ws-insights') !== (ws === 'insights');
+  const target = ws === 'insights' ? '#/insights' : '#/';
+  const loads = ws === 'insights' ? { name: 'insights', load: insights.preload } : { name: '', load: home.preload };
+  let data = null;
+  // not the circle's time: a page that cannot load in time is drawn inside the circle instead, as before (the bar shows it is busy)
+  const busy = setTimeout(() => appEl.classList.add('loading'), 150);
+  try {
+    const [saved, got] = await Promise.all([
+      changes ? api('PUT', '/api/settings', { workspace: ws }) : null,
+      !stay && animates ? Promise.race([loads.load().catch(() => null), later(PREPARE_WAIT).then(() => null)]) : null,
+    ]);
+    if (changes) S.settings = saved;
+    data = got;
+  } finally { clearTimeout(busy); appEl.classList.remove('loading'); }
+  preparedSlot = data && { name: loads.name, data, at: Date.now() };
   const swap = async () => {
     applyTheme(); renderTopbar();
     if (stay) return;
-    const h = ws === 'insights' ? '#/insights' : '#/';
-    if (location.hash === h) { await route(); return; }
-    history.pushState(null, '', h);   // like go(), but no hashchange: the page is drawn here, inside the circle, once
-    await Promise.race([route(), new Promise((r) => setTimeout(r, 300))]);   // a slow page fills in after the circle, not before
+    const drawn = (async () => {
+      if (location.hash === target) { await route(); return; }
+      history.pushState(null, '', target);   // like go(), but no hashchange: the page is drawn here, inside the circle, once
+      await route();
+    })();
+    // a page that is still not drawn must not be shown in the new frame (Insights' columns beside the Studio rail): empty until it is
+    if (!(await Promise.race([drawn.then(() => true), later(DRAW_WAIT).then(() => false)]))) main.replaceChildren();
   };
-  if (showsInsights === (ws === 'insights')) await swap(); else await circleReveal(origin || centreOf(null), swap);
+  if (!animates) { await swap(); return; }
+  const { finished } = await circleReveal(origin || centreOf(null), swap, WORKSPACE_MOTION);
+  await Promise.race([finished, later(WORKSPACE_MOTION.duration + 400)]);
+  preparedSlot = null;
 }
 
 // ---------- drawer (phone/tablet sidebar) ----------
@@ -104,6 +136,9 @@ async function route() {
   if (name === 'space' && parts[1]) { params.set('space', parts[1]); name = 'meetings'; }
   if (name === 'search') { openPalette(params.get('q') || ''); name = ''; }
   const view = ROUTES[name] || home;
+  // what a switch of workspace loaded for this page (used once, and only if it is fresh and is for this very page)
+  const prepared = preparedSlot?.name === name && Date.now() - preparedSlot.at < PREPARED_FRESH ? preparedSlot.data : undefined;
+  preparedSlot = null;
   S.view = { name: name || 'home', parts, params };
   if (!keepDrawer) setDrawer(false);   // a door tapped in the drawer opens its list there; a page link closes the drawer
   keepDrawer = false;
@@ -114,7 +149,7 @@ async function route() {
   // the next page's buttons (a Briefings "delete" handler once fired on Action items).
   for (const k of ['onclick', 'onchange', 'oninput', 'onsubmit', 'onkeydown', 'ondblclick']) main[k] = null;
   const slow = setTimeout(() => { appEl.classList.add('loading'); main.setAttribute('aria-busy', 'true'); }, 220);
-  try { await view.render(main, { parts, params, name, signal: ac.signal, alive }); } catch (e) {
+  try { await view.render(main, { parts, params, name, signal: ac.signal, alive, prepared }); } catch (e) {
     if (!alive() || e?.name === 'AbortError') return;
     if (e instanceof ApiError && e.status === 404) { toast(t('That item no longer exists.'), { error: true }); go('#/'); return; }
     fail(e);

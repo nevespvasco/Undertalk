@@ -1249,6 +1249,8 @@ a.cite:hover { background: var(--primary); color: var(--primary-ink); }
 .ins-none { font-size: 13px; color: var(--muted); line-height: 1.45; }
 .ins-skel { height: 54px; border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--line) 60%, transparent), color-mix(in srgb, var(--line) 25%, transparent), color-mix(in srgb, var(--line) 60%, transparent)); background-size: 200% 100%; animation: insskel 1.4s ease-in-out infinite; }
 .ins-skel.tall { height: 220px; }
+.ins-in { animation: ins-in .16s ease-out; }   /* a widget that draws after the page is up: it fades in where it stands, so nothing moves */
+@keyframes ins-in { from { opacity: 0; } }
 @keyframes insskel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .ins-skel { animation: none; } }
 .ins-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

@@ -25,7 +25,7 @@ export function loader() {
 
 // ---------- the card in the middle: what matters now ----------
 // Built from facts only (no AI): the next meeting, the last one, late promises, what waits in the Inbox, the week.
-async function nowCards(d) {
+export async function nowCards(d) {
   const now = Date.now();
   const [evs, ms, prom, inbox] = await Promise.all([d.events(now - 3600000, dayStart() + 2 * DAY), d.meetings().catch(() => []), d.get('/api/commitments').catch(() => null), d.get('/api/inbox').catch(() => null)]);
   const cards = [];
@@ -142,7 +142,7 @@ export function mountAskStage(root, { history, alive = () => true, d = loader(),
         ${cards.map((x, i) => `<button class="ins-pip${i === cardAt ? ' on' : ''}" data-pip="${i}" aria-label="${esc(t('{i} of {n}', { i: i + 1, n: cards.length }))}" ${i === cardAt ? 'aria-current="true"' : ''}></button>`).join('')}
         <button class="btn ghost icon sm" data-card="1" aria-label="${t('Next')}">${icon('chevright', 'sm')}</button></div>` : ''}`;
   };
-  nowCards(d).then((c) => { if (!alive()) return; cards = c; drawCard(); }).catch((e) => { if (alive()) nowEl.innerHTML = `<div class="ins-card"><div class="ins-none">${esc(e.message)}</div></div>`; });
+  const ready = (d.pre?.get('now') || nowCards(d)).then((c) => { if (!alive()) return; cards = c; drawCard(); }).catch((e) => { if (alive()) nowEl.innerHTML = `<div class="ins-card"><div class="ins-none">${esc(e.message)}</div></div>`; });
 
   const chat = {};
   renderChat($('#ins-chat', root), history, { noteId: null, input: false, handle: chat, placeholder: '', suggestions: ASK_SUGGESTIONS() });
@@ -214,7 +214,7 @@ export function mountAskStage(root, { history, alive = () => true, d = loader(),
       else if (actEl?.dataset.act === 'studio') await window.wb.setWorkspace?.('studio', { origin: centreOf(actEl) });
     } catch (err) { fail(err); }
   });
-  return { ask };
+  return { ask, ready };   // ready: settles once the card has been drawn (or has said why not)
 }
 
 // #/chat: the same stage on a page of its own (no widgets)
