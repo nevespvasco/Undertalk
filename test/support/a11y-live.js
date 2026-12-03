@@ -34,11 +34,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await new Promise((r) => web.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${web.address().port}/`;
   run('Xvfb', [display, '-screen', '0', '1280x800x24']);
-  await waitForDisplay(display);
+  if (!await waitForDisplay(display)) throw new Error(`Xvfb did not open ${display}`);
   process.env.DISPLAY = display;
   const launcher = ['/usr/libexec/at-spi-bus-launcher', '/usr/lib/at-spi2-core/at-spi-bus-launcher'].find((p) => fs.existsSync(p));
   run(launcher, ['--launch-immediately']);
-  await sleep(1500);
+  // until the accessibility bus answers (a fixed 1.5 s was too short on a busy runner, and the settings below then went nowhere)
+  const bus = ['/usr/bin/dbus-send', '/bin/dbus-send'].find((f) => fs.existsSync(f));
+  for (const end = Date.now() + 10000; Date.now() < end;) {
+    if (!bus) { await sleep(1500); break; }
+    const r = cp.spawnSync(bus, ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner', 'string:org.a11y.Bus'], { encoding: 'utf8', timeout: 3000 });
+    if (r.status === 0 && /boolean true/.test(r.stdout)) break;
+    await sleep(150);
+  }
   // A desktop session switches "toolkit accessibility" on (org.a11y.Status.IsEnabled) and recent Chrome only registers with AT-SPI when it
   // is on; Chrome still exposes the page itself only with --force-renderer-accessibility (or a screen reader). On CI there is no desktop.
   // (an absolute path: nothing is looked up through PATH)
