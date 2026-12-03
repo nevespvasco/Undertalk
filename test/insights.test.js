@@ -45,9 +45,9 @@ test('every widget the gallery lists is drawn by ui/views/insights.js, and all o
   const block = src.slice(src.indexOf('const WIDGETS = {'), src.indexOf('\n};', src.indexOf('const WIDGETS = {')));
   const defined = [...block.matchAll(/^  ([a-z]+): \{$/gm)].map((m) => m[1]);
   assert.deepEqual([...defined].sort(), [...WIDGET_IDS].sort(), 'one widget per id, none missing, none extra');
-  for (const id of ['tasks', 'reminders', 'coming', 'meetingtime', 'weekdays', 'longest', 'spaces', 'briefings']) assert.ok(WIDGET_IDS.includes(id), `${id} is offered`);
+  for (const id of ['tasks', 'reminders', 'coming', 'meetingtime', 'weekdays', 'longest', 'spaces', 'briefings', 'capture', 'waiting', 'recorder', 'sync']) assert.ok(WIDGET_IDS.includes(id), `${id} is offered`);
   const s = settings();
-  const all = s.update({ insightsLayout: { left: WIDGET_IDS.slice(0, 13), right: WIDGET_IDS.slice(13) } }).insightsLayout;
+  const all = s.update({ insightsLayout: { left: WIDGET_IDS.slice(0, 15), right: WIDGET_IDS.slice(15) } }).insightsLayout;
   assert.equal(all.left.length + all.right.length, WIDGET_IDS.length, 'a page with every widget is saved whole');
 });
 

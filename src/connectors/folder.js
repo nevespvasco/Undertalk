@@ -1,5 +1,5 @@
 'use strict';
-// A folder of notes as a source: plain Markdown/text files and PDFs, in a folder or an Obsidian vault. Pointer mode: the files stay
+// A folder of notes as a source: plain Markdown/text files, PDFs and Word (.docx) files, in a folder or an Obsidian vault. Pointer mode: the files stay
 // the originals and are never written or moved; the item keeps the path, a hash of the content and the text for search.
 //
 // Reading is cheap on purpose: a file whose modified time and size match what the last scan saw is not even opened. Scanning yields
@@ -11,6 +11,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { parseFrontmatter } = require('../integrations/obsidian');
 const { parseTasks, readDailyConfig, dailyDateOf, dailyPathFor } = require('./tasks');
+const { docxToText } = require('../importers/parsers');
 
 const TEXT_EXT = new Set(['.md', '.markdown', '.txt']);
 const SKIP_DIRS = new Set(['.obsidian', '.trash', '.git', 'node_modules', '.stfolder', '.DS_Store']);
@@ -103,7 +104,7 @@ class FolderConnector {
 
   wanted(name) {
     const ext = path.extname(name).toLowerCase();
-    return TEXT_EXT.has(ext) || (ext === '.pdf' && !!this.pdfToText);
+    return TEXT_EXT.has(ext) || ext === '.docx' || (ext === '.pdf' && !!this.pdfToText);
   }
 
   // One file → the fields of its item (or null when it must not be indexed: too big, empty, or a note Undertalk exported itself).
@@ -119,6 +120,13 @@ class FolderConnector {
       let ocred = false;
       if (!text.trim() && this.ocr) { try { text = await this.ocr(buf); ocred = !!text.trim(); } catch { /* no OCR: it stays a PDF without text */ } }
       return { ...common, kind: 'document', title: base, text, hash: sha(buf), meta: { ...common.meta, ...(ocred ? { ocr: true } : !text.trim() ? { unreadable: true, needsOcr: true } : {}) } };
+    }
+    if (ext === '.docx') {
+      if (st.size > MAX_PDF_FILE) return null;
+      const buf = fs.readFileSync(abs);
+      let text = '';
+      try { text = docxToText(buf).text || ''; } catch { return { ...common, kind: 'document', title: base, text: '', hash: sha(buf), meta: { ...common.meta, unreadable: true } }; }
+      return { ...common, kind: 'document', title: base, text, hash: sha(buf), meta: { ...common.meta, ...(text.trim() ? {} : { unreadable: true }) } };
     }
     if (st.size > MAX_TEXT_FILE) return null;
     const buf = fs.readFileSync(abs);

@@ -27,15 +27,19 @@ src/knowledge/          tags, action items, snippets, topics + correlation graph
                         offline keyphrase topics, import orchestration, export renderers (Markdown/HTML/SRT/VTT/JSON)
 src/importers/          file detection and parsers (VTT, SRT, TXT, Markdown, JSON, DOCX, HTML, CSV) + a small ZIP reader
 src/brain/               what the app does with what it knows; `actions*.js` are the proposals that reach outside (approved one by one), `writes.js` / `vault-write.js` the shared write helpers (docs/adr/0011-writes-outside-the-app.md)
-src/integrations/       Notion, Linear, Obsidian, webhooks, and the service that sends meetings out / brings them in
+src/integrations/       Notion, Linear, Obsidian, webhooks, and the service that sends meetings out / brings them in; task-targets.js sends action items one by one to Linear, GitHub, Notion, Obsidian or a webhook
 src/meetings/           iCalendar parser (RRULE/TZ/overrides), Google Calendar (OAuth loopback + PKCE), meeting detector
+src/core/chat-settings.js  settings by asking in Ask (docs/adr/0030-settings-from-chat.md): the allowlist, the local matcher, the AI's checked pick, apply with undo
 src/dictation/          dictate → transcribe → corrections → paste → history; keys.js (hold / double-tap), hold.js (key events → start/stop), fixes.js (learned corrections), vocabulary.js (words for the recognizer), history.js (Dictations); a second key saves what is said to Ideas instead of typing it (`Dictation.as('idea')`, docs/adr/0018-idea-voice-capture.md)
 src/platform/           per-OS adapters (table below)
 ui/                     the interface (vanilla ES modules, no build step): app shell, views/, ⌘K palette, i18n (en, pt);
                         the web panel shared by the brief, a meeting's note and a person's page: web-results.js (pure rendering) + web-panel.js (state, handlers);
                         navigation = four doors (Today, Ask, Library, Setup) in ui/nav.js, each page behind exactly one
                         two workspaces (docs/adr/0024-insights-workspace.md): Studio = the doors; Insights = no side menu, widgets
-                        (ui/insights-layout.js) around a "now" card and a search-and-ask bar (ui/views/insights.js)
+                        (ui/insights-layout.js) around a "now" card and a search-and-ask bar. That middle is ui/ask-stage.js, also the whole
+                        Ask page (#/chat); the widgets and what their buttons do are in ui/views/insights.js
+                        files open beside Insights (docs/adr/0032-files-beside-insights.md): ui/file-panel.js (tabs, finder, viewers, find,
+                        resizer) over the pure state in ui/file-tabs.js; the server side is GET /api/items/:id/file and POST /api/files/preview
 ```
 
 ## Platform adapters

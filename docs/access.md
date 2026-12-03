@@ -154,6 +154,10 @@ Telegram adds one thing: each ticked chat may be set to *only who and when* or *
 setting that can only make the source stricter (it is stored as the items' own AI reach, which `can(...)` already takes as the stricter of item
 and source), never looser. See [ADR 0029](adr/0029-telegram.md).
 
+## Opening a file beside Insights
+
+The panel beside Insights (`docs/adr/0032-files-beside-insights.md`) can show the original file of a folder or vault item. That is a read of the body: `GET /api/items/:id/file` answers only when `can(source, 'read.body')` holds, only for a file inside the source's own folder after resolving links, and only to the local UI. A source narrowed to *only who and when* does not serve its files. What is open is shown on screen and is never given to an AI. A file picked from the computer is turned to text on this computer, shown and forgotten.
+
 ## What is and is not done
 
 - **Done and tested against simulated services:** everything above. A simulated Gmail refuses searches and bodies under the metadata

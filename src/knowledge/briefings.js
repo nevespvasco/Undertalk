@@ -166,4 +166,4 @@ class Briefings {
 
 const row = (r) => ({ id: r.id, title: r.title, kind: r.kind, text: r.text, terms: JSON.parse(r.terms || '[]'), createdAt: r.created_at, updatedAt: r.updated_at });
 
-module.exports = { Briefings, KINDS, MAX_TEXT };
+module.exports = { Briefings, KINDS, MAX_TEXT, textOf };

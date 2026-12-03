@@ -12,7 +12,10 @@ const { browserMissing, launch, sleep } = require('./support/cdp');
 
 const skip = browserMissing() || false;
 
-async function boot(t) {
+// motion: false asks the page for reduced motion. While a view transition runs, clicks land on its overlay, so a test that
+// clicks right after a switch of workspace would be eaten; that test turns the circle off. It stays on elsewhere, because
+// reduced motion also turns off every CSS animation and some pages behave differently without them.
+async function boot(t, { motion = true } = {}) {
   const dataDir = tmpDir('wb-ui-');
   const app = createApp({ dataDir, version: 'test', detect: false });
   await app.ready;
@@ -21,6 +24,7 @@ async function boot(t) {
   const { port, token } = await srv.listen(0);
   const b = await launch();
   t.after(async () => { b.close(); await srv.close(); app.close(); await app.settled; fs.rmSync(dataDir, { recursive: true, force: true }); });
+  if (!motion) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await b.goto(`http://127.0.0.1:${port}/?token=${token}`);
   await b.waitFor(`!!document.querySelector('#main .page')`, 10000);
   return { app, b, base: `http://127.0.0.1:${port}` };
@@ -244,7 +248,7 @@ function seedInsights(app) {
 }
 
 test('workspaces: Insights from the rail, its widgets and the card draw, Studio comes back, and the choice is kept', { skip, timeout: 60000 }, async (t) => {
-  const { app, b } = await boot(t);
+  const { app, b } = await boot(t, { motion: false });
   seedInsights(app);
   await b.clickOn('.rail .ws-door');
   await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
@@ -264,6 +268,22 @@ test('workspaces: Insights from the rail, its widgets and the card draw, Studio 
   // back to Studio: the doors are there again
   await b.clickOn('[data-top="studio"]');
   await b.waitFor(`location.hash === '#/' && getComputedStyle(document.querySelector('#sidebar')).display !== 'none' && !!document.querySelector('.rail .door')`);
+  assert.equal(app.settings.get('workspace'), 'studio');
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: Studio and Insights switch through a circle that grows from the control, and the page is drawn inside it', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(`(() => { window.__vt = 0; const f = document.startViewTransition.bind(document); document.startViewTransition = (cb) => { window.__vt++; return f(cb); }; })()`);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`window.__vt === 1`, 5000);   // the setting is saved first, then the circle starts: once
+
+  await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
+  await sleep(900);   // the circle has finished: the page takes clicks again
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`location.hash === '#/' && !!document.querySelector('.rail .door')`, 10000);
+  assert.equal(await b.evaluate(`window.__vt`), 2);
   assert.equal(app.settings.get('workspace'), 'studio');
   assert.deepEqual(b.errors, []);
 });
@@ -302,7 +322,7 @@ test('workspaces: every widget draws at once, the new ones with what was seeded'
   app.reminders.create({ text: 'Call the bank', dueAt: Date.now() + 2 * 86400000 });
   const space = app.notes.createFolder('Customers');
   const ids = await b.evaluate(`import('/insights-layout.js').then((m) => m.WIDGET_IDS)`);
-  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ${JSON.stringify(ids.slice(0, 13))}, right: ${JSON.stringify(ids.slice(13))} } }); return true; })`);
+  await b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: { left: ${JSON.stringify(ids.slice(0, 15))}, right: ${JSON.stringify(ids.slice(15))} } }); return true; })`);
   await b.evaluate(`location.hash = '#/insights'`);
   await b.waitFor(`document.querySelectorAll('.ins-widget').length === ${ids.length}`, 10000);
   await b.waitFor(`![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
@@ -326,7 +346,7 @@ test('workspaces: a widget is added, moved and removed, and the layout is kept',
   await b.waitFor(`!!document.querySelector('.insights.editing [data-add="right"]')`);
   await b.clickOn('[data-add="right"]');
   await b.waitFor(`!!document.querySelector('dialog[open] [data-pick="topics"]')`);
-  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 24, 'the gallery offers every widget not on the page (26 known, 2 shown)');
+  assert.equal(await b.evaluate(`document.querySelectorAll('dialog[open] [data-pick]').length`), 28, 'the gallery offers every widget not on the page (30 known, 2 shown)');
   await settled(b, 'dialog[open] [data-pick="topics"]');
   await b.clickOn('dialog[open] [data-pick="topics"]');
   await b.waitFor(`!!document.querySelector('[data-side="right"] [data-widget="topics"]')`);
@@ -371,4 +391,81 @@ test('Home To do shows tasks from every source and ticking one ticks its action 
   await b.clickOn(`#todos .todo[data-key="action:${a.id}"] .cbx`);
   await b.waitFor(`!document.querySelector('#todos .todo[data-key="action:${a.id}"]').classList.contains('done')`, 5000);
   assert.equal(app.knowledge.getAction(a.id).done, false, 'unticking reopens it');
+});
+
+// ---------- Ask AI is the middle of Insights; the widgets do things ----------
+const useInsights = (b, layout) => b.evaluate(`import('/lib.js').then(async (L) => { L.S.settings = await L.api('PUT', '/api/settings', { workspace: 'insights', insightsLayout: ${JSON.stringify(layout)} }); return true; })`);
+const until = async (fn, ms = 6000) => { for (let i = 0; i < ms / 50; i++) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+
+test('Ask AI: Insights has no second Ask tab, #/chat is the same stage, and a settings sentence is answered, applied and undone', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  await useInsights(b, { left: ['stats'], right: [] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`!!document.querySelector('.insights #ins-q')`);
+  assert.equal(await b.evaluate(`!!document.querySelector('.ins-tab[href="#/chat"]')`), false, 'Insights is Ask: no second tab for it');
+  await b.evaluate(`location.hash = '#/chat'`);
+  await b.waitFor(`!!document.querySelector('.insights.ask-only #ins-q') && !!document.querySelector('.ins-card .ins-card-title')`);
+  assert.equal(await b.evaluate(`document.querySelectorAll('.ins-side').length`), 0, 'the same middle, without the widgets');
+  await b.clickOn('#ins-q');
+  await b.insertText('turn on the teleprompter');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`[...document.querySelectorAll('#chatlog .bubble.assistant')].some((x) => x.textContent.includes('Teleprompter') && !!x.querySelector('[data-undo]'))`);
+  assert.equal(app.settings.get('teleprompter').enabled, true, 'the setting changed');
+  assert.equal(await b.evaluate(`!!document.querySelector('#chatlog .setting-line a[href*="settings/assistant"]')`), true, 'and says where it lives');
+  await b.clickOn('#chatlog [data-undo]');
+  assert.ok(await until(() => app.settings.get('teleprompter').enabled === false), 'Undo puts it back');
+  // something that is not ours to change is only pointed to
+  await b.clickOn('#ins-q');
+  await b.insertText('connect Google');
+  await b.press('Enter', 'Enter', 13);
+  await b.waitFor(`[...document.querySelectorAll('#chatlog .bubble.assistant')].some((x) => x.querySelector('a[href="#/integrations?open=google"]'))`);
+  assert.deepEqual(b.errors, []);
+});
+
+test('widgets: a day opens the calendar, a task is ticked, capture adds, and the month turns', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  seedInsights(app);
+  const task = app.tasks.add({ text: 'Book the venue', dueAt: Date.now() + 86400000 });
+  await useInsights(b, { left: ['tasks', 'capture', 'recorder', 'sync', 'waiting'], right: ['month', 'reminders'] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  // the month: every day is a link, the arrows turn it
+  const title = () => b.evaluate(`document.querySelector('[data-widget="month"] .ins-monthname').textContent`);
+  const now = await title();
+  await b.clickOn('[data-widget="month"] [data-wact="next"]');
+  await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent !== ${JSON.stringify(now)}`);
+  await b.clickOn('[data-widget="month"] [data-wact="now"]');
+  await b.waitFor(`document.querySelector('[data-widget="month"] .ins-monthname').textContent === ${JSON.stringify(now)}`);
+  await b.clickOn('[data-widget="month"] a.ins-day.today');
+  await b.waitFor(`location.hash.startsWith('#/calendar?date=')`);
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
+  // capture: a task typed here is a task
+  await b.clickOn('[data-widget="capture"] input[name="text"]');
+  await b.insertText('Buy milk');
+  await b.clickOn('[data-widget="capture"] button[type="submit"]');
+  assert.ok(await until(() => app.tasks.list({ status: 'open' }).some((x) => x.title === 'Buy milk')), 'the task was added');
+  await b.waitFor(`document.querySelector('[data-widget="tasks"]').textContent.includes('Buy milk')`);   // and the Tasks widget shows it without a reload
+  // a tick box marks it done
+  assert.ok(task);
+  await b.clickOn('[data-widget="tasks"] .ins-check');
+  assert.ok(await until(() => app.tasks.list({ status: 'open' }).length === 1), 'a task was ticked off');
+  assert.deepEqual(b.errors, []);
+});
+
+test('widgets: reminders can be done or snoozed, and the recorder says when nothing is recording', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const r = app.reminders.create({ text: 'Call the bank', dueAt: Date.now() - 60000 });   // due now: the ones that can be put off
+  await useInsights(b, { left: ['reminders', 'recorder'], right: [] });
+  await b.evaluate(`location.hash = '#/insights'`);
+  await b.waitFor(`document.querySelector('[data-widget="reminders"]')?.textContent.includes('Call the bank')`);
+  assert.equal(await b.evaluate(`!!document.querySelector('[data-widget="recorder"] [data-wact="start"]')`), true, 'a way to start when nothing records');
+  const before = app.reminders.get(r.id).dueAt;
+  await b.clickOn('[data-widget="reminders"] [data-wact="rsnooze"]');
+  assert.ok(await until(() => app.reminders.get(r.id).dueAt > before), 'snoozed');
+  await b.clickOn('[data-widget="reminders"] [data-wact="rdone"]');
+  assert.ok(await until(() => app.reminders.get(r.id).state === 'done'), 'done');
+  await b.waitFor(`!document.querySelector('[data-widget="reminders"]').textContent.includes('Call the bank')`);
+  assert.deepEqual(b.errors, []);
 });

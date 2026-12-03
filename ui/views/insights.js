@@ -4,34 +4,29 @@
 // on Enter. The conversation takes the middle while it goes on. Nothing is set up here: recording, files, connections and
 // settings stay in Studio. Every widget reads what the app already keeps on this computer; only a question sent to Ask goes to
 // the AI server, exactly as on the Ask page (src/llm, the access grants).
-import { S, $, $$, api, t, esc, icon, fail, modal, fmtDate, fmtHour, fmtDur, dayStart, relDay, debounce, safeSnippet, avatar, avatarStack, loc } from '../lib.js';
-import { renderChat } from './chat.js';
-import { href as resultHref, KIND_ICON } from '../palette.js';
+import { S, $, $$, api, t, esc, safeUrl, icon, fail, toast, modal, fmtDate, fmtHour, fmtDur, fmtTimer, dayStart, relDay, debounce, avatar, loc } from '../lib.js';
+import { DAY, WEEK, weekStart, loader, mountAskStage, briefOf } from '../ask-stage.js';
 import { openBrief } from '../brief.js';
+import { hasFiles, mountFilePanel, findFile, openChoice, openItem } from '../file-panel.js';
 import { normalizeLayout, moveWidget, addWidget, placeWidget, removeWidget, unusedWidgets } from '../insights-layout.js';
 
-const DAY = 86400000, WEEK = 7 * DAY;
 const none = (text) => `<div class="ins-none">${esc(text)}</div>`;
 // a magnitude as a thin bar in one hue; the number beside it is the reading, the bar only its size
 const bar = (n, max) => `<span class="ins-bar" aria-hidden="true"><span style="width:${max ? Math.max(4, Math.round((n / max) * 100)) : 0}%"></span></span>`;
 const ago = (ms) => (ms ? relDay(ms) : '');
 // Monday 00:00 of the week ms falls in
-const weekStart = (ms) => { const d = dayStart(new Date(ms)); return d - ((new Date(d).getDay() + 6) % 7) * DAY; };
-const monthStart = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1).getTime();
 // the time with its AM/PM (where the language has one) set smaller, so the digits carry the widget
 const clockHtml = (ms) => new Intl.DateTimeFormat(loc(), { hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((p) => (p.type === 'dayPeriod' ? `<small>${esc(p.value)}</small>` : esc(p.value))).join('');
-const kicker = (parts, tone = '') => `<div class="ins-kicker"><span class="ins-dot ${tone}" aria-hidden="true"></span>${parts.filter(Boolean).map(esc).join(' · ')}</div>`;
 
-// One page draws many widgets from the same few lists: each list is asked for once per drawing.
-function loader() {
-  const memo = new Map();
-  const get = (url) => { if (!memo.has(url)) memo.set(url, api('GET', url)); return memo.get(url); };
-  return {
-    get,
-    meetings: () => get('/api/meetings?limit=1000&sort=newest'),
-    events: (from, to) => get(`/api/calendar/events?from=${from}&to=${to}`).catch(() => ({ events: [] })).then((r) => r.events || []),
-  };
-}
+
+// kept between drawings: the month the month widget shows (0 = this one)
+const wstate = { month: 0 };
+const ymd = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayLink = (ms) => `#/calendar?date=${ymd(ms)}`;
+// a round tick box that marks the row done, and small buttons that sit at the end of a row
+const check = (act, arg, label) => `<button type="button" class="ins-check" data-wact="${act}" data-arg="${esc(String(arg))}" title="${esc(label)}" aria-label="${esc(label)}"></button>`;
+const abtn = (act, arg, ic, label) => `<button type="button" class="btn ghost icon xs" data-wact="${act}" data-arg="${esc(String(arg))}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic, 'sm')}</button>`;
+const acts = (...btns) => `<span class="ins-acts">${btns.join('')}</span>`;
 
 // ---------- the widgets ----------
 // title, icon, load(data) → value, html(value) → string, optional more: [href, label]. A widget that fails says so in its own
@@ -43,12 +38,13 @@ const WIDGETS = {
     html: () => `<div class="ins-clock"><div class="ins-time" data-clock>${clockHtml(Date.now())}</div><a class="ins-date" href="#/calendar">${icon('calendar', 'sm')}${esc(new Date().toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }))}${icon('chevright', 'sm')}</a></div>`,
   },
   month: {
-    title: 'This month', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'The month at a glance: days with meetings recorded and planned.',
+    title: 'This month', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'The month at a glance: days with meetings recorded and planned. Click a day to open it in the calendar.',
     load: async (d) => {
-      const from = monthStart(), to = monthStart(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1));
+      const now = new Date(), first = new Date(now.getFullYear(), now.getMonth() + wstate.month, 1), from = first.getTime(), to = new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime();
       const [ms, evs] = await Promise.all([d.meetings(), d.events(from, to)]);
-      const met = new Set(ms.filter((m) => m.createdAt >= from && m.createdAt < to).map((m) => dayStart(new Date(m.createdAt))));
-      const planned = new Set(evs.filter((e) => e.start >= Date.now()).map((e) => dayStart(new Date(e.start))));
+      const day = (x) => dayStart(new Date(x));
+      const met = new Set(ms.filter((m) => m.createdAt >= from && m.createdAt < to).map((m) => day(m.createdAt)));
+      const planned = new Set(evs.filter((e) => !e.allDay && e.end > Date.now()).map((e) => day(e.start)));   // not over yet
       return { from, met, planned };
     },
     html: ({ from, met, planned }) => {
@@ -57,9 +53,14 @@ const WIDGETS = {
       const cells = [...Array(lead).fill('<span></span>'), ...Array.from({ length: days }, (_, i) => {
         const at = new Date(first.getFullYear(), first.getMonth(), i + 1).getTime();
         const what = [met.has(at) && t('meetings recorded'), planned.has(at) && t('meetings planned')].filter(Boolean).join(', ');
-        return `<span class="ins-day${at === today ? ' today' : ''}" ${what ? `title="${esc(what)}"` : ''}>${i + 1}<i class="${met.has(at) ? 'met' : planned.has(at) ? 'planned' : ''}"></i></span>`;
+        const label = [fmtDate(at, { weekday: 'long', day: 'numeric', month: 'long' }), what].filter(Boolean).join(': ');
+        return `<a class="ins-day${at === today ? ' today' : ''}" href="${dayLink(at)}" title="${esc(label)}" aria-label="${esc(label)}">${i + 1}<span class="dots">${met.has(at) ? '<i class="met"></i>' : ''}${planned.has(at) ? '<i class="planned"></i>' : ''}</span></a>`;
       })];
-      return `<div class="ins-month" aria-label="${esc(first.toLocaleDateString(loc(), { month: 'long', year: 'numeric' }))}">${names.map((n) => `<span class="ins-dow">${esc(n)}</span>`).join('')}${cells.join('')}</div>
+      const title = first.toLocaleDateString(loc(), { month: 'long', year: 'numeric' });
+      return `<div class="ins-monthnav"><button type="button" class="btn ghost icon xs" data-wact="prev" title="${esc(t('Previous month'))}" aria-label="${esc(t('Previous month'))}">${icon('chevleft', 'sm')}</button>
+        ${wstate.month ? `<button type="button" class="ins-monthname" data-wact="now" title="${esc(t('Back to this month'))}">${esc(title)}</button>` : `<span class="ins-monthname">${esc(title)}</span>`}
+        <button type="button" class="btn ghost icon xs" data-wact="next" title="${esc(t('Next month'))}" aria-label="${esc(t('Next month'))}">${icon('chevright', 'sm')}</button></div>
+        <div class="ins-month" role="group" aria-label="${esc(title)}">${names.map((n) => `<span class="ins-dow">${esc(n)}</span>`).join('')}${cells.join('')}</div>
         <div class="ins-legend xsmall faint"><span><i class="met"></i>${t('recorded')}</span><span><i class="planned"></i>${t('planned')}</span></div>`;
     },
   },
@@ -70,14 +71,16 @@ const WIDGETS = {
       .map(([to, n, l]) => `<a class="ins-tile" href="${to}"><b>${Number(n) || 0}</b><span>${t(l)}</span></a>`).join('')}</div>`,
   },
   today: {
-    title: 'Up next', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'What is left on your calendar today.',
+    title: 'Up next', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'What is left on your calendar today, with a button to join and one to prepare.',
     load: async (d) => (await d.events(dayStart(), dayStart() + DAY)).filter((e) => !e.allDay && e.end > Date.now()).slice(0, 5),
-    html: (evs) => (evs.length ? `<ul class="ins-list">${evs.map((e) => `<li><span class="ins-when">${fmtHour(e.start)}</span><span class="grow ellipsis">${esc(e.summary || t('Untitled event'))}</span></li>`).join('')}</ul>` : none(t('Nothing else on your calendar today.'))),
+    html: (evs) => (evs.length ? `<ul class="ins-list">${evs.map((e) => `<li><span class="ins-when">${fmtHour(e.start)}</span><a class="grow ellipsis" href="${dayLink(e.start)}">${esc(e.summary || t('Untitled event'))}</a>${acts(
+      safeUrl(e.url) ? `<a class="btn ghost icon xs" href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer" title="${esc(t('Join'))}" aria-label="${esc(t('Join'))}">${icon('video', 'sm')}</a>` : '',
+      abtn('brief', JSON.stringify(briefOf(e)), 'doc', t('Prepare')))}</li>`).join('')}</ul>` : none(t('Nothing else on your calendar today.'))),
   },
   todo: {
     title: 'Open action items', icon: 'checksq', more: ['#/actions', 'All'], desc: 'The next things to do from your meetings.',
     load: (d) => d.get('/api/actions?done=0&limit=5'),
-    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((a) => `<li><a class="grow" href="#/note/${esc(a.noteId)}"><span class="ins-two">${esc(a.text)}</span><span class="xsmall muted ellipsis">${esc([a.owner, a.due, a.noteTitle].filter(Boolean).join(' · '))}</span></a></li>`).join('')}</ul>` : none(t('No open action items. They are extracted from your meetings automatically.'))),
+    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((a) => `<li>${check('doneaction', a.id, t('Mark as done'))}<a class="grow" href="#/note/${esc(a.noteId)}"><span class="ins-two">${esc(a.text)}</span><span class="xsmall muted ellipsis">${esc([a.owner, a.due, a.noteTitle].filter(Boolean).join(' · '))}</span></a></li>`).join('')}</ul>` : none(t('No open action items. They are extracted from your meetings automatically.'))),
   },
   promises: {
     title: 'Promises', icon: 'check', more: ['#/promises', 'All'], desc: 'What you owe, what is owed to you, and what is late.',
@@ -85,7 +88,7 @@ const WIDGETS = {
     html: (o) => {
       const late = [...o.overdueMine, ...o.overdueTheirs].slice(0, 3);
       return `<div class="ins-tiles two"><a class="ins-tile" href="#/promises"><b>${o.mine.length}</b><span>${t('I owe')}</span></a><a class="ins-tile" href="#/promises"><b>${o.theirs.length}</b><span>${t('Owed to me')}</span></a></div>
-        ${late.length ? `<ul class="ins-list">${late.map((a) => `<li><span class="ins-dot danger" aria-hidden="true"></span><span class="grow ins-two">${esc(a.text)}</span><span class="xsmall danger-text">${t('late')}</span></li>`).join('')}</ul>` : ''}`;
+        ${late.length ? `<ul class="ins-list">${late.map((a) => `<li><span class="ins-dot danger" aria-hidden="true"></span><a class="grow" href="${a.noteId ? `#/note/${esc(a.noteId)}` : '#/promises'}"><span class="ins-two">${esc(a.text)}</span></a><span class="xsmall danger-text">${t('late')}</span></li>`).join('')}</ul>` : ''}`;
     },
   },
   decisions: {
@@ -97,8 +100,9 @@ const WIDGETS = {
     title: 'Needs you', icon: 'inbox', more: ['#/inbox', 'Open Inbox'], desc: 'Suggestions, late promises and reminders waiting in the Inbox.',
     load: async (d) => (await d.get('/api/inbox')).counts,
     html: (c) => {
-      const rows = [[c.suggestions, 'Suggestions to review', 'sparkles'], [c.overdue, 'Late promises of yours', 'clock'], [c.waiting, 'Late promises to you', 'clock'], [c.reminders, 'Reminders waiting', 'bell']].filter(([n]) => n);
-      return rows.length ? `<ul class="ins-list">${rows.map(([n, l, ic]) => `<li>${icon(ic, 'sm')}<span class="grow">${t(l)}</span><b>${n}</b></li>`).join('')}</ul>` : none(t('Nothing waits on you.'));
+      const rows = [[c.suggestions, 'Suggestions to review', 'sparkles'], [c.asks, 'Asks to turn into tasks', 'bolt'], [c.overdue, 'Late promises of yours', 'clock'], [c.waiting, 'Late promises to you', 'clock'], [c.reminders, 'Reminders waiting', 'bell'],
+        [c.noreply, 'Mail waiting for your reply', 'mail'], [c.sameTask, 'Tasks that may be the same', 'checksq'], [c.merges, 'People that may be the same', 'users'], [c.actions, 'Actions waiting for your approval', 'check'], [c.accessReview, 'Access to review', 'shield'], [c.interrupted, 'Interrupted recordings', 'mic']].filter(([n]) => n);
+      return rows.length ? `<ul class="ins-list">${rows.map(([n, l, ic]) => `<li>${icon(ic, 'sm')}<a class="grow" href="#/inbox">${t(l)}</a><b>${n}</b></li>`).join('')}</ul>` : none(t('Nothing waits on you.'));
     },
   },
   recent: {
@@ -108,7 +112,7 @@ const WIDGETS = {
   },
   // meetings per week, the last 8 weeks: one series, so no legend (the title names it); each bar says its week and count on hover
   rhythm: {
-    title: 'Meetings per week', icon: 'graph', desc: 'How many meetings you had each week, the last 8 weeks.',
+    title: 'Meetings per week', icon: 'graph', more: ['#/review', 'Weekly review'], desc: 'How many meetings you had each week, the last 8 weeks.',
     load: async (d) => {
       const first = weekStart(Date.now()) - 7 * WEEK;
       const weeks = Array.from({ length: 8 }, (_, i) => ({ at: first + i * WEEK, n: 0, ms: 0 }));
@@ -123,7 +127,7 @@ const WIDGETS = {
       const hours = Math.round(weeks.reduce((a, w) => a + w.ms, 0) / 360000) / 10;
       const label = (w) => `${t('Week of {d}', { d: fmtDate(w.at, { day: 'numeric', month: 'short' }) })}: ${w.n === 1 ? t('1 meeting') : t('{n} meetings', { n: w.n })}`;
       return `<div class="ins-big"><b>${total}</b><span>${t('meetings in 8 weeks')}${hours ? `<br>${t('{h} h recorded', { h: hours.toLocaleString(loc()) })}` : ''}</span></div>
-        <div class="ins-cols" role="img" aria-label="${esc(weeks.map(label).join('; '))}">${weeks.map((w, i) => `<span class="ins-col${i === weeks.length - 1 ? ' now' : ''}" title="${esc(label(w))}"><span style="height:${w.n ? Math.max(8, Math.round((w.n / max) * 100)) : 0}%"></span></span>`).join('')}</div>
+        <div class="ins-cols" role="group" aria-label="${esc(t('Meetings per week'))}">${weeks.map((w, i) => `<a class="ins-col${i === weeks.length - 1 ? ' now' : ''}" href="${dayLink(w.at)}" title="${esc(label(w))}" aria-label="${esc(label(w))}"><span style="height:${w.n ? Math.max(8, Math.round((w.n / max) * 100)) : 0}%"></span></a>`).join('')}</div>
         <div class="ins-axis"><span>${esc(fmtDate(weeks[0].at, { day: 'numeric', month: 'short' }))}</span><span>${t('This week')}</span></div>`;
     },
   },
@@ -170,7 +174,7 @@ const WIDGETS = {
   documents: {
     title: 'Notes & files', icon: 'file', more: ['#/documents', 'All'], desc: 'The latest notes and files from your folders and vaults.',
     load: async (d) => (await d.get('/api/items?limit=5')).items || [],
-    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((it) => `<li>${icon('file', 'sm')}<a class="grow ellipsis" href="#/documents/${esc(it.id)}">${esc(it.title || t('Untitled'))}</a><span class="xsmall muted">${esc(ago(it.occurredAt))}</span></li>`).join('')}</ul>` : none(t('No notes or files yet. Add a folder or vault in Studio.'))),
+    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((it) => `<li>${icon('file', 'sm')}<a class="grow ellipsis" href="#/documents/${esc(it.id)}">${esc(it.title || t('Untitled'))}</a><span class="xsmall muted">${esc(ago(it.occurredAt))}</span>${acts(abtn('openfile', JSON.stringify({ id: it.id, title: it.title, path: it.path }), 'doc', t('Open beside')))}</li>`).join('')}</ul>` : none(t('No notes or files yet. Add a folder or vault in Studio.'))),
   },
   dictations: {
     title: 'Dictations', icon: 'waves', more: ['#/dictations', 'All'], desc: 'What you dictated lately.',
@@ -185,12 +189,12 @@ const WIDGETS = {
       return { rows, total: tasks.length, late: tasks.filter((x) => x.dueAt && x.dueAt < now).length };
     },
     html: ({ rows, total, late }) => (total ? `<div class="ins-tiles two"><a class="ins-tile" href="#/tasks"><b>${total}</b><span>${t('To do')}</span></a><a class="ins-tile" href="#/tasks"><b${late ? ' class="danger-text"' : ''}>${late}</b><span>${t('Late')}</span></a></div>
-      <ul class="ins-list">${rows.map((x) => { const isLate = x.dueAt && x.dueAt < Date.now(); return `<li>${isLate ? '<span class="ins-dot danger" aria-hidden="true"></span>' : ''}<a class="grow" href="#/tasks"><span class="ins-two">${esc(x.title)}</span></a>${x.dueAt ? `<span class="xsmall ${isLate ? 'danger-text' : 'muted'}">${esc(relDay(x.dueAt))}</span>` : ''}</li>`; }).join('')}</ul>` : none(t('Nothing left to do. Tasks come from your meetings, your sources and the ones you add.'))),
+      <ul class="ins-list">${rows.map((x) => { const isLate = x.dueAt && x.dueAt < Date.now(); return `<li>${check('done', x.key, t('Mark as done'))}${isLate ? '<span class="ins-dot danger" aria-hidden="true"></span>' : ''}<a class="grow" href="#/tasks"><span class="ins-two">${esc(x.title)}</span></a>${x.dueAt ? `<span class="xsmall ${isLate ? 'danger-text' : 'muted'}">${esc(relDay(x.dueAt))}</span>` : ''}</li>`; }).join('')}</ul>` : none(t('Nothing left to do. Tasks come from your meetings, your sources and the ones you add.'))),
   },
   reminders: {
     title: 'Reminders', icon: 'bell', more: ['#/inbox', 'Inbox'], desc: 'Reminders that are due, and the ones coming in the next two weeks.',
     load: async (d) => { const r = await d.get('/api/reminders'); return [...(r.pending || []).map((x) => ({ ...x, due: true })), ...(r.upcoming || [])].slice(0, 5); },
-    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((r) => `<li>${icon('bell', 'sm')}<span class="grow ins-two">${esc(r.text)}</span><span class="xsmall ${r.due ? 'danger-text' : 'muted'}">${r.due ? t('due') : esc(`${relDay(r.dueAt)} ${fmtHour(r.dueAt)}`)}</span></li>`).join('')}</ul>` : none(t('No reminders in the next two weeks.'))),
+    html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((r) => `<li>${icon('bell', 'sm')}<span class="grow"><span class="ins-two">${esc(r.text)}</span><span class="xsmall ${r.due ? 'danger-text' : 'muted'}">${r.due ? t('due') : esc(`${relDay(r.dueAt)} ${fmtHour(r.dueAt)}`)}</span></span>${acts(abtn('rdone', r.id, 'check', t('Done')), r.due ? abtn('rsnooze', r.id, 'clock', t('Snooze for an hour')) : '')}</li>`).join('')}</ul>` : none(t('No reminders in the next two weeks.'))),
   },
   // the next seven days, one row per day: how many meetings the calendar has and the first one's time
   coming: {
@@ -204,11 +208,11 @@ const WIDGETS = {
       const total = days.reduce((a, x) => a + x.evs.length, 0), max = Math.max(1, ...days.map((x) => x.evs.length));
       if (!total) return none(t('Nothing on your calendar in the next seven days.'));
       return `<div class="ins-big"><b>${total}</b><span>${t('meetings in the next 7 days')}</span></div>
-        <ul class="ins-list">${days.map((x, i) => `<li><span class="ins-when">${esc(i === 0 ? t('Today') : new Date(x.at).toLocaleDateString(loc(), { weekday: 'short' }))}</span><span class="grow ellipsis xsmall muted">${x.evs.length ? esc(`${fmtHour(x.evs[0].start)} ${x.evs[0].summary || t('Untitled event')}`) : ''}</span>${bar(x.evs.length, max)}<span class="ins-num">${x.evs.length}</span></li>`).join('')}</ul>`;
+        <ul class="ins-list">${days.map((x, i) => `<li><span class="ins-when">${esc(i === 0 ? t('Today') : new Date(x.at).toLocaleDateString(loc(), { weekday: 'short' }))}</span><a class="grow ellipsis xsmall muted" href="${dayLink(x.at)}">${x.evs.length ? esc(`${fmtHour(x.evs[0].start)} ${x.evs[0].summary || t('Untitled event')}`) : ''}</a>${bar(x.evs.length, max)}<span class="ins-num">${x.evs.length}</span></li>`).join('')}</ul>`;
     },
   },
   meetingtime: {
-    title: 'Time in meetings', icon: 'clock', desc: 'Hours recorded in meetings this week, beside last week.',
+    title: 'Time in meetings', icon: 'clock', more: ['#/review', 'Weekly review'], desc: 'Hours recorded in meetings this week, beside last week.',
     load: async (d) => {
       const thisWeek = weekStart(Date.now()), lastWeek = weekStart(thisWeek - DAY);
       const sum = (from, to) => (ms) => ms.filter((m) => m.createdAt >= from && m.createdAt < to);
@@ -225,7 +229,7 @@ const WIDGETS = {
   },
   // which days of the week the meetings fall on, the last 12 weeks: one series, the busiest day marked
   weekdays: {
-    title: 'Busiest days', icon: 'graph', desc: 'Which days of the week your meetings fall on, the last 12 weeks.',
+    title: 'Busiest days', icon: 'graph', more: ['#/review', 'Weekly review'], desc: 'Which days of the week your meetings fall on, the last 12 weeks.',
     load: async (d) => {
       const from = weekStart(Date.now()) - 11 * WEEK, counts = Array(7).fill(0);
       for (const m of await d.meetings()) if (m.createdAt >= from) counts[(new Date(m.createdAt).getDay() + 6) % 7]++;
@@ -261,77 +265,96 @@ const WIDGETS = {
     load: async (d) => (await d.get('/api/briefings')).slice(0, 5),
     html: (rows) => (rows.length ? `<ul class="ins-list">${rows.map((b) => `<li>${icon('doc', 'sm')}<a class="grow ellipsis" href="#/briefings">${esc(b.title || t('Untitled'))}</a><span class="xsmall muted">${esc(ago(b.updatedAt))}</span></li>`).join('')}</ul>` : none(t('No briefings yet. Add one in Studio.'))),
   },
+  capture: {
+    title: 'Quick capture', icon: 'plus', live: false, desc: 'Write down a task, a reminder or an idea without leaving the page.',
+    load: async () => null,
+    html: () => `<form class="ins-capture" data-wform="add">
+      <div class="ins-seg" role="radiogroup" aria-label="${esc(t('Add as'))}">${[['task', 'Task'], ['reminder', 'Reminder'], ['idea', 'Idea']].map(([v, l], i) => `<label><input type="radio" name="kind" value="${v}"${i === 0 ? ' checked' : ''}><span>${t(l)}</span></label>`).join('')}</div>
+      <input name="text" type="text" autocomplete="off" maxlength="300" required placeholder="${esc(t('What is it?'))}" aria-label="${esc(t('What is it?'))}">
+      <div class="ins-capture-row"><input name="when" type="datetime-local" title="${esc(t('When it is due (a reminder defaults to in an hour)'))}" aria-label="${esc(t('When it is due (a reminder defaults to in an hour)'))}"><button class="btn primary sm" type="submit">${icon('plus', 'sm')} ${t('Add')}</button></div>
+      <div class="ins-capture-msg xsmall muted" role="status" aria-live="polite"></div></form>`,
+  },
+  waiting: {
+    title: 'Waiting on me', icon: 'bell', more: ['#/inbox', 'Open Inbox'], desc: 'What people asked of you in Slack and GitHub, and your promises that are late: turn an ask into a task or dismiss it.',
+    load: async (d) => {
+      const [asks, prom] = await Promise.all([d.get('/api/asks').catch(() => []), d.get('/api/commitments').catch(() => null)]);
+      return { asks: asks.slice(0, 4), more: Math.max(0, asks.length - 4), late: prom ? prom.overdueMine.slice(0, 3) : [] };
+    },
+    html: ({ asks, more, late }) => {
+      if (!asks.length && !late.length) return none(t('Nothing is waiting on you.'));
+      const url = (a) => safeUrl(a.source?.uri);
+      return `<ul class="ins-list">${asks.map((a) => `<li>${icon('bolt', 'sm')}<span class="grow">${url(a) ? `<a class="ins-two" href="${esc(url(a))}" target="_blank" rel="noopener noreferrer" title="${esc(a.quote || '')}">${esc(a.text)}</a>` : `<span class="ins-two" title="${esc(a.quote || '')}">${esc(a.text)}</span>`}<span class="xsmall muted ellipsis">${esc([a.asker, a.source?.title].filter(Boolean).join(' · '))}</span></span>${acts(abtn('accept', a.id, 'check', t('Make it a task')), abtn('dismiss', a.id, 'x', t('Dismiss')))}</li>`).join('')}
+        ${late.map((a) => `<li><span class="ins-dot danger" aria-hidden="true"></span><a class="grow" href="${a.noteId ? `#/note/${esc(a.noteId)}` : '#/promises'}"><span class="ins-two">${esc(a.text)}</span></a><span class="xsmall danger-text">${t('late')}</span></li>`).join('')}</ul>
+        ${more ? `<a class="ins-more" href="#/inbox">${esc(t('{n} more in the Inbox', { n: more }))}</a>` : ''}`;
+    },
+  },
+  recorder: {
+    title: 'Recorder', icon: 'mic', desc: 'Start or stop a recording from here and see how long it has been going.',
+    load: async () => ({ ...S.rec, detected: !!S.detector?.active }),
+    html: (r) => (r.active
+      ? `<div class="ins-rec"><span class="dot-rec" aria-hidden="true"></span><b data-rec-time>${fmtTimer(r.elapsedMs || 0)}</b><span class="small muted">${r.finalizing ? t('Finishing the recording…') : r.paused ? t('Paused') : t('Recording')}</span></div>
+        ${r.finalizing ? '' : `<div class="ins-rec-btns"><button type="button" class="btn danger sm" data-wact="stop">${t('Stop')}</button>${r.noteId ? `<a class="btn soft sm" href="#/note/${esc(r.noteId)}">${t('Open notes')}</a>` : ''}</div>`}`
+      : `${r.detected ? `<div class="small muted" style="margin-bottom:8px">${icon('video', 'sm')} ${t('A call was detected.')}</div>` : ''}<div class="ins-rec-btns"><button type="button" class="btn primary sm" data-wact="start">${icon('mic', 'sm')} ${t('Start recording')}</button></div>`),
+  },
+  sync: {
+    title: 'Connections', icon: 'link', more: ['#/sources', 'Sources'], desc: 'Which connections are syncing or need attention, and what is running in the background.',
+    load: async (d) => {
+      const [sources, jobs] = await Promise.all([d.get('/api/sources').catch(() => []), d.get('/api/jobs?limit=1').catch(() => null)]);
+      return { sources: sources.filter((s) => s.kind !== 'native' && !String(s.id).startsWith('src_imports_') && s.enabled), counts: jobs?.counts || {} };
+    },
+    html: ({ sources, counts }) => {
+      const bad = sources.filter((s) => s.lastError && !s.syncing), busy = sources.filter((s) => s.syncing), fine = sources.filter((s) => !s.lastError && !s.syncing);
+      const working = (counts.running || 0) + (counts.queued || 0), failed = counts.failed || 0;
+      if (!sources.length && !working && !failed) return `${none(t('Nothing is connected yet.'))}<a class="ins-more" href="#/sources">${esc(t('Connect Gmail, Slack, GitHub or a folder'))}</a>`;
+      return `<ul class="ins-list">
+        ${bad.map((s) => `<li><span class="ins-dot danger" aria-hidden="true"></span><a class="grow ellipsis" href="#/sources" title="${esc(s.lastError)}">${esc(s.name)}</a>${acts(abtn('sync', s.id, 'clock', t('Try again')))}</li>`).join('')}
+        ${busy.map((s) => `<li>${icon('clock', 'sm')}<a class="grow ellipsis" href="#/sources">${esc(s.name)}</a><span class="xsmall muted">${t('Syncing…')}</span></li>`).join('')}
+        ${fine.length ? `<li>${icon('check', 'sm')}<a class="grow" href="#/sources">${esc(fine.length === 1 ? t('1 connection is up to date') : t('{n} connections are up to date', { n: fine.length }))}</a></li>` : ''}
+        ${working ? `<li>${icon('clock', 'sm')}<a class="grow" href="#/activity">${esc(working === 1 ? t('1 job running or waiting') : t('{n} jobs running or waiting', { n: working }))}</a></li>` : ''}
+        ${failed ? `<li><span class="ins-dot danger" aria-hidden="true"></span><a class="grow" href="#/activity">${esc(failed === 1 ? t('1 job failed') : t('{n} jobs failed', { n: failed }))}</a></li>` : ''}</ul>`;
+    },
+  },
 };
 
-// ---------- the card in the middle: what matters now ----------
-// Built from facts only (no AI): the next meeting, the last one, late promises, what waits in the Inbox, the week.
-async function nowCards(d) {
-  const now = Date.now();
-  const [evs, ms, prom, inbox] = await Promise.all([d.events(now - 3600000, dayStart() + 2 * DAY), d.meetings().catch(() => []), d.get('/api/commitments').catch(() => null), d.get('/api/inbox').catch(() => null)]);
-  const cards = [];
-  const next = evs.filter((e) => !e.allDay && e.end > now).sort((a, b) => a.start - b.start)[0];
-  if (next) {
-    const live = next.start <= now, mins = Math.round((next.start - now) / 60000);
-    const people = (next.attendees || []).map((a) => a.name || a.email).filter(Boolean);
-    cards.push({ id: 'next', html: `${kicker([live ? t('Now') : relDay(next.start), t('Next meeting')], live ? 'live' : 'accent')}
-      <h2 class="ins-card-title">${esc(next.summary || t('Untitled event'))}</h2>
-      <div class="ins-route"><div><b>${fmtHour(next.start)}</b><span>${live ? t('started') : mins < 90 ? t('in {n} min', { n: mins }) : esc(relDay(next.start))}</span></div><span class="ins-line" aria-hidden="true"><i></i></span><div class="end"><b>${fmtHour(next.end)}</b><span>${esc(fmtDur(next.end - next.start))}</span></div></div>
-      ${people.length ? `<div class="row ins-people">${avatarStack(people)}<span class="small muted ellipsis">${esc(people.slice(0, 3).join(', '))}${people.length > 3 ? ` +${people.length - 3}` : ''}</span></div>` : ''}`,
-      actions: [{ label: t('Prepare'), icon: 'doc', primary: true, act: 'brief', data: JSON.stringify({ title: next.summary, start: next.start, location: next.location || '', attendees: (next.attendees || []).map((a) => ({ name: a.name, email: a.email })), url: next.url || '', description: String(next.description || '').slice(0, 2000) }) }, { label: t('Calendar'), href: '#/calendar' }] });
-  }
-  const last = ms[0];
-  if (last) {
-    cards.push({ id: 'last', html: `${kicker([relDay(last.createdAt), t('Last meeting')])}
-      <h2 class="ins-card-title">${esc(last.title || t('Untitled meeting'))}</h2>
-      <div class="small muted">${esc([fmtHour(last.createdAt), last.durationMs ? fmtDur(last.durationMs) : '', last.people?.length ? last.people.slice(0, 3).join(', ') : ''].filter(Boolean).join(' · '))}</div>
-      ${last.excerpt ? `<p class="ins-excerpt">${esc(last.excerpt)}</p>` : ''}
-      ${last.topics?.length ? `<div class="chips">${last.topics.slice(0, 4).map((x) => `<a class="chip" href="#/topic/${esc(x.id)}">${icon('hash', 'sm')}${esc(x.name)}</a>`).join('')}</div>` : ''}`,
-      actions: [{ label: t('Open'), href: `#/note/${last.id}`, primary: true }, { label: t('Ask about it'), ask: t('What were the key points and next steps of the meeting “{title}”?', { title: last.title || t('Untitled meeting') }) }] });
-  }
-  const late = prom ? [...prom.overdueMine, ...prom.overdueTheirs] : [];
-  if (late.length) {
-    cards.push({ id: 'late', html: `${kicker([t('Promises'), t('{n} late', { n: late.length })], 'danger')}
-      <h2 class="ins-card-title">${t('Some promises are late')}</h2>
-      <ul class="ins-list">${late.slice(0, 3).map((a) => `<li><span class="grow ins-two">${esc(a.text)}</span><span class="xsmall muted">${esc([a.owner?.name, a.to?.name && `→ ${a.to.name}`].filter(Boolean).join(' '))}</span></li>`).join('')}</ul>`,
-      actions: [{ label: t('Open Promises'), href: '#/promises', primary: true }] });
-  }
-  const c = inbox?.counts;
-  if (c?.total) {
-    cards.push({ id: 'inbox', html: `${kicker([t('Inbox')], 'accent')}
-      <h2 class="ins-card-title">${c.total === 1 ? t('1 thing waits on you') : t('{n} things wait on you', { n: c.total })}</h2>
-      <div class="small muted">${esc([c.suggestions && t('{n} suggestions to review', { n: c.suggestions }), c.reminders && t('Reminders waiting: {n}', { n: c.reminders })].filter(Boolean).join(' · '))}</div>`,
-      actions: [{ label: t('Open Inbox'), href: '#/inbox', primary: true }] });
-  }
-  if (ms.length) {
-    const wk = weekStart(now);
-    const thisW = ms.filter((m) => m.createdAt >= wk), lastW = ms.filter((m) => m.createdAt >= wk - WEEK && m.createdAt < wk);
-    const hours = Math.round(thisW.reduce((a, m) => a + (m.durationMs || 0), 0) / 360000) / 10;
-    const topic = new Map();
-    for (const m of thisW) for (const x of m.topics || []) topic.set(x.name, (topic.get(x.name) || 0) + 1);
-    const top = [...topic].sort((a, b) => b[1] - a[1])[0];
-    const diff = thisW.length - lastW.length;
-    cards.push({ id: 'week', html: `${kicker([t('This week')])}
-      <h2 class="ins-card-title">${t('Your week in meetings')}</h2>
-      <div class="ins-route"><div><b>${thisW.length}</b><span>${thisW.length === 1 ? t('meeting') : t('meetings')}</span></div><div><b>${hours.toLocaleString(loc())} h</b><span>${t('recorded')}</span></div><div class="end"><b>${diff > 0 ? '+' : ''}${diff}</b><span>${t('vs last week')}</span></div></div>
-      ${top ? `<div class="small muted">${t('Most talked about: {topic}', { topic: top[0] })}</div>` : ''}`,
-      actions: [{ label: t('What did we decide this week?'), ask: t('What did we decide this week?'), primary: true }] });
-  }
-  if (!cards.length) {
-    cards.push({ id: 'welcome', html: `${kicker([t('Insights')], 'accent')}
-      <h2 class="ins-card-title">${t('Nothing to show yet')}</h2>
-      <p class="ins-excerpt">${t('Record or import a meeting in Studio, or connect your calendar, and what matters shows here.')}</p>`,
-      actions: [{ label: t('Go to Studio'), act: 'studio', primary: true }] });
-  }
-  return cards;
-}
-const actionHtml = (a) => {
-  const cls = `btn ${a.primary ? 'primary' : 'soft'} sm`;
-  const ic = a.icon ? icon(a.icon, 'sm') : a.ask ? icon('sparkles', 'sm') : '';
-  if (a.href) return `<a class="${cls}" href="${esc(a.href)}">${ic}${esc(a.label)}</a>`;
-  return `<button type="button" class="${cls}" ${a.ask ? `data-askq="${esc(a.ask)}"` : `data-act="${a.act}"`} ${a.data ? `data-ev="${esc(a.data)}"` : ''}>${ic}${esc(a.label)}</button>`;
+// ---------- what the buttons inside the widgets do ----------
+// data-wact="name" data-arg="…" on a button, or data-wform="name" on a form. The result says what to redraw: nothing special redraws the
+// widget itself, 'all' redraws every widget (the change shows in more than one), false redraws nothing.
+const ACTS = {
+  month: { prev: () => { wstate.month--; }, next: () => { wstate.month++; }, now: () => { wstate.month = 0; } },
+  today: { brief: async (arg) => { await openBrief(JSON.parse(arg)); return false; } },
+  documents: { openfile: async (arg) => { openItem(JSON.parse(arg)); return 'view'; } },   // the file panel takes the right side: the whole page is drawn again
+  todo: { doneaction: async (id) => { await api('PATCH', `/api/actions/${encodeURIComponent(id)}`, { done: true }); return 'all'; } },
+  tasks: { done: async (key) => { await api('POST', `/api/tasks/${encodeURIComponent(key)}/done`); return 'all'; } },
+  reminders: {
+    rdone: async (id) => { await api('POST', `/api/reminders/${encodeURIComponent(id)}/done`); return 'all'; },
+    rsnooze: async (id) => { await api('POST', `/api/reminders/${encodeURIComponent(id)}/snooze`, { ms: 3600_000 }); toast(t('Snoozed for an hour'), { ok: true, timeout: 2500 }); return 'all'; },
+  },
+  waiting: {
+    accept: async (id) => { await api('POST', `/api/asks/${encodeURIComponent(id)}/accept`, {}); toast(t('Added to your tasks'), { ok: true, timeout: 2500 }); return 'all'; },
+    dismiss: async (id) => { await api('POST', `/api/asks/${encodeURIComponent(id)}/dismiss`); return 'all'; },
+  },
+  sync: { sync: async (id) => { await api('POST', `/api/sources/${encodeURIComponent(id)}/sync`); } },
+  recorder: {
+    start: async () => { await window.wb.startRec(); return false; },
+    stop: async () => { await (await import('../recording.js')).stopRecording(); return false; },
+  },
+  capture: {
+    add: async (_, { form }) => {
+      const fd = new FormData(form), kind = String(fd.get('kind')), text = String(fd.get('text') || '').trim();
+      const at = fd.get('when') ? new Date(String(fd.get('when'))).getTime() : null;
+      if (!text) return false;
+      if (kind === 'task') await api('POST', '/api/tasks', { text, dueAt: at });
+      else if (kind === 'reminder') await api('POST', '/api/reminders', { text, dueAt: at || Date.now() + 3600_000 });
+      else await api('POST', '/api/ideas', { text });
+      form.reset();
+      $('.ins-capture-msg', form).textContent = kind === 'task' ? t('Added to your tasks.') : kind === 'reminder' ? t('Reminder set.') : t('Idea saved.');
+      $('input[name="text"]', form).focus();
+      return 'all';
+    },
+  },
 };
 
-let editing = false, cardAt = 0, stage = 'now';
+let editing = false, liveAbort = null;
 
 function widgetShell(id, side, i, count) {
   const w = WIDGETS[id];
@@ -348,144 +371,85 @@ function sideHtml(layout, side) {
   return `${layout[side].map((id, i) => widgetShell(id, side, i, layout[side].length)).join('')}
     ${editing ? `<button class="btn soft sm ins-add" data-add="${side}" ${unusedWidgets(layout).length ? '' : 'disabled'}>${icon('plus', 'sm')} ${t('Add a widget')}</button>` : ''}`;
 }
-// draws each widget as its data comes; a slow one does not hold up the others
-function fill(root, d, alive) {
-  for (const el of $$('[data-widget]', root)) {
-    const w = WIDGETS[el.dataset.widget];
-    Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) $('.ins-wbody', el).innerHTML = w.html(v); })
-      .catch((e) => { if (alive() && el.isConnected) $('.ins-wbody', el).innerHTML = `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`; });
-  }
+// draws each widget as its data comes; a slow one does not hold up the others. quiet: a redraw that keeps what is there when it fails
+function paint(el, d, alive, quiet = false) {
+  const w = WIDGETS[el.dataset.widget];
+  return Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) $('.ins-wbody', el).innerHTML = w.html(v); })
+    .catch((e) => { if (!quiet && alive() && el.isConnected) $('.ins-wbody', el).innerHTML = `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`; });
 }
+function fill(root, d, alive) { for (const el of $$('[data-widget]', root)) paint(el, d, alive); }
 
-// ---------- the bar at the bottom: find anything as you type, Enter asks the AI ----------
-function resultRow(r, i) {
-  const sub = r.kind === 'quote' ? `“${safeSnippet(r.snippet)}” · ${esc(r.noteTitle || '')}` : r.snippet ? safeSnippet(String(r.snippet).replace(/#{1,6}\s*|\*\*|__|- \[[ x]\]\s*/g, '')) : r.at ? esc(fmtDate(r.at, { day: 'numeric', month: 'short' })) : '';
-  return `<a class="ins-hit" role="option" id="ins-hit-${i}" data-i="${i}" href="${esc(resultHref(r))}">${icon(KIND_ICON[r.kind] || 'link', 'sm')}<span class="grow"><span class="t ellipsis">${esc(r.title || t('Untitled meeting'))}</span>${sub ? `<span class="s ellipsis">${sub}</span>` : ''}</span></a>`;
-}
 
 export async function render(main, { alive = () => true } = {}) {
   const layout = normalizeLayout(S.settings.insightsLayout);
   const history = await api('GET', '/api/chat');
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
-  if (!history.length) stage = 'now';
   const d = loader();
+  const files = hasFiles() && !editing;   // files open beside the page take the place of the right widgets (customising brings the widgets back for a moment)
   main.classList.add('fit');
-  main.innerHTML = `<div class="insights${editing ? ' editing' : ''}" data-stage="${stage}">
+  main.innerHTML = `<div class="insights${editing ? ' editing' : ''}${files ? ' files-open' : ''}" data-stage="now">
     <aside class="ins-side" data-side="left" aria-label="${t('Widgets on the left')}">${sideHtml(layout, 'left')}</aside>
-    <section class="ins-center" aria-label="${t('Insights')}">
-      <div class="ins-top">
-        <div class="ins-stagetabs" role="tablist" ${history.length ? '' : 'hidden'}>
-          <button type="button" role="tab" data-stage="now" aria-selected="${stage === 'now'}">${t('Now')}</button>
-          <button type="button" role="tab" data-stage="chat" aria-selected="${stage === 'chat'}">${t('Conversation')}</button>
-        </div>
-        <span class="grow"></span>
-        <button class="btn ghost sm" data-act="customise" aria-pressed="${editing}">${icon(editing ? 'check' : 'edit', 'sm')} ${editing ? t('Done') : t('Customise')}</button>
-      </div>
-      <div class="ins-stage">
-        <div class="ins-now" id="ins-now"><div class="ins-card"><div class="ins-skel tall" aria-hidden="true"></div></div></div>
-        <div class="ins-chat" id="ins-chat"></div>
-      </div>
-      <div class="ins-searchwrap">
-        <div class="ins-hits" id="ins-hits" role="listbox" aria-label="${esc(t('Results'))}" hidden></div>
-        <form class="ins-search" role="search" id="ins-form">
-          <span class="ins-search-ic">${icon('sparkles', 'sm')}</span>
-          <input id="ins-q" type="search" autocomplete="off" placeholder="${esc(t('Search or ask anything…'))}" aria-label="${esc(t('Search or ask anything'))}" role="combobox" aria-expanded="false" aria-controls="ins-hits" aria-autocomplete="list">
-          <button class="ins-enter" type="submit" title="${esc(t('Ask AI'))}">${t('Ask')} ↵</button>
-        </form>
-      </div>
-    </section>
-    <aside class="ins-side" data-side="right" aria-label="${t('Widgets on the right')}">${sideHtml(layout, 'right')}</aside>
+    <section class="ins-center" aria-label="${t('Insights')}"></section>
+    ${files ? `<aside class="ins-files" aria-label="${t('Open files')}"></aside>` : `<aside class="ins-side" data-side="right" aria-label="${t('Widgets on the right')}">${sideHtml(layout, 'right')}</aside>`}
   </div>`;
   fill(main, d, alive);
+  if (files) mountFilePanel($('.ins-files', main), { alive, onChange: () => { if (alive()) render(main, { alive }).catch(fail); } });
   // the clock follows the minute while the page is open
   const tick = setInterval(() => { const c = $('[data-clock]', main); if (c) c.innerHTML = clockHtml(Date.now()); }, 15000);
   S.route?.signal?.addEventListener('abort', () => clearInterval(tick));
 
-  // the card in the middle
-  const nowEl = $('#ins-now', main);
-  let cards = [];
-  const drawCard = () => {
-    if (!cards.length) return;
-    cardAt = ((cardAt % cards.length) + cards.length) % cards.length;
-    const c = cards[cardAt];
-    nowEl.innerHTML = `<article class="ins-card" aria-roledescription="${esc(t('card'))}" aria-label="${esc(t('{i} of {n}', { i: cardAt + 1, n: cards.length }))}">${c.html}<div class="ins-card-foot">${c.actions.map(actionHtml).join('')}</div></article>
-      ${cards.length > 1 ? `<div class="ins-pager"><button class="btn ghost icon sm" data-card="-1" aria-label="${t('Previous')}">${icon('chevleft', 'sm')}</button>
-        ${cards.map((x, i) => `<button class="ins-pip${i === cardAt ? ' on' : ''}" data-pip="${i}" aria-label="${esc(t('{i} of {n}', { i: i + 1, n: cards.length }))}" ${i === cardAt ? 'aria-current="true"' : ''}></button>`).join('')}
-        <button class="btn ghost icon sm" data-card="1" aria-label="${t('Next')}">${icon('chevright', 'sm')}</button></div>` : ''}`;
+  // what the buttons inside the widgets do, and keeping them current while the page stays open
+  liveAbort?.abort();
+  liveAbort = new AbortController();
+  const gone = liveAbort.signal;
+  S.route?.signal?.addEventListener('abort', () => liveAbort?.abort());
+  const refreshAll = () => {
+    if (editing || !alive()) return;
+    const d2 = loader();
+    for (const el of $$('[data-widget]', main)) {
+      const w = WIDGETS[el.dataset.widget], typing = el.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if (w.live !== false && !typing) void paint(el, d2, alive, true);
+    }
   };
-  nowCards(d).then((c) => { if (!alive()) return; cards = c; drawCard(); }).catch((e) => { if (alive()) nowEl.innerHTML = `<div class="ins-card">${none(e.message)}</div>`; });
+  const later = debounce(refreshAll, 600);
+  window.addEventListener('wb:refresh', later, { signal: gone });
+  window.addEventListener('wb:event', (e) => { if (/^recording\.(started|stopped|paused|resumed|finalizing)$/.test(e.detail?.type)) later(); }, { signal: gone });
+  const rt = setInterval(() => { const el = $('[data-rec-time]', main); if (el && S.rec?.active) el.textContent = fmtTimer(S.rec.elapsedMs || 0); }, 1000);
+  gone.addEventListener('abort', () => clearInterval(rt));
+  const runAct = async (el, name, arg, form) => {
+    const fn = ACTS[el.dataset.widget]?.[name];
+    if (!fn) return;
+    const r = await fn(arg, { form, el });
+    if (r === 'view') { editing = false; await render(main, { alive }); } else if (r === 'all') refreshAll(); else if (r !== false) await paint(el, loader(), alive);
+  };
 
-  const chat = {};
-  renderChat($('#ins-chat', main), history, { noteId: null, input: false, handle: chat, placeholder: '',
-    suggestions: [t('Summarise the last meeting'), t('What did we decide this week?'), t('What do I owe people?'), t('Which topics keep coming up?')] });
-  const setStage = (s) => {
-    stage = s;
-    $('.insights', main).dataset.stage = s;
-    $$('[data-stage][role="tab"]', main).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.stage === s)));
-    if (s === 'chat') $('#chatlog', main)?.follow?.update?.();
-  };
-
-  const input = $('#ins-q', main), hits = $('#ins-hits', main), form = $('#ins-form', main);
-  const st = { rows: [], active: -1, seq: 0 };
-  const show = (open) => { hits.hidden = !open; input.setAttribute('aria-expanded', String(open)); if (!open) { st.active = -1; input.removeAttribute('aria-activedescendant'); } };
-  const mark = () => $$('.ins-hit[data-i]', hits).forEach((el, j) => { el.classList.toggle('active', j === st.active); el.setAttribute('aria-selected', String(j === st.active)); if (j === st.active) { el.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', el.id); } });
-  const draw = (q) => {
-    if (!q) { show(false); return; }
-    hits.innerHTML = `${st.rows.length ? `<div class="ins-hits-label">${t('Found in Undertalk')}</div>${st.rows.map((r, i) => resultRow(r, i)).join('')}` : `<div class="ins-hits-label">${t('No matches for these words. The AI may still know.')}</div>`}
-      <button type="button" class="ins-hit ask" data-ask="1">${icon('sparkles', 'sm')}<span class="grow"><span class="t ellipsis">${t('Ask AI')}: “${esc(q)}”</span></span><kbd>↵</kbd></button>`;
-    show(true); mark();
-  };
-  const search = debounce(async () => {
-    const q = input.value.trim(), seq = ++st.seq;
-    if (q.length < 2) { st.rows = []; draw(q); return; }
-    let rows = [];
-    try { rows = await api('GET', `/api/find?${new URLSearchParams({ q, kind: 'all', limit: '7' })}`); } catch { rows = []; }
-    if (seq !== st.seq || !alive()) return;
-    st.rows = rows.slice(0, 7); st.active = -1; draw(q);
-  }, 140);
-  const ask = (q) => {
-    q = String(q ?? input.value).trim();
-    if (!q) { input.focus(); return; }
-    input.value = ''; st.rows = []; show(false);
-    $('.ins-stagetabs', main).hidden = false;
-    setStage('chat');
-    chat.send?.(q).catch(fail);
-  };
-  input.addEventListener('input', search);
-  input.addEventListener('focus', () => { if (input.value.trim()) draw(input.value.trim()); });
-  input.addEventListener('keydown', (e) => {
-    const n = st.rows.length;
-    if (e.key === 'ArrowDown' && !hits.hidden && n) { e.preventDefault(); st.active = (st.active + 1) % n; mark(); }
-    else if (e.key === 'ArrowUp' && !hits.hidden && n) { e.preventDefault(); st.active = st.active <= 0 ? -1 : st.active - 1; mark(); }
-    else if (e.key === 'Escape') { if (!hits.hidden) { e.preventDefault(); show(false); } }
-    else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (st.active >= 0) { const r = st.rows[st.active]; show(false); location.hash = resultHref(r); } else ask(); }   // a chosen result opens; otherwise the AI is asked
-  });
-  form.addEventListener('submit', (e) => { e.preventDefault(); ask(); });
-  document.addEventListener('mousedown', (e) => { if (!e.target.closest?.('.ins-searchwrap')) show(false); }, { signal: S.route?.signal });
-  // ← and → turn the card when nothing else wants the keys
-  document.addEventListener('keydown', (e) => {
-    if (stage !== 'now' || cards.length < 2 || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { cardAt += e.key === 'ArrowRight' ? 1 : -1; drawCard(); }
-  }, { signal: S.route?.signal });
-  requestAnimationFrame(() => { if (alive() && stage === 'now') input.focus({ preventScroll: true }); });
+  // the middle (the card, the conversation and the bar) is the same stage the Ask page shows (ui/ask-stage.js)
+  mountAskStage($('.ins-center', main), { history, alive, d,
+    onDoc: (row, q) => { openItem(row, { q }); editing = false; render(main, { alive }).catch(fail); },   // a file found by the search opens beside the page instead of replacing it
+    extra: `<button class="btn ghost sm" data-act="openfile">${icon('doc', 'sm')} ${t('Open file')}</button>
+      <button class="btn ghost sm" data-act="customise" aria-pressed="${editing}">${icon(editing ? 'check' : 'edit', 'sm')} ${editing ? t('Done') : t('Customise')}</button>` });
 
   const save = async (next) => {
     S.settings = await api('PUT', '/api/settings', { insightsLayout: next });
     await render(main, { alive });
   };
+  main.onsubmit = async (e) => {
+    const f = e.target.closest?.('[data-wform]');
+    if (!f) return;
+    e.preventDefault();
+    try { await runAct(f.closest('[data-widget]'), f.dataset.wform, '', f); } catch (err) { fail(err); }
+  };
   main.onclick = async (e) => {
-    if (e.target.closest('[data-ask]')) { ask(input.value); return; }
-    const q = e.target.closest('[data-askq]');
-    if (q) { ask(q.dataset.askq); return; }
-    const tab = e.target.closest('[data-stage][role="tab"]');
-    if (tab) { setStage(tab.dataset.stage); return; }
-    const step = e.target.closest('[data-card]'), pip = e.target.closest('[data-pip]');
-    if (step || pip) { cardAt = pip ? Number(pip.dataset.pip) : cardAt + Number(step.dataset.card); drawCard(); return; }
     const act = e.target.closest('[data-act]');
     try {
+      const wa = e.target.closest('[data-wact]');
+      if (wa && !editing) { e.preventDefault(); await runAct(wa.closest('[data-widget]'), wa.dataset.wact, wa.dataset.arg, null); return; }
       if (act?.dataset.act === 'customise') { editing = !editing; await render(main, { alive }); return; }
-      if (act?.dataset.act === 'brief') { await openBrief(JSON.parse(act.dataset.ev)); return; }
-      if (act?.dataset.act === 'studio') { await window.wb.setWorkspace?.('studio'); return; }
+      if (act?.dataset.act === 'openfile') {
+        const c = await findFile();
+        if (c && alive()) { openChoice(c); editing = false; await render(main, { alive }); }
+        return;
+      }
       const cur = normalizeLayout(S.settings.insightsLayout);
       const wEl = e.target.closest('[data-widget]');
       const mv = e.target.closest('[data-move]');

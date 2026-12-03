@@ -9,8 +9,19 @@ class AccessLog {
     try { this.db.prepare('INSERT INTO access_log (at, source_id, op, detail) VALUES (?, ?, ?, ?)').run(this.now(), sourceId, String(op).slice(0, 60), String(detail).slice(0, 300)); } catch { /* the log never breaks what it records */ }
   }
 
-  list({ sourceId, limit = 100 } = {}) {
-    const rows = sourceId ? this.db.prepare('SELECT * FROM access_log WHERE source_id = ? ORDER BY id DESC LIMIT ?').all(sourceId, limit) : this.db.prepare('SELECT * FROM access_log ORDER BY id DESC LIMIT ?').all(limit);
+  // Newest first. q: words that must appear in the operation, the detail or the source's name (case-insensitive); before: an entry id,
+  // to get the entries older than it (the "Load more" of the page).
+  list({ sourceId, limit = 100, q = '', before = null } = {}) {
+    const where = [], args = [];
+    if (sourceId) { where.push('l.source_id = ?'); args.push(sourceId); }
+    if (before) { where.push('l.id < ?'); args.push(Number(before)); }
+    for (const w of String(q || '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6)) {
+      const like = `%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push("(LOWER(l.op) LIKE ? ESCAPE '\\' OR LOWER(l.detail) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(s.name, '')) LIKE ? ESCAPE '\\')");
+      args.push(like, like, like);
+    }
+    const join = where.some((w) => w.includes('s.name')) ? 'LEFT JOIN sources s ON s.id = l.source_id' : '';   // the sources table is only needed to search by name
+    const rows = this.db.prepare(`SELECT l.* FROM access_log l ${join} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY l.id DESC LIMIT ?`).all(...args, limit);
     return rows.map((r) => ({ id: r.id, at: r.at, sourceId: r.source_id, op: r.op, detail: r.detail }));
   }
 

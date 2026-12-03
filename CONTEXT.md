@@ -13,7 +13,9 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Meeting | A recorded call or imported transcript treated as a note/item of kind meeting. |
 | Today / Ask / Library / Setup | The four main doors in the UI (`ui/nav.js`). |
 | Studio / Insights | The two workspaces (`workspace` setting). Studio: the four doors, for recording, importing, setting up and writing. Insights: one calm page with no side menu — chosen widgets on each side, a “now” card, and a bar that searches as you type and asks the AI on Enter (`ui/views/insights.js`, `specs/insights-workspace`). |
+| Ask stage | The middle of Insights — the “now” card, the conversation and the search-and-ask bar (`ui/ask-stage.js`). The Ask page is the same stage without the widgets. A sentence like “turn on Translate meetings” is answered there and changes the setting (`specs/ask-settings`). |
 | Widget | One small block on Insights (clock, this month, action items, meetings per week, top topics…), placed by the person: `insightsLayout`, `ui/insights-layout.js`. |
+| File panel | The panel that takes the place of the right widgets on Insights while files are open: a tab per file (a Library file or one picked on this computer), a finder, a find box inside text files, a PDF in the browser's own viewer (`ui/file-panel.js`, `specs/insights-files`). |
 | Floating window / widget | Small always-on-top recorder / assistant UI (`ui/widget.*`, `electron/float.js`). |
 | Dictation | Hold or tap a shortcut → speech → paste at the caret. Separate from meeting recording. |
 | Idea | One short note of your own (typed, voice, Slack or a meeting line), linked to a project and a topic and kept only on this computer. Promotable to a task or a project. |
