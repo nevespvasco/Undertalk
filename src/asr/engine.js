@@ -23,7 +23,11 @@ const BATCH_MAX_THREADS = 8;    // decoding stops scaling around here (report, 2
 const BATCH_MAX_CONCURRENCY = 4;
 const LIVE_BUSY_MS = 10 * 1000; // audio fed to the live worker this recently means a recording is going on
 const MEMORY_RESERVE_MB = 1536; // always leave this much for the OS, the UI and the user's other apps
-const IDLE_MS = { batch: 3 * 60 * 1000, dictation: 20 * 60 * 1000 };
+// How long a worker may sit idle before it gives its memory back (0 = never). The live worker holds the most (about 840 MB with the
+// 0.6B model and the voice models) and used to stay until the app was closed. It is never stopped during a recording (see armIdle),
+// and the next recording loads it again in about 2 s (ui and detector warm it ahead: RecordingManager.prepare).
+const HELD_RECHECK_MS = 15 * 1000;   // while a recording holds the live worker, look again this often
+const IDLE_MS = { batch: 3 * 60 * 1000, dictation: 20 * 60 * 1000, live: 10 * 60 * 1000 };
 
 // Live drafts: a second, streaming recognizer in the live worker (see worker.js). It decodes only while someone is
 // talking, on the worker's one JS thread (so it never competes with the final decode for cores), 1-2 threads at most.
@@ -253,8 +257,8 @@ class AsrEngine extends EventEmitter {
   //   changes inside an utterance (../speakers/turn-split.js); none = utterances are never cut live.
   // holdRestart: () => true while the running live worker must not be replaced (a recording is in progress).
   // pools: 'auto' (separate workers when cores and memory allow), 'shared' (one worker for everything) or 'split'
-  //   (separate workers whatever the memory). cpus, freeMemMB and idleMs exist for tests.
-  constructor({ speakerModel = null, segmentationModel = null, holdRestart = null, pools = 'auto', cpus = os.availableParallelism(), freeMemMB = () => os.freemem() / 1048576, idleMs = IDLE_MS } = {}) {
+  //   (separate workers whatever the memory). cpus, freeMemMB, idleMs and heldRecheckMs exist for tests.
+  constructor({ speakerModel = null, segmentationModel = null, holdRestart = null, pools = 'auto', cpus = os.availableParallelism(), freeMemMB = () => os.freemem() / 1048576, idleMs = IDLE_MS, heldRecheckMs = HELD_RECHECK_MS } = {}) {
     super();
     this.speakerProvider = typeof speakerModel === 'function' ? speakerModel : () => speakerModel;
     this.segmentationProvider = typeof segmentationModel === 'function' ? segmentationModel : () => segmentationModel;
@@ -262,6 +266,7 @@ class AsrEngine extends EventEmitter {
     this.poolsMode = pools;
     this.cpus = cpus;
     this.freeMemMB = freeMemMB;
+    this.heldRecheckMs = heldRecheckMs;   // how often a worker that was held back from stopping (a recording) is looked at again
     this.idleMs = { ...idleMs };   // its own copy: setIdle() below changes this engine only
     this.embeddings = true; // whether segments get voice embeddings (the recording decides)
     this.splitTurns = true; // whether the live worker cuts an utterance where the speaker changes inside it
@@ -273,6 +278,7 @@ class AsrEngine extends EventEmitter {
     this.plan = null;       // how the cores were divided when the live worker last started
     this.vocabs = new Map(); // tokens.txt path -> Set of pieces
     this.timers = {};
+    this.liveServes = new Set(); // roles the live worker serves because they could not have a worker of their own (a small machine)
     this.live = this.makeWorker('live');
     this.batch = this.makeWorker('batch');
     this.dictation = this.makeWorker('dictation');
@@ -331,7 +337,9 @@ class AsrEngine extends EventEmitter {
       const plan = this.live.running ? this.plan : this.planFor(model, threads);
       const w = this.workerFor(role, model, speakerModel, threads, plan);
       if (w !== this.live) return this.startPool(w, model, { vadPath, threads, language, speakerModel, plan });
-      return this.startLive(liveModel, { vadPath, threads, language, speakerModel, allowRestart });
+      const ready = await this.startLive(liveModel, { vadPath, threads, language, speakerModel, allowRestart });
+      this.liveServes.add(role);   // after the start: starting the live worker clears what it served before
+      return ready;
     }
     return this.startLive(model, { vadPath, threads, language, speakerModel, allowRestart });
   }
@@ -341,7 +349,7 @@ class AsrEngine extends EventEmitter {
     const segmentation = this.segmentationProvider() || null;
     if (live.child) {
       const same = live.model?.id === model.id && live.opts.threads === threads && live.opts.language === language && live.opts.speakerModel === speakerModel && (live.opts.segmentation || null) === segmentation;
-      if (same) { this.deferred = null; return live.ready; }
+      if (same) { this.deferred = null; live.lastUsed = Date.now(); this.armIdle(live); return live.ready; }
       if (!allowRestart && this.holdRestart?.()) {
         this.deferred = { model: model.id, threads, language, speakerModel };
         this.emit('deferred', this.deferred);
@@ -355,6 +363,8 @@ class AsrEngine extends EventEmitter {
     await ready;
     await this.applyHotwords();
     if (this.draftModel) await this.applyDraft().catch(() => {}); // a restart between recordings (e.g. another model) keeps drafts as asked
+    live.lastUsed = Date.now();
+    this.armIdle(live);
     return ready;
   }
 
@@ -403,23 +413,39 @@ class AsrEngine extends EventEmitter {
     if (w?.running) this.armIdle(w);
   }
 
-  // Idle batch and dictation workers give their memory back; the live worker stays for the app's lifetime.
+  // The limit that applies to a worker now. The live worker also serves the roles that could not have a worker of their own (dictation
+  // on a small machine): it stays as long as the longest of them would have, and never if one of them is to be kept ready always.
+  limitFor(w) {
+    const own = this.idleMs[w.role];
+    if (w !== this.live || !own) return own;
+    let limit = own;
+    for (const role of this.liveServes) { const l = this.idleMs[role]; if (!l) return 0; limit = Math.max(limit, l); }
+    return limit;
+  }
+
+  // Idle workers give their memory back. The live worker is the one that matters most, and the one that must not be stopped by
+  // mistake: never while a recording is in progress (it can be paused for longer than any limit, feeding nothing), while audio is
+  // still arriving, or while a request is waiting for its answer. A stop here is deliberate: it is not reported as an 'exit'.
   armIdle(w) {
     clearTimeout(this.timers[w.role]);
-    const limit = this.idleMs[w.role];
-    if (!limit) return;
+    if (!this.limitFor(w)) return;
+    const again = (ms) => { this.timers[w.role] = setTimeout(check, ms); this.timers[w.role].unref?.(); };
     const check = () => {
       if (!w.running) return;
+      const limit = this.limitFor(w);
+      if (!limit) return;   // set to "never" since (setIdle, or dictation keeping the live worker ready)
+      if (w === this.live && (this.holdRestart?.() || this.liveBusy() || w.queued > 0)) { again(this.heldRecheckMs); return; }
       const idle = Date.now() - w.lastUsed;
-      if (w.waiters.size || idle < limit) { this.timers[w.role] = setTimeout(check, Math.max(1000, limit - idle)); this.timers[w.role].unref?.(); return; }
+      if (w.waiters.size || idle < limit) { again(Math.max(1000, limit - idle)); return; }
       this.stopWorker(w);
+      this.emit('idle-stop', { role: w.role });
     };
-    this.timers[w.role] = setTimeout(check, limit);
-    this.timers[w.role].unref?.();
+    again(this.limitFor(w));
   }
 
   stopWorker(w) {
     clearTimeout(this.timers[w.role]);
+    if (w === this.live) this.liveServes.clear();
     const warning = w.stop();
     if (warning) { if (this.listenerCount('warning')) this.emit('warning', warning); else console.warn(warning.message); }
   }
