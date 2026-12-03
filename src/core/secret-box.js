@@ -25,10 +25,20 @@ class SecretBox {
   }
 }
 
+// Whether the operating system can encrypt for this app. Electron 45 deprecated the synchronous check (removed in Electron 46; on Linux it
+// also blocks the main process while the keyring answers), so the asynchronous one is used; an Electron that does not have it yet is
+// asked the old way. A check that fails is "not available": never "available", and never a crash at start-up.
+async function encryptionAvailable(safeStorage) {
+  try {
+    if (typeof safeStorage.isAsyncEncryptionAvailable === 'function') return !!(await safeStorage.isAsyncEncryptionAvailable());
+    return !!safeStorage.isEncryptionAvailable();
+  } catch { return false; }
+}
+
 // Electron's safeStorage (async calls: the synchronous ones are on their way out). `platform` is injectable for tests.
-function electronSecretBox(safeStorage, platform = process.platform) {
+async function electronSecretBox(safeStorage, platform = process.platform) {
   let strength = 'strong', kind = 'os';
-  if (!safeStorage.isEncryptionAvailable()) { strength = 'none'; kind = 'unavailable'; }
+  if (!(await encryptionAvailable(safeStorage))) { strength = 'none'; kind = 'unavailable'; }
   else if (platform === 'linux') {
     const backend = typeof safeStorage.getSelectedStorageBackend === 'function' ? safeStorage.getSelectedStorageBackend() : 'unknown';
     kind = backend;
@@ -72,4 +82,4 @@ function fileSecretBox(keyFile) {
   });
 }
 
-module.exports = { SecretBox, electronSecretBox, fileSecretBox, PREFIX };
+module.exports = { SecretBox, electronSecretBox, encryptionAvailable, fileSecretBox, PREFIX };

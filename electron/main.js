@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, session, desktopCapturer, shell, clipboard, nativeImage, systemPreferences, ipcMain, screen, safeStorage, dialog, net } = require('electron');
 const { supported: updatesSupported, createUpdates, relaunchOptions } = require('./updates');
 const { createDebUpdater, installedFromDeb } = require('./deb-update');
-const { electronSecretBox } = require('../src/core/secret-box');
+const { electronSecretBox, encryptionAvailable } = require('../src/core/secret-box');
 const { SIZE, shouldShow, placeWithin, defaultBounds, expandedSize } = require('./float');
 const { planHotkeys } = require('../src/assistant/hotkeys');
 const { shouldShowPrompter, defaultPrompterBounds, restorePrompterBounds, MIN: PROMPTER_MIN } = require('./prompter');
@@ -113,7 +113,7 @@ async function moveLegacySecrets(dataDir) {
   if (!fs.existsSync(marker)) return;
   try {
     renameLegacyDb(dataDir);
-    if (process.platform !== 'win32' && safeStorage.isEncryptionAvailable()) {
+    if (process.platform !== 'win32' && await encryptionAvailable(safeStorage)) {
       const r = await resealLegacySecrets(path.join(dataDir, DB_FILE), {
         open: async (buf) => (await safeStorage.decryptStringAsync(buf)).result,
         seal: (text) => safeStorage.encryptStringAsync(text),
@@ -129,7 +129,7 @@ async function start() {
   const dataDir = app.getPath('userData');
   await moveLegacySecrets(dataDir);
   // API keys and tokens rest sealed by the OS keystore (safeStorage); on Linux without a real one the person is asked, see Settings.
-  core = createApp({ dataDir, secretBox: electronSecretBox(safeStorage), permissions: osPermissions, clipboard: hostClipboard, version: app.getVersion(), detect: true, openExternal: (u) => shell.openExternal(u), renderPdf, captureWindow: captureMeetingWindow });
+  core = createApp({ dataDir, secretBox: await electronSecretBox(safeStorage), permissions: osPermissions, clipboard: hostClipboard, version: app.getVersion(), detect: true, openExternal: (u) => shell.openExternal(u), renderPdf, captureWindow: captureMeetingWindow });
   await core.ready;
   server = createServer(core, { uiDir: path.join(ROOT, 'ui') });
   const { port, token, url } = await server.listen(0);
