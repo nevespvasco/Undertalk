@@ -61,7 +61,7 @@ validation off for the native speech engine, microphone, audio input, Apple even
   with the app's identity by setting `ELECTRON_RUN_AS_NODE=1`). The speech and speaker workers are Electron utility processes
   (`src/core/worker-process.js`; named `speech-live`, `speech-dictation`, `speech-batch`, `speakers-diarize`, `speakers-owned` in
   `app.getAppMetrics()`), not `fork()`ed copies of the app; every packaged build's smoke test checks that (`SMOKE_WORKERS`,
-  `SMOKE_DIARIZE` in `electron/main.js`), and `electron scripts/verify-workers-electron.js` does the same from a source tree.
+  `SMOKE_DIARIZE` in `electron/main.js`), and `electron scripts/verify-workers-electron.js` does the same from a source tree. `electron scripts/verify-brokered-worker.js` checks the other way a worker can be reached (the main process starts it and hands the other process a port: `setWorkerSpawner`, `PortWorker`, `WB_ATTACH_PORT` in `src/core/worker-process.js` and `worker-channel.js`), which the server-in-its-own-process work uses.
   Outside the Electron main process (the tests, `npm run serve`) a worker is still a forked Node process.
 
 ## 3. The Linux sandbox and `--no-sandbox`
