@@ -84,8 +84,9 @@ let origin = '';
 const ours = (u) => sameOrigin(u, origin); // scheme, host and port of our own UI (electron/origin.js)
 let updates = null;          // automatic updates (Windows installer, Linux AppImage and .deb); null where they do not apply
 
-// The OS clipboard as the platform adapters expect it (sync read/write of text).
-const hostClipboard = { read: () => clipboard.readText(), write: (t) => { clipboard.writeText(t); return true; } };
+// The OS clipboard as the platform adapters expect it: read and write of text, both asynchronous (Electron's clipboard methods return
+// promises in the Electron this app ships (45); a write is done when its promise is).
+const hostClipboard = { read: async () => (await clipboard.readText()) ?? '', write: async (t) => { await clipboard.writeText(t); return true; } };
 
 function resource(...p) { return path.join(app.isPackaged ? process.resourcesPath : ROOT, ...p); }
 
