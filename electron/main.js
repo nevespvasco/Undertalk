@@ -763,6 +763,17 @@ async function smoke() {
         const dims = segs.map((x) => x.embedding?.length || 0);
         console.log('SMOKE_SPEAKER ' + JSON.stringify({ segments: segs.length, dims }));
         if (!segs.some((x) => x.embedding?.length)) ok = false;
+        // the workers are Electron utility processes (src/core/worker-process.js), not copies of the app run as Node: the runAsNode fuse is off
+        const workers = app.getAppMetrics().filter((p) => p.type === 'Utility').map((p) => p.name || p.serviceName || '?');
+        console.log('SMOKE_WORKERS ' + JSON.stringify(workers));
+        if (!workers.includes('speech-live')) ok = false;
+        if (m.segmentationInstalled()) {   // the two speaker workers, one process per call: they must answer too (a short sample may hold no turn)
+          const opts = { pcm, segmentation: m.segmentationPath(), embedding: speakerModel, threads: 2 };
+          const sherpa = await require('../src/speakers/diarizer').diarize(opts);
+          const owned = await require('../src/speakers/owned').diarizeOwned(opts);
+          console.log('SMOKE_DIARIZE ' + JSON.stringify({ sherpa: sherpa.turns.length, owned: owned.turns.length }));
+          if (!Array.isArray(sherpa.turns) || !Array.isArray(owned.turns) || !Array.isArray(sherpa.voices) || !Array.isArray(owned.voices)) ok = false;
+        }
       }
     }
     console.log(ok ? 'SMOKE_OK' : 'SMOKE_FAIL');

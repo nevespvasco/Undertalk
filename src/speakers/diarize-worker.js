@@ -7,6 +7,8 @@
 // pyannote segmentation-3.0 finds who is active frame by frame (overlap included), the voice model embeds each
 // speaker per window, and the embeddings are clustered over the whole recording. Each speaker also gets a voice print
 // pooled over up to 30 s of solo speech, and a pitch (used only as a veto when merging or matching voices).
+const parent = require('../core/worker-channel').parentChannel();   // the utilityProcess port inside the app, process.send in a forked process
+const send = (m) => parent.send(m);
 const fs = require('node:fs');
 const { voicesOf } = require('./voices-of');
 
@@ -35,10 +37,10 @@ function diarize(m) {
   return { turns, voices };
 }
 
-process.on('message', (m) => {
+parent.on((m) => {
   try {
     if (m.t !== 'diarize') throw new Error(`unknown message ${m.t}`);
-    process.send({ t: 'diarized', ...diarize(m) });
-  } catch (e) { process.send({ t: 'error', message: String(e && e.stack || e) }); }
+    send({ t: 'diarized', ...diarize(m) });
+  } catch (e) { send({ t: 'error', message: String(e && e.stack || e) }); }
 });
-process.on('disconnect', () => process.exit(0));
+parent.onDisconnect(() => process.exit(0));
