@@ -137,9 +137,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { tmpDir } = require('./helpers');
 
+// the way Electron 45 offers it: the synchronous check is deprecated (removed in Electron 46) and throws here, so a use of it fails the test
 function fakeSafeStorage({ available = true, backend = 'gnome_libsecret' } = {}) {
   return {
-    isEncryptionAvailable: () => available,
+    isEncryptionAvailable: () => { throw new Error('the deprecated synchronous check was used'); },
+    isAsyncEncryptionAvailable: async () => available,
     getSelectedStorageBackend: () => backend,
     encryptStringAsync: async (t) => Buffer.from(`E:${t}`),
     decryptStringAsync: async (b) => ({ result: b.toString().slice(2), shouldReEncrypt: false }),
@@ -147,14 +149,27 @@ function fakeSafeStorage({ available = true, backend = 'gnome_libsecret' } = {})
 }
 
 test('electronSecretBox: the keystore decides the strength; Linux basic_text and "unknown" are weak', async () => {
-  assert.equal(electronSecretBox(fakeSafeStorage(), 'linux').strength, 'strong');
-  assert.equal(electronSecretBox(fakeSafeStorage({ backend: 'kwallet6' }), 'linux').strength, 'strong');
-  assert.equal(electronSecretBox(fakeSafeStorage({ backend: 'basic_text' }), 'linux').strength, 'weak');
-  assert.equal(electronSecretBox(fakeSafeStorage({ backend: 'unknown' }), 'linux').strength, 'weak');
-  assert.equal(electronSecretBox(fakeSafeStorage({ backend: 'basic_text' }), 'darwin').strength, 'strong', 'the backend name only means something on Linux');
-  assert.equal(electronSecretBox(fakeSafeStorage({ available: false }), 'win32').strength, 'none');
-  const box = electronSecretBox(fakeSafeStorage(), 'linux');
+  assert.equal((await electronSecretBox(fakeSafeStorage(), 'linux')).strength, 'strong');
+  assert.equal((await electronSecretBox(fakeSafeStorage({ backend: 'kwallet6' }), 'linux')).strength, 'strong');
+  assert.equal((await electronSecretBox(fakeSafeStorage({ backend: 'basic_text' }), 'linux')).strength, 'weak');
+  assert.equal((await electronSecretBox(fakeSafeStorage({ backend: 'unknown' }), 'linux')).strength, 'weak');
+  assert.equal((await electronSecretBox(fakeSafeStorage({ backend: 'basic_text' }), 'darwin')).strength, 'strong', 'the backend name only means something on Linux');
+  const none = await electronSecretBox(fakeSafeStorage({ available: false }), 'win32');
+  assert.equal(none.strength, 'none');
+  assert.equal(none.kind, 'unavailable');
+  const box = await electronSecretBox(fakeSafeStorage(), 'linux');
   assert.equal(await box.open(await box.seal('hunter2')), 'hunter2');
+});
+
+test('encryptionAvailable: asks the asynchronous way, and only falls back to the synchronous one where there is no other', async () => {
+  const { encryptionAvailable } = require('../src/core/secret-box');
+  assert.equal(await encryptionAvailable(fakeSafeStorage()), true);
+  assert.equal(await encryptionAvailable(fakeSafeStorage({ available: false })), false);
+  // an Electron without the asynchronous check (before it was added)
+  assert.equal(await encryptionAvailable({ isEncryptionAvailable: () => true }), true);
+  assert.equal(await encryptionAvailable({ isEncryptionAvailable: () => false }), false);
+  // a check that fails is "not available", never a crash at start-up and never "available"
+  assert.equal(await encryptionAvailable({ isAsyncEncryptionAvailable: async () => { throw new Error('no keyring'); } }), false);
 });
 
 test('fileSecretBox: round trip, a key file only the user can read, and tampering or a different key is refused', async () => {
