@@ -13,17 +13,24 @@ class Supersession {
 
   key(oldId, newId) { return `supersede:no:${oldId}:${newId}`; }
 
+  // Newest decision first; each is compared with the older ones. The words of every decision are worked out once (the text of the older
+  // one used to be split again for every pair: 98 ms for 300 decisions, on every state refresh), and a pair that cannot reach the
+  // thresholds is left out before any word is compared: the overlap cannot be more than the smaller set, nor the union less than the larger.
   candidates(limit = 5) {
     const decisions = this.assertions.list({ state: 'accepted', kind: 'decision', limit: 300 });   // newest first
+    const ws = decisions.map((d) => words(d.text));
     const out = [];
     for (let i = 0; i < decisions.length && out.length < limit; i++) {
-      const d = decisions[i], dw = words(d.text);
+      const d = decisions[i], dw = ws[i];
       if (dw.size < MIN_SHARED) continue;
-      for (const e of decisions.slice(i + 1)) {
+      for (let j = i + 1; j < decisions.length; j++) {
+        const e = decisions[j];
         if (e.occurredAt >= d.occurredAt || e.supersedes === d.id || d.supersedes === e.id) continue;
-        const ew = words(e.text);
-        const shared = [...dw].filter((w) => ew.has(w));
-        const jac = shared.length / new Set([...dw, ...ew]).size;
+        const ew = ws[j];
+        if (ew.size < MIN_SHARED || Math.min(dw.size, ew.size) / Math.max(dw.size, ew.size) < MIN_JACCARD) continue;
+        const shared = [];
+        for (const w of dw) if (ew.has(w)) shared.push(w);      // in the newer decision's order, as the answer shows them
+        const jac = shared.length / (dw.size + ew.size - shared.length);
         if (shared.length < MIN_SHARED || jac < MIN_JACCARD) continue;
         if (this.db.prepare('SELECT 1 FROM index_meta WHERE key = ?').get(this.key(e.id, d.id))) continue;
         out.push({ older: e, newer: d, shared: shared.slice(0, 6), score: Math.round(jac * 100) / 100 });
