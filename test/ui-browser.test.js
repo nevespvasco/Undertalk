@@ -190,6 +190,27 @@ test('transcript: a voice renamed while somebody types in the search box keeps t
   assert.deepEqual(b.errors, []);
 });
 
+test('meeting page: the side column scrolls inside itself on every tab, not only on the transcript and chat', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t);
+  const n = seedMeeting(app);
+  await b.evaluate(`location.hash = '#/note/${n.id}?tab=summary'`);
+  await b.waitFor(`!!document.querySelector('#aside .panel')`);
+  const state = `(() => {
+    const a = document.querySelector('#aside'), m = document.querySelector('#main');
+    return { overflow: getComputedStyle(a).overflowY, cap: a.style.getPropertyValue('--aside-max'), fits: a.getBoundingClientRect().bottom <= window.innerHeight };
+  })()`;
+  for (const tab of ['summary', 'notes', 'snippets', 'transcript', 'chat']) {
+    await b.clickOn(`.tab[data-tab="${tab}"]`);
+    await b.waitFor(`document.querySelector('.tab[aria-selected="true"]')?.dataset.tab === '${tab}'`);
+    await sleep(150);
+    const s = await b.evaluate(state);
+    assert.equal(s.overflow, 'auto', `${tab}: the side column has its own scroll`);
+    assert.notEqual(s.cap, '', `${tab}: and a height cap`);
+    assert.equal(s.fits, true, `${tab}: it ends above the bottom of the window`);
+  }
+  assert.deepEqual(b.errors, []);
+});
+
 test('long lists: a page list shows a page and "Show more" adds the next; a list in a panel gets a fixed height with its own scroll', { skip, timeout: 60000 }, async (t) => {
   const { b } = await boot(t);
   await b.evaluate(`(() => {
