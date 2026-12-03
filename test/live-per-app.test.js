@@ -47,7 +47,10 @@ async function waitForStream(name, ms = 5000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const d = spawnSync('pw-dump', { encoding: 'utf8', maxBuffer: 32 << 20 });
-    const s = parsePwDump(d.stdout).outputStreams.find((x) => x.name === name && x.running);
+    let s = null;
+    // While the graph is changing, pw-dump now and then prints more after its list (the parse then fails, "Unexpected non-whitespace
+    // character after JSON"). The app's own pwDump() (src/platform/linux.js) treats that as "no answer this time"; so does this.
+    try { s = parsePwDump(d.stdout).outputStreams.find((x) => x.name === name && x.running); } catch { /* look again */ }
     if (s) return s;
     await wait(150);
   }
