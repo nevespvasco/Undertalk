@@ -269,3 +269,56 @@ test('routes: a proposal in the Inbox, accepting it, the merged task, splitting 
   assert.equal((await call('POST', '/api/task-links', { a: 'x', b: 'y', decision: 'maybe' })).status, 400);
   assert.equal((await call('POST', '/api/task-links', { a: 'nope:1', b: 'nope:2', decision: 'accept' })).status, 404);
 });
+
+// ---- proposals(): the same answer as the straightforward pair loop it replaced (only faster) ----
+test('proposals gives exactly what the plain pair loop gives, in the same order, over random task lists', () => {
+  const { TaskLinks, fold, CLOSE_DAYS, MIN_SCORE, DAY: DAY_MS } = require('../src/brain/task-links');
+  const oldProposals = function (limit = 5) { // the loop as it was before it was hoisted
+    const rows = this.list({ status: 'open' }).slice(0, 300);
+    const stored = this.links.stored();
+    const keysOf = (r) => (r.merged?.members || [r]).map((m) => m.key);
+    const sourcesOf = (r) => new Set((r.merged?.members || [r]).map((m) => m.source));
+    const side = (r) => ({ key: r.key, title: r.title, source: r.source, sourceLabel: this.label(r.source), dueAt: r.dueAt, href: r.href });
+    const out = [];
+    for (let i = 0; i < rows.length; i++) {
+      for (let j = i + 1; j < rows.length; j++) {
+        const a = rows[i], b = rows[j];
+        if (fold(a.owner || '') !== fold(b.owner || '')) continue;
+        if (a.dueAt != null && b.dueAt != null && Math.abs(a.dueAt - b.dueAt) > CLOSE_DAYS * DAY_MS) continue;
+        const sa = sourcesOf(a);
+        if ([...sourcesOf(b)].some((x) => sa.has(x))) continue;
+        if (keysOf(a).some((x) => keysOf(b).some((y) => this.links.verdict(stored, x, y) === 'rejected'))) continue;
+        const score = similar(a.title, b.title);
+        if (score >= MIN_SCORE) out.push({ id: `${a.key}|${b.key}`, a: side(a), b: side(b), score: Math.round(score * 100) / 100 });
+      }
+    }
+    return out.sort((x, y) => y.score - x.score).slice(0, limit);
+  };
+  let seed = 12345;
+  const rnd = (n) => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed % n; };
+  const pick = (a) => a[rnd(a.length)];
+  const WORDS = ['send', 'the', 'deck', 'to', 'Ana', 'review', 'contract', 'enviar', 'o', 'relatório', 'à', 'equipa', 'budget', 'plan', 'planning', 'call', 'João', 'fix', 'login', 'bug', 'ship', 'release', 'notes'];
+  const OWNERS = ['me', 'Me', 'ana', 'Ána', 'João', 'joao', '', null, undefined];
+  const SOURCES = ['promise', 'obsidian', 'github', 'linear'];
+  let found = 0;
+  for (let round = 0; round < 40; round++) {
+    const n = 5 + rnd(60);
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const source = pick(SOURCES);
+      const title = Array.from({ length: 1 + rnd(5) }, () => pick(WORDS)).join(' ');
+      const r = { key: `${source}:${i}`, source, title, owner: pick(OWNERS), dueAt: pick([null, null, NOW, NOW + DAY, NOW + 30 * DAY]), href: null };
+      if (rnd(5) === 0) { const other = pick(SOURCES); r.merged = { members: [{ key: r.key, source }, { key: `${other}:m${i}`, source: other }] }; }
+      rows.push(r);
+    }
+    const stored = new Map();
+    for (let k = 0; k < 6; k++) { const a = pick(rows), b = pick(rows); if (a !== b) stored.set([a.key, b.key].sort().join('\n'), 'rejected'); }
+    const links = { stored: () => stored, verdict: TaskLinks.prototype.verdict.bind({ pair: TaskLinks.prototype.pair }) };
+    const self = { list: () => rows, links, label: (s) => s.toUpperCase() };
+    const limit = 1 + rnd(10);
+    const want = oldProposals.call(self, limit);
+    found += want.length;
+    assert.deepEqual(Tasks.prototype.proposals.call(self, limit), want, `round ${round}`);
+  }
+  assert.ok(found > 20, `the random lists must hold proposals to compare (${found})`);
+});
