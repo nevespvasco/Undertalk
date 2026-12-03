@@ -272,19 +272,78 @@ test('workspaces: Insights from the rail, its widgets and the card draw, Studio 
   assert.deepEqual(b.errors, []);
 });
 
+// What is on screen the moment a view transition takes its picture of the new page and starts the circle (vt.ready), and how much
+// the page moves from the click until a second after the circle has stopped (layout-shift).
+const SPY = `(() => {
+  window.__vt = 0; window.__snaps = []; window.__shift = 0;
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: 'layout-shift', buffered: false });
+  const f = document.startViewTransition.bind(document);
+  document.startViewTransition = (cb) => {
+    window.__vt++;
+    const vt = f(cb);
+    vt.ready.then(() => window.__snaps.push({
+      insights: !!document.querySelector('.insights'), card: !!document.querySelector('.insights .ins-card-title'), skeletons: document.querySelectorAll('.ins-skel').length,
+      sidebar: getComputedStyle(document.querySelector('#sidebar')).display, page: !!document.querySelector('#main .page'), widgets: document.querySelectorAll('.ins-widget').length,
+    })).catch(() => {});
+    window.__finished = vt.finished.then(() => true, () => true);
+    return vt;
+  };
+})()`;
+
 test('workspaces: Studio and Insights switch through a circle that grows from the control, and the page is drawn inside it', { skip, timeout: 60000 }, async (t) => {
   const { app, b } = await boot(t, { motion: true });
   seedInsights(app);
-  await b.evaluate(`(() => { window.__vt = 0; const f = document.startViewTransition.bind(document); document.startViewTransition = (cb) => { window.__vt++; return f(cb); }; })()`);
+  await b.evaluate(SPY);
   await b.clickOn('.rail .ws-door');
   await b.waitFor(`window.__vt === 1`, 5000);   // the setting is saved first, then the circle starts: once
 
   await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
-  await sleep(900);   // the circle has finished: the page takes clicks again
+  await b.evaluate(`window.__finished`);   // the circle has finished: the page takes clicks again
+  await sleep(1000);
   await b.clickOn('[data-top="studio"]');
   await b.waitFor(`location.hash === '#/' && !!document.querySelector('.rail .door')`, 10000);
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
   assert.equal(await b.evaluate(`window.__vt`), 2);
   assert.equal(app.settings.get('workspace'), 'studio');
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: the circle opens on a finished page, and nothing moves once it is on screen', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(SPY);
+  await b.clickOn('.rail .ws-door');
+  await b.waitFor(`window.__snaps.length === 1`, 10000);
+  const [toInsights] = await b.evaluate(`window.__snaps`);
+  assert.equal(toInsights.insights, true, 'the Insights page is what the circle opens onto, not the Studio page in the new frame');
+  assert.equal(toInsights.sidebar, 'none', 'the frame is Insights too');
+  assert.equal(toInsights.card, true, 'the card in the middle is drawn');
+  assert.ok(toInsights.widgets > 0);
+  assert.equal(toInsights.skeletons, 0, 'no widget is still a grey bar');
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
+  await b.clickOn('[data-top="studio"]');
+  await b.waitFor(`window.__snaps.length === 2`, 10000);
+  const toStudio = (await b.evaluate(`window.__snaps`))[1];
+  assert.equal(toStudio.page, true, 'Studio\'s page is drawn when the circle opens');
+  assert.equal(toStudio.insights, false, 'Insights is gone from the new frame');
+  assert.notEqual(toStudio.sidebar, 'none', 'the rail is back');
+  await b.evaluate(`window.__finished`);
+  await sleep(1000);
+  const shift = await b.evaluate(`window.__shift`);
+  assert.ok(shift < 0.02, `the page moved after the switch (layout shift ${shift.toFixed(3)})`);
+  assert.deepEqual(b.errors, []);
+});
+
+test('workspaces: a second switch asked for while one runs joins it and does not start another circle', { skip, timeout: 60000 }, async (t) => {
+  const { app, b } = await boot(t, { motion: true });
+  seedInsights(app);
+  await b.evaluate(SPY);
+  await b.evaluate(`Promise.all([window.wb.setWorkspace('insights'), window.wb.setWorkspace('insights')]).then(() => true)`);
+  await b.evaluate(`window.__finished`);
+  assert.equal(await b.evaluate(`window.__vt`), 1);
+  assert.equal(app.settings.get('workspace'), 'insights');
   assert.deepEqual(b.errors, []);
 });
 
