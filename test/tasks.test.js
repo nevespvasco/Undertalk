@@ -157,7 +157,9 @@ test('the Tasks page and its menu entry are translated and routed', async () => 
   const src = fs.readFileSync(path.join(ROOT, 'ui/views/tasks.js'), 'utf8');
   const words = [...src.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]).concat(['Today', 'This week', 'Later', 'No date', 'Added by you', 'Promises']);
   assert.deepEqual([...new Set(words)].filter((w) => !PT[w.replace(/\\'/g, "'")] && !/^\{/.test(w)), []);
-  assert.match(fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8'), /import \* as tasks from '\.\/views\/tasks\.js'/);
+  const app = fs.readFileSync(path.join(ROOT, 'ui/app.js'), 'utf8');
+  assert.match(app, /tasks: \(\) => import\('\.\/views\/tasks\.js'\)/, 'the page is loaded when first opened (PAGES)');
+  assert.match(app, /\btasks: 'tasks'/, 'and has its route');
 });
 
 test('Obsidian adapter: a vault\'s checkbox tasks are listed live, stay private, follow the grant, and ticking is "done here" only', async () => {

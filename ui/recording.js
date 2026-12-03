@@ -3,6 +3,7 @@ import { S, $, api, t, esc, icon, toast, fail, go, fmtTimer, menu, modal, speake
 import { getConsent, setConsent, copyNotice } from './consent.js';
 import { startCapture, stopAllCapture } from './capture.js';
 import { translateChip, translateMenu } from './translate-chip.js';
+import { meterBars, sameBars } from './meter.js';
 
 const recbar = $('#recbar');
 let renderTop = () => {};
@@ -121,7 +122,7 @@ const OVERLAP_CHIP_MS = 4000;
 export function renderRecbar() {
   if (!S.rec.active) { recbar.hidden = true; return; }
   recbar.hidden = false;
-  const bars = (v) => { const n = Math.min(5, Math.round(Math.sqrt(v || 0) * 14)); return `<span class="meter">${[0, 1, 2, 3, 4].map((i) => `<b style="height:${4 + i * 3}px;${i < n ? '' : 'background:var(--line-2)'}"></b>`).join('')}</span>`; };
+  const bars = (v) => { const n = meterBars(v); return `<span class="meter">${[0, 1, 2, 3, 4].map((i) => `<b style="height:${4 + i * 3}px;${i < n ? '' : 'background:var(--line-2)'}"></b>`).join('')}</span>`; };
   patchChildren(recbar, `<span class="dot-rec"></span><span class="time">${fmtTimer(S.rec.elapsedMs || 0)}</span>
     <a class="live" href="#/note/${S.rec.noteId}?tab=transcript">${S.rec.finalizing ? `<span class="spinner" aria-hidden="true"></span> ${S.rec.stage === 'speakers' ? t('Identifying speakers…') : t('Finishing transcription…')}` : S.rec.paused ? t('Paused') : S.liveDraft ? `<span class="draft">${esc(S.liveDraft)}</span>` : esc(S.liveText || t('Listening…'))}</a>
     ${S.rec.overlapAt && Date.now() - S.rec.overlapAt < OVERLAP_CHIP_MS && !S.rec.finalizing ? `<span class="lvl overlap" title="${esc(t('Two or more people are speaking at the same time'))}">${icon('users', 'sm')}<b class="xsmall">${t('Talking over each other')}</b></span>` : ''}
@@ -200,7 +201,8 @@ export function recEvents({ renderTopbar }) {
       // finished in the background while the person was elsewhere in the app: say so, with the way back
       if (finished && !(S.view.name === 'note' && S.view.parts[1] === d.noteId)) toast(t('The transcript is ready.'), { ok: true, timeout: 12000, actions: [{ label: t('Open'), primary: true, run: () => go(`#/note/${d.noteId}?tab=transcript`) }] });
     },
-    'recording.level': (d) => { S.level = { mic: d.mic, system: d.system }; if (S.rec.active) renderRecbar(); },
+    // about 8 a second; the meter has six states, so the bar is redrawn only when the bars change (ui/meter.js)
+    'recording.level': (d) => { const was = S.level; S.level = { mic: d.mic, system: d.system }; if (S.rec.active && !sameBars(was, S.level)) renderRecbar(); },
     'recording.warning': (d) => toast(d.message, { error: true }),
     // a speaker test recording kept both versions of the call on disk; say where, and what to do with it
     'recording.tab-audio': (d) => toast(d.state === 'on' ? t('Recording only the call\'s browser tab as the other people') : d.state === 'back' ? t('The call\'s tab is back: recording only it again') : t(d.message || 'The call\'s tab stopped sending audio'), { ok: d.state !== 'lost' }),

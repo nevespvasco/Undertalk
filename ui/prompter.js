@@ -4,7 +4,7 @@
 //   speed: scrolls at a steady pace in words per minute, see prompter-scroll.js.
 // Like the floating recorder, it talks only to the app's local API and event stream; the native bridge moves, resizes and hides it.
 import { api, events } from './api.js';
-import { setLang, t } from './i18n.js';
+import { loadLang, setLang, t } from './i18n.js';
 import { esc } from './md.js';
 import { icon } from './icons.js';
 import { initialState, reduce } from './suggestion-state.js';
@@ -46,6 +46,7 @@ function applyCfg() {
 async function loadSettings() {
   try {
     const s = await api('GET', '/api/settings');
+    await loadLang(s.language).catch(() => {});
     setLang(s.language);
     S.cfg = { ...S.cfg, ...(s.teleprompter || {}), ...pending };
     applyCfg();
@@ -208,8 +209,10 @@ function measure() {
 }
 
 let last = performance.now();
+const IDLE_FRAME_MS = 250;   // with nothing to scroll the loop looks about 4 times a second, not at the display's rate
+const MAX_STEP_MS = 100;     // the first frame after an idle wait (or any stalled one) moves the text by at most this much time
 function frame(now) {
-  const dt = now - last;
+  const dt = Math.min(now - last, MAX_STEP_MS);
   last = now;
   const c = S.sug.current;
   if (c && now >= S.manualUntil) {
@@ -238,7 +241,9 @@ function frame(now) {
       if (cur !== S.cur) { S.cur = cur; draw(); }
     }
   }
-  requestAnimationFrame(frame);
+  // This window keeps running while hidden (backgroundThrottling is off so the text keeps up with the voice), so an empty loop that wakes
+  // 60 to 144 times a second would cost CPU for as long as the window is open.
+  if (c) requestAnimationFrame(frame); else setTimeout(() => requestAnimationFrame(frame), IDLE_FRAME_MS);
 }
 
 // ---- the pointer: wheel to scroll, Ctrl+wheel for the text size, Shift+wheel for the background ----
