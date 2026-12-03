@@ -442,14 +442,23 @@ test('widgets: a day opens the calendar, a task is ticked, capture adds, and the
   await b.evaluate(`location.hash = '#/insights'`);
   await b.waitFor(`document.querySelectorAll('.ins-widget').length === 7 && ![...document.querySelectorAll('.ins-widget .ins-skel')].length`, 10000);
   // capture: a task typed here is a task
-  await b.clickOn('[data-widget="capture"] input[name="text"]');
-  await b.insertText('Buy milk');
+  // a widget repaint (wb:refresh, debounced 600 ms) can replace the input just after the click and swallow the typing; once the input has focus
+  // repaints leave it alone, so type again until the text is really there
+  const typed = () => b.evaluate(`document.querySelector('[data-widget="capture"] input[name="text"]').value === 'Buy milk'`);
+  for (let i = 0; i < 4 && !(await typed()); i++) {
+    await b.clickOn('[data-widget="capture"] input[name="text"]');
+    await b.insertText('Buy milk');
+  }
+  assert.ok(await typed(), 'the text reached the capture box');
   await b.clickOn('[data-widget="capture"] button[type="submit"]');
   assert.ok(await until(() => app.tasks.list({ status: 'open' }).some((x) => x.title === 'Buy milk')), 'the task was added');
   await b.waitFor(`document.querySelector('[data-widget="tasks"]').textContent.includes('Buy milk')`);   // and the Tasks widget shows it without a reload
   // a tick box marks it done
   assert.ok(task);
-  await b.clickOn('[data-widget="tasks"] .ins-check');
+  for (let i = 0; i < 4 && app.tasks.list({ status: 'open' }).length !== 1; i++) {   // a repaint can swallow the click: click again
+    await b.clickOn('[data-widget="tasks"] .ins-check');
+    await until(() => app.tasks.list({ status: 'open' }).length === 1, 1500);
+  }
   assert.ok(await until(() => app.tasks.list({ status: 'open' }).length === 1), 'a task was ticked off');
   assert.deepEqual(b.errors, []);
 });
@@ -464,6 +473,8 @@ test('widgets: reminders can be done or snoozed, and the recorder says when noth
   const before = app.reminders.get(r.id).dueAt;
   await b.clickOn('[data-widget="reminders"] [data-wact="rsnooze"]');
   assert.ok(await until(() => app.reminders.get(r.id).dueAt > before), 'snoozed');
+  // the page redraws the row (no snooze for one that is not due any more): click Done only once it has, not at the old position
+  await b.waitFor(`!document.querySelector('[data-widget="reminders"] [data-wact="rsnooze"]')`);
   await b.clickOn('[data-widget="reminders"] [data-wact="rdone"]');
   assert.ok(await until(() => app.reminders.get(r.id).state === 'done'), 'done');
   await b.waitFor(`!document.querySelector('[data-widget="reminders"]').textContent.includes('Call the bank')`);
