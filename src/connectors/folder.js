@@ -81,10 +81,13 @@ class FolderConnector {
     return rel ? { path: rel, exists: !!this.items.byExternal(this.source.id, rel) && !this.items.byExternal(this.source.id, rel).deletedAt } : null;
   }
 
-  // Calls fn(abs, relPath, stat) for every file that would be indexed. Does not follow symlinks (a link could lead out of the folder).
-  walk(root, fn) {
+  // Every file that would be indexed, as { abs, rel, st }, folder by folder. Does not follow symlinks (a link could lead out of the folder).
+  // A generator: walk() and the counters (the folder check, the Sources page) run through it at once; scan() takes a turn off while it
+  // goes, because listing a big vault in one go held the app's main process (its window and server too) for about 6 ms per 1,000 notes.
+  * files(root) {
     const exclude = this.exclude;
-    const visit = (dir) => {
+    const wanted = (name) => this.wanted(name);
+    function* visit(dir) {
       let ents;
       try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const e of ents) {
@@ -92,15 +95,18 @@ class FolderConnector {
         if (e.isSymbolicLink()) continue;
         if (e.isDirectory()) {
           if (SKIP_DIRS.has(e.name) || e.name.startsWith('.') || exclude.has(toRel(root, abs))) continue;
-          visit(abs);
-        } else if (e.isFile() && this.wanted(e.name)) {
+          yield* visit(abs);
+        } else if (e.isFile() && wanted(e.name)) {
           let st; try { st = fs.statSync(abs); } catch { continue; }
-          fn(abs, toRel(root, abs), st);
+          yield { abs, rel: toRel(root, abs), st };
         }
       }
-    };
-    visit(root);
+    }
+    yield* visit(root);
   }
+
+  // Calls fn(abs, relPath, stat) for every file that would be indexed (see files()).
+  walk(root, fn) { for (const f of this.files(root)) fn(f.abs, f.rel, f.st); }
 
   wanted(name) {
     const ext = path.extname(name).toLowerCase();
@@ -151,16 +157,24 @@ class FolderConnector {
   }
 
   // Index every file, tombstone what disappeared. onProgress({ done, total }) is called now and then.
-  async scan({ onProgress = null, signal = null } = {}) {
+  // yieldMs: how long it may hold the event loop between turns (the tests set -1: a turn after every file).
+  async scan({ onProgress = null, signal = null, yieldMs = YIELD_MS } = {}) {
     const root = this.root();
     this.dailyCfg = undefined;                                // the vault's daily-notes settings are read again with each scan
     this.vaultDirs = null;                                    // and so is which folders are vaults
     const files = [];
-    this.walk(root, (abs, rel, st) => files.push({ abs, rel, st }));
+    let last = Date.now();
+    for (const f of this.files(root)) {
+      files.push(f);
+      if (Date.now() - last > yieldMs) {                      // listing is part of the scan: the app gets its turns during it too
+        if (signal?.aborted) throw Object.assign(new Error('cancelled'), { code: 'aborted' });
+        await tick(); last = Date.now();
+      }
+    }
     const known = this.items.fingerprints(this.source.id);
     const seen = new Set();
     const out = { created: 0, updated: 0, unchanged: 0, removed: 0, skipped: 0, errors: 0, total: files.length };
-    let last = Date.now();
+    last = Date.now();
     let pending = [];
     const flush = () => {
       if (!pending.length) return;
@@ -185,7 +199,7 @@ class FolderConnector {
         } catch { out.errors++; }
       }
       if (pending.length >= BATCH) flush();
-      if (Date.now() - last > YIELD_MS) { flush(); onProgress?.({ done: i + 1, total: files.length }); await tick(); last = Date.now(); }
+      if (Date.now() - last > yieldMs) { flush(); onProgress?.({ done: i + 1, total: files.length }); await tick(); last = Date.now(); }
     }
     flush();
     out.removed = this.items.tombstoneMissing(this.source.id, seen);
