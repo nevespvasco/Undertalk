@@ -373,17 +373,18 @@ function sideHtml(layout, side) {
     ${editing ? `<button class="btn soft sm ins-add" data-add="${side}" ${unusedWidgets(layout).length ? '' : 'disabled'}>${icon('plus', 'sm')} ${t('Add a widget')}</button>` : ''}`;
 }
 // draws each widget as its data comes; a slow one does not hold up the others. quiet: a redraw that keeps what is there when it fails.
+// A widget whose new HTML is the one already on screen is left alone: replacing it would drop a click, focus or hover that is under way.
 // d.pre holds the loads started for this drawing (see start()): the first draw uses them instead of asking again.
 // A widget that draws after the page is already on screen (the page is "live") fades in where it stands: nothing moves.
-// A widget whose new HTML is the one already on screen is left alone: replacing it would drop a click, focus or hover that is under way.
-function put(body, html) { if (body._html === html) return false; body.innerHTML = html; body._html = html; return true; }
+function put(body, html) { if (body._html === html) return; body.innerHTML = html; body._html = html; }
 function paint(el, d, alive, quiet = false) {
   const id = el.dataset.widget, w = WIDGETS[id];
   return Promise.resolve(d).then((dd) => dd.pre?.get(id) || w.load(dd)).then((v) => {
     if (!alive() || !el.isConnected) return;
     const body = $('.ins-wbody', el);
     const late = body.querySelector(':scope > .ins-skel') && el.closest('.insights')?.dataset.live === '1';
-    if (put(body, w.html(v)) && late) body.classList.add('ins-in');
+    put(body, w.html(v));
+    if (late) body.classList.add('ins-in');
   }).catch((e) => { if (!quiet && alive() && el.isConnected) put($('.ins-wbody', el), `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`); });
 }
 function fill(root, d, alive) { return $$('[data-widget]', root).map((el) => paint(el, d, alive)); }
