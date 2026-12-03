@@ -8,13 +8,26 @@ const when = (ms) => (ms ? fmtDate(ms, { day: 'numeric', month: 'short', hour: '
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n > 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 // the same order as a plain .sort() on strings (code-unit order), not a locale-aware one
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const OPS = { 'live.search': 'Live search sent', 'live.open': 'A result was opened', 'action.run': 'Action run', 'grant.changed': 'Access changed', 'grant.revoked': 'Access revoked' };
+const OPS = { 'live.search': 'Live search sent', 'live.open': 'A result was opened', 'action.run': 'Action run', 'grant.changed': 'Access changed', 'grant.revoked': 'Access revoked', 'web.search': 'Web search', 'web.fetch': 'Web page read' };
+const LOG_PAGE = 40;
 
 export async function render(main, { alive = () => true } = {}) {
+  const logq = { q: '', rows: [], more: false };   // "What happened": the search words and what is loaded; they survive a redraw
+  const fetchLog = async (before) => { const r = await api('GET', `/api/access-log?limit=${LOG_PAGE}&q=${encodeURIComponent(logq.q)}${before ? `&before=${before}` : ''}`); return { rows: r, more: r.length === LOG_PAGE }; };
+  const logRow = (l) => `<div class="row small" style="gap:10px"><span class="muted" style="width:120px;flex:none">${esc(when(l.at))}</span><span class="grow ellipsis">${t(OPS[l.op] || l.op)}${l.sourceId && main._ov?.sources.find((x) => x.id === l.sourceId) ? ` · ${esc(main._ov.sources.find((x) => x.id === l.sourceId).name)}` : ''}</span><span class="muted ellipsis" style="max-width:260px">${esc(l.detail)}</span></div>`;
+  const paintLog = () => {
+    const list = $('#log-list', main), more = $('#log-more', main), none = $('#log-none', main);
+    if (!list) return;
+    list.innerHTML = logq.rows.map(logRow).join('');
+    if (none) none.hidden = logq.rows.length > 0;
+    if (more) more.hidden = !logq.more;
+  };
   const draw = async () => {
-    const [ov, log, people, mcp] = await Promise.all([api('GET', '/api/access'), api('GET', '/api/access-log?limit=40'), api('GET', '/api/people').catch(() => []), api('GET', '/api/mcp/proposers').catch(() => ({ clients: [], waiting: [] }))]);
+    const [ov, log, people, mcp] = await Promise.all([api('GET', '/api/access'), fetchLog(), api('GET', '/api/people').catch(() => []), api('GET', '/api/mcp/proposers').catch(() => ({ clients: [], waiting: [] }))]);
     if (!alive()) return;   // the user moved on meanwhile (app.js route())
-    const byId = new Map(ov.sources.map((s) => [s.id, s]));
+    main._ov = ov;
+    Object.assign(logq, log);
+    const typing = document.activeElement?.id === 'log-q' ? document.activeElement.selectionStart : null;
     main.innerHTML = `<div class="page">
       <div class="page-head"><div><div class="h1row"><h1>${t('Access & privacy')}</h1>${tip(t('What each connected service may do, what has been read from it, and where copies of it are. Narrowing an access forgets what is no longer allowed straight away.'))}</div><div class="sub">${t('What each service may do, what was read from it, and where copies are.')}</div></div></div>
       ${ov.notice ? `<div class="banner mb">${icon('shield')}<div class="grow"><b>${t('Your connected sources now have an access setting')}</b><div class="small muted">${ov.notice.map((n) => `${esc(n.name)}: ${esc(grantSummary(n))}`).join(' · ')}</div><div class="xsmall muted">${t('Nothing changed in what they do. Change any of them below.')}</div></div><button class="btn sm primary" data-act="notice">${t('Got it')}</button></div>` : ''}
@@ -40,9 +53,12 @@ export async function render(main, { alive = () => true } = {}) {
         ${mcp.clients.length ? `<div class="stack tight">${mcp.clients.map((c) => { const n = (mcp.waiting.find((w) => w.client === c) || {}).n || 0; return `<div class="row between small" style="gap:10px"><span class="strong">${esc(c)}</span><span class="row" style="gap:8px">${n ? `<button class="btn sm danger-outline" data-act="mcp-reject" data-client="${esc(c)}">${t('Reject its {n} waiting', { n })}</button>` : ''}<button class="btn sm ghost" data-act="mcp-remove" data-client="${esc(c)}">${t('Switch off')}</button></span></div>`; }).join('')}</div>` : `<div class="small muted">${t('None. No program can suggest anything.')}</div>`}
         <div class="row mt-s" style="gap:8px;align-items:end;flex-wrap:wrap"><div class="field grow" style="margin:0;min-width:240px"><label for="mcp-name">${t('Name the program gives (as shown in its MCP settings)')}</label><input id="mcp-name" maxlength="40" placeholder="Claude Desktop"></div><button class="btn sm" data-act="mcp-add">${t('Switch on')}</button></div></section>
       <section class="panel"><div class="panel-head"><h3>${icon('refresh')} ${t('What happened')}</h3><a class="link" href="#/activity">${t('AI calls')} ${icon('chevright', 'sm')}</a></div>
-        ${log.length ? `<div class="stack tight">${log.map((l) => `<div class="row small" style="gap:10px"><span class="muted" style="width:120px">${esc(when(l.at))}</span><span class="grow ellipsis">${t(OPS[l.op] || l.op)}${l.sourceId && byId.get(l.sourceId) ? ` · ${esc(byId.get(l.sourceId).name)}` : ''}</span><span class="muted ellipsis" style="max-width:260px">${esc(l.detail)}</span></div>`).join('')}</div>` : `<div class="small muted">${t('Nothing yet.')}</div>`}
+        <div class="search-in mb">${icon('search', 'sm')}<input id="log-q" type="search" value="${esc(logq.q)}" placeholder="${t('Search what happened')}" aria-label="${t('Search what happened')}" autocomplete="off"></div>
+        <div class="stack tight scroll-list" data-nocap id="log-list">${logq.rows.map(logRow).join('')}</div>
+        <div class="small muted" id="log-none" ${logq.rows.length ? 'hidden' : ''}>${logq.q ? t('Nothing matches.') : t('Nothing yet.')}</div>
+        <div class="cap-more" id="log-more" ${logq.more ? '' : 'hidden'}><button type="button" class="btn ghost sm" data-act="log-more">${t('Load more')}</button></div>
         <div class="xsmall muted mt-s">${t('Only that something happened, never the text.')}</div></section></div>`;
-    main._ov = ov;
+    if (typing !== null) { const el = $('#log-q', main); el?.focus(); el?.setSelectionRange(typing, typing); }
   };
   const sourceCard = (s) => `<div class="card" data-src="${s.id}" style="padding:12px 14px">
       <div class="row between" style="gap:10px;flex-wrap:wrap"><div class="strong">${esc(s.name)} <span class="badge">${esc(s.kind)}</span>${s.account && s.kind === 'gmail' ? ` <span class="xsmall muted">${esc(s.account === 'primary' ? '' : s.account)}</span>` : ''}</div>
@@ -79,10 +95,13 @@ export async function render(main, { alive = () => true } = {}) {
     await reload();
   };
 
+  const search = debounce(async () => { try { Object.assign(logq, await fetchLog()); paintLog(); } catch (err) { fail(err); } }, 250);
+  main.oninput = (e) => { if (e.target.id === 'log-q') { logq.q = e.target.value.trim(); search(); } };
   main.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     try {
-      if (b.dataset.act === 'notice') { await api('POST', '/api/access/notice/dismiss'); await reload(); }
+      if (b.dataset.act === 'log-more') { const r = await fetchLog(logq.rows[logq.rows.length - 1]?.id); logq.rows = [...logq.rows, ...r.rows]; logq.more = r.more; paintLog(); }
+      else if (b.dataset.act === 'notice') { await api('POST', '/api/access/notice/dismiss'); await reload(); }
       else if (b.dataset.act === 'add-google') {
         const r = await openAccessSheet({ provider: 'gmail', mode: 'connect', accounts: [] });
         if (!r) return;

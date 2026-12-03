@@ -10,6 +10,7 @@ const { diarizeChannel } = require('../speakers/final');
 const { diarizeOwned } = require('../speakers/owned');
 const { nameFromTranscript } = require('../speakers/transcript-names');
 const { LANGUAGES, isLanguage } = require('../llm/languages');
+const chatSettings = require('../core/chat-settings');
 
 // Where the ?token= entry point may send the browser: one of this app's own pages, taken from this list (never the path the
 // request carried, which after URL normalisation could read as another host: /.//host -> //host). Anything else: the start page.
@@ -371,7 +372,21 @@ function createRoutes(app) {
   add('DELETE', '/api/chat', async ({ query }) => { app.notes.clearChat(query.noteId || null); return { ok: true }; });
   add('POST', '/api/chat', async ({ body }) => {
     if (body.noteId) noteOr404(body.noteId);
-    return { stream: (sse) => app.ai.chat(body.noteId || null, body.question, { signal: sse.signal, onDelta: (d) => sse.send('delta', { text: d }) }) };
+    return { stream: async (sse) => {
+      // "enable Translate meetings": a request to change a setting is read from the person's own words only (src/core/chat-settings.js) and answered here; anything else is a question
+      const q = String(body.question || '').trim();
+      if (!body.noteId && q) {
+        const turn = await chatSettings.handle(q, { settings: app.settings, signal: sse.signal, complete: app.ai.configured() ? (m, o) => app.scheduler.client('chat').complete(m, o) : null });
+        if (turn) {
+          const sources = turn.source ? [turn.source] : [];
+          sse.send('delta', { text: turn.reply });
+          app.notes.addChat(null, 'user', q, null, { remote: false });
+          app.notes.addChat(null, 'assistant', turn.reply, sources, { remote: false });
+          return { answer: turn.reply, sources, searched: [], redacted: 0, settings: turn.source?.applied ? app.settings.publicView() : undefined };
+        }
+      }
+      return app.ai.chat(body.noteId || null, body.question, { signal: sse.signal, onDelta: (d) => sse.send('delta', { text: d }) });
+    } };
   });
 
   // recording

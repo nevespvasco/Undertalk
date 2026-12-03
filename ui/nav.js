@@ -6,7 +6,7 @@
 // Settings sections: [id, label, icon]. Listed under the Setup door and in the Settings page's own menu on small screens.
 // The groups below are the Setup door's: how the settings are found, by what they are about.
 export const SETTINGS_SECTIONS = [['meetings', 'Meetings & detection', 'video', 'recording'], ['audio', 'Audio & transcription', 'mic', 'recording'], ['dictation', 'Dictation', 'waves', 'recording'], ['models', 'Models & performance', 'layers', 'ai'], ['ai', 'AI model', 'sparkles', 'ai'], ['assistant', 'Assistant', 'wand', 'ai'], ['translation', 'Translation', 'globe', 'ai'], ['templates', 'Templates', 'file', 'ai'], ['account', 'Account', 'user', 'app'], ['general', 'Appearance', 'sun', 'app'], ['shortcuts', 'Shortcuts', 'bolt', 'app']];
-export const SETTINGS_GROUPS = [['recording', 'Recording'], ['ai', 'AI'], ['app', 'App']];
+export const SETTINGS_GROUPS = [['app', 'App'], ['recording', 'Recording'], ['ai', 'AI']];
 const settingsLinks = (group) => SETTINGS_SECTIONS.filter((x) => x[3] === group).map(([id, label, icon]) => L(`#/settings/${id}`, label, icon, ['settings'], { section: id }));
 
 // A link: href, label, icon, views (the route names it is "current" for), and optionally:
@@ -62,11 +62,11 @@ export const DOORS = [
     hint: 'Connect your tools and choose how Undertalk works.',
     sections: [
       { special: 'settings-search' },
+      { label: 'App', links: settingsLinks('app') },
       { label: 'Connect', links: [L('#/integrations', 'Integrations', 'plug', ['integrations']), L('#/sources', 'Folders & vaults', 'folder', ['sources'], { count: 'sources' })] },
       { label: 'Recording', links: settingsLinks('recording') },
       { label: 'AI', links: settingsLinks('ai') },
       { label: 'Privacy & automation', links: [L('#/access', 'Access & privacy', 'lock', ['access']), L('#/rules', 'Rules', 'zap', ['rules']), L('#/activity', 'Activity', 'refresh', ['activity'])] },
-      { label: 'App', links: settingsLinks('app') },
     ],
   },
 ];

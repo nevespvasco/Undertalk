@@ -9,6 +9,7 @@ import { openExport } from './transfer.js';
 import { renderChat } from './chat.js';
 import { follow } from '../follow.js';
 import { todayIso, dueText, dueChip, ownerChip, dueClick, setDue, offerUndo } from '../task-chips.js';
+import { sendMenu, sentBadge } from '../task-targets.js';
 import { assistantSlot, dropAssistant } from './assistant-panel.js';
 import { mountWebPanel } from '../web-panel.js';
 import { highlight } from '../highlight.js';
@@ -297,8 +298,8 @@ function actionsHtml() {
     <div class="txt"><div class="t">${esc(a.text)}</div>
       <div class="meta"><span class="row" style="gap:5px">${a.owner ? `${avatar(a.owner, { cls: 'xs' })} ${esc(a.owner)}` : `${icon('user', 'sm')} <span class="faint">${t('Unassigned')}</span>`}</span>
       ${a.due ? `<span class="row${late ? ' late' : ''}" style="gap:4px" title="${esc(a.due)}">${icon('calendar', 'sm')} ${late ? `${t('Overdue')} · ` : ''}${esc(dueText(a.due))}</span>` : ''}
-      ${a.extUrl ? `<a href="${esc(a.extUrl)}" target="_blank" rel="noopener noreferrer" class="badge accent">${icon('link', 'sm')} ${esc(a.extId || 'Linear')}</a>` : ''}</div></div>
-    <div class="tools"><button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extUrl && S.integrations?.linear?.configured ? `<button class="btn ghost icon xs" data-act="a-linear" title="${t('Create a Linear issue')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
+      ${sentBadge(a)}</div></div>
+    <div class="tools"><button class="btn ghost icon xs" data-act="a-edit" title="${t('Edit')}" aria-label="${t('Edit')}">${icon('edit', 'sm')}</button>${!a.extKind && !a.extUrl && !a.done ? `<button class="btn ghost icon xs" data-act="a-send" title="${t('Send to a task tool')}" aria-label="${t('Send to a task tool')}">${icon('checksq', 'sm')}</button>` : ''}<button class="btn ghost icon xs" data-act="a-del" title="${t('Delete')}" aria-label="${t('Delete')}">${icon('trash', 'sm')}</button></div></div>`;
   }).join('');
   return `<div id="actlist" class="act-list">${rows || `<div class="muted small" style="padding:4px 0 8px">${t('No action items yet.')} ${tip(t('No action items yet. Enhancing or analysing the meeting finds them; you can also add your own.'))}</div>`}</div>
     ${addActionHtml()}`;
@@ -775,7 +776,7 @@ function bind(main) {
       else if (a === 'a-edit') { const it = N.actions.find((x) => x.id === btn.closest('.act-row').dataset.aid); N.editAction = it.id; N.editOwner = it.owner || ''; N.editDue = it.due || ''; rerenderActions(); const inp = $('.act-row.editing .act-text'); inp?.focus(); inp?.setSelectionRange(inp.value.length, inp.value.length); }
       else if (a === 'a-cancel') { N.editAction = null; rerenderActions(); }
       else if (a === 'a-save') await saveAction();
-      else if (a === 'a-linear') { btn.disabled = true; const id = btn.closest('.act-row').dataset.aid; const r = await api('POST', `/api/notes/${N.id}/send`, { target: 'linear', mode: 'actions', itemIds: [id] }); toast(t('Created {id}', { id: r.issues[0].identifier }), { ok: true }); await reloadOverview(main); }
+      else if (a === 'a-send') { const id = btn.closest('.act-row').dataset.aid; await sendMenu(btn, { noteId: N.id, itemIds: [id], onDone: () => reloadOverview(main) }); }
       else if (a === 'add-topic') { const name = await promptDialog(t('Add a topic'), '', { placeholder: t('e.g. Pricing') }); if (name) { N.topics = await api('POST', `/api/notes/${N.id}/topics`, { name }); renderAside(); window.dispatchEvent(new Event('wb:refresh')); } }
       else if (a === 'add-link') await addLink();
       else if (a === 'snip-del') { const id = btn.closest('[data-snip]').dataset.snip; await api('DELETE', `/api/snippets/${id}`); N.snippets = N.snippets.filter((s) => s.id !== id); renderTab(); updateCounts(); }

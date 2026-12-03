@@ -246,7 +246,8 @@ function createWindow(url) {
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 380, minHeight: 520, show: !SMOKE,
     title: 'Undertalk', backgroundColor: '#f5f5f7', icon: resource('build', 'icon.png'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+    // plugins: the file panel beside Insights shows a PDF with Chromium's own viewer (docs/adr/0032-files-beside-insights.md). Only this window.
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, plugins: true },
   });
   win.removeMenu?.();
   win.loadURL(url);

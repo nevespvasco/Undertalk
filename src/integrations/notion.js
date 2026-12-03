@@ -299,7 +299,8 @@ class NotionClient {
   // One page of rows (POST /databases/:id/query). body: { filter, sorts, start_cursor, page_size }
   queryDatabase(id, body = {}) { return this.request('POST', `/databases/${id}/query`, body); }
 
-  async createPage({ parentId, parentKind = 'page', title, markdown, icon } = {}) {
+  // properties: more properties of a database row, already in Notion's shape ({ Due: { date: { start } } }); the title one is made here
+  async createPage({ parentId, parentKind = 'page', title, markdown, icon, properties: extra } = {}) {
     if (!parentId) throw new NotionError('Pick a Notion page or database to export into.', { code: 'no-parent' });
     const name = plainRich(String(title || '').trim() || 'Untitled');
     let parent, properties;
@@ -307,7 +308,7 @@ class NotionClient {
       const db = await this.request('GET', `/databases/${parentId}`);
       const key = Object.keys(db?.properties || {}).find((k) => db.properties[k]?.type === 'title') || 'Name';
       parent = { database_id: parentId };
-      properties = { [key]: { title: name } };
+      properties = { ...(extra || {}), [key]: { title: name } };
     } else {
       parent = { page_id: parentId };
       properties = { title: { title: name } };
