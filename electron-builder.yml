@@ -6,6 +6,9 @@ copyright: Copyright © Undertalk contributors
 directories:
   output: dist
   buildResources: build
+# The interface is English and Portuguese (ui/i18n.js): keep only those Chromium locale files (55 ship by default, about 8 MB on Linux).
+# Matching ignores case and "-" vs "_", so this also keeps mac's en.lproj / pt_BR.lproj; electron-builder skips the cleanup when nothing matches.
+electronLanguages: [en-US, en-GB, pt-BR, pt-PT]
 files:
   - electron/**
   - src/**
@@ -13,6 +16,7 @@ files:
   - package.json
   - "!**/*.md"
   - "!**/test/**"
+  - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"   # source maps and type declarations of dependencies (about 6.5 MB)
 # Native speech engine (sherpa-onnx .node + shared libs) cannot run from inside the asar archive.
 asarUnpack:
   - "**/node_modules/sherpa-onnx-*/**"
@@ -49,9 +53,13 @@ linux:
     - package.json
     - "!**/*.md"
     - "!**/test/**"
+    - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32}/**"
     # the Linux packages are built for x64 only (25 MB less); remove this line if an arm64 Linux target is ever added
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**"
+    # onnxruntime-node downloads the NVIDIA CUDA and TensorRT execution providers on linux/x64 (284 MB + 1 MB). Nothing in src/ asks for them:
+    # the speaker segmentation session runs on the CPU (src/speakers/owned/segmentation.js). CI also installs with ONNXRUNTIME_NODE_INSTALL_CUDA=skip.
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime_providers_{cuda,tensorrt}.so"
   target: [AppImage, deb]
   category: Office
   icon: build/icon.png
@@ -83,6 +91,7 @@ mac:
     - package.json
     - "!**/*.md"
     - "!**/test/**"
+    - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**"
   target: [dmg, zip]
   category: public.app-category.productivity
@@ -111,6 +120,7 @@ win:
     - package.json
     - "!**/*.md"
     - "!**/test/**"
+    - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**"
     # the Windows installers are built for x64 only (71 MB less); remove this line if an arm64 Windows target is ever added
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
