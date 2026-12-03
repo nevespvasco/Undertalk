@@ -7,6 +7,9 @@ src/server/http.js      local HTTP API + SSE on 127.0.0.1 (random port, per-laun
 src/core/               SQLite (node:sqlite, FTS5), notes, spaces, settings, templates, account
 src/jobs/               durable background work: a jobs table (queue.js) and its runner with lanes; the steps after a recording
                         run here and resume after a quit (docs/adr/0001-brain-data-model.md)
+src/agents/             work handed to Grok (xAI): the Responses client (`xai-responses.js`), the loop that may only suggest (`grok.js`: proposals
+                        with origin "grok"), the runs table (`runs.js`) and the service that checks access and runs the job (`service.js`;
+                        docs/adr/0033-grok-agent.md)
 src/items/              sources and items (one row per thing from any source, updated in place, tombstoned when gone); sensitivity rule
 src/connectors/         folder / Obsidian vault reader (pointer mode: files stay the originals; tasks and daily-note days in `meta`, `tasks.js`) and the manager that scans and watches; a folder holding several vaults is read as one source per vault (`specs/obsidian-vaults`)
                         `slack-auth.js`: "Sign in with Slack" for the user token, through the person's own Slack app (PKCE, fixed loopback port; docs/adr/0021-slack-oauth.md)

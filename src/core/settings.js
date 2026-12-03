@@ -178,13 +178,16 @@ const DEFAULTS = {
   // (developer portal; redirect http://localhost). Says which call the person is in, who is in it and who speaks; gives no audio.
   discordRpc: { enabled: false, clientId: '', clientSecret: '', accessToken: '', refreshToken: '' },
   discord: { enabled: false, token: '', userId: '', guildId: '', channelId: '' }, // bot that joins your voice call and hears each person separately; userId = your own Discord user ID (found from your voice channel, and left out because the microphone already has you)
+  // Send a task, an action item or a question to Grok (xAI) and get its answer back (src/agents/, docs/adr/0033-grok-agent.md). Off until switched
+  // on; every run is started by a click on the exact text shown. apiKey empty + AI provider xAI = the AI key is used. maxTurns: 1-10 rounds with xAI per run.
+  grok: { enabled: false, apiKey: '', model: 'grok-4.7', webSearch: true, xSearch: false, maxTurns: 6 },
 };
 
 const MAX_TRANSLATION_TARGETS = 8;
 const WEB_SEARCH_PROVIDERS = ['duckduckgo', 'searxng', 'wikipedia', 'brave', 'llm'];
-const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch', 'insightsLayout']);
+const OBJECT_KEYS = new Set(['llm', 'calendar', 'dictation', 'google', 'microsoft', 'outlook', 'googleMeet', 'zoom', 'notion', 'linear', 'github', 'slack', 'obsidian', 'digest', 'meet', 'discord', 'discordRpc', 'myAccounts', 'translation', 'assistant', 'teleprompter', 'webSearch', 'insightsLayout', 'grok']);
 // Secret fields: masked in publicView, and a masked value written back means "unchanged".
-const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'] };
+const SECRETS = { llm: ['apiKey'], google: ['clientSecret', 'refreshToken', 'accessToken'], microsoft: ['clientSecret', 'refreshToken', 'accessToken'], outlook: ['clientSecret', 'refreshToken', 'accessToken'], googleMeet: ['clientSecret', 'refreshToken', 'accessToken'], zoom: ['clientSecret', 'refreshToken', 'accessToken'], notion: ['token'], linear: ['apiKey'], github: ['token'], slack: ['token', 'userToken'], meet: ['token'], discord: ['token'], discordRpc: ['clientSecret', 'accessToken', 'refreshToken'], webSearch: ['braveApiKey'], grok: ['apiKey'] };
 const MASK = '********';
 
 // Apply f to every secret string inside one setting's value (sync or async f), keeping the rest as it is.
@@ -249,6 +252,10 @@ function validate(key, value) {
       else if (/^cli:\/\//i.test(merged.baseUrl)) merged.baseUrl = p.baseUrl;
     }
     if (key === 'webSearch' && !WEB_SEARCH_PROVIDERS.includes(merged.provider)) merged.provider = 'duckduckgo';   // corrected, not refused
+    if (key === 'grok') {   // corrected, not refused: a refusal would reset the whole object, key included
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$/.test(merged.model)) merged.model = def.model;
+      merged.maxTurns = Number.isInteger(merged.maxTurns) ? Math.min(10, Math.max(1, merged.maxTurns)) : def.maxTurns;
+    }
     if (key === 'dictation') {
       if (!['hold', 'toggle'].includes(merged.mode)) throw new Error('dictation.mode must be hold or toggle');
       if (!['phrases', 'words', 'end'].includes(merged.typing)) throw new Error('dictation.typing must be phrases, words or end');

@@ -80,6 +80,7 @@ For module layout see `docs/architecture.md`. For access rules see `docs/access.
 | Integration | Export or sync path (Notion, Linear, Obsidian, webhooks, calendar). |
 | Action | Proposed side effect (e.g. create a Linear issue) that runs only after Inbox approval. |
 | Chat key | How a Telegram chat is named, the same whatever read it: `u<id>` a person, `g<id>` a basic group, `c<id>` a supergroup or channel. One item per chat key per day. |
+| Agent run | One request to an agent (Grok) that you started with Send on the exact text shown: what was sent, what came back, and the suggestions it left in the Inbox. It can only suggest. |
 
 ## Engineering process (in this repo)
 
