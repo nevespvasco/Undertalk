@@ -123,6 +123,6 @@ onnxruntime binaries, the NVIDIA CUDA / TensorRT providers on Linux (284 MB, nev
 `du -sh dist/linux-unpacked/resources/app.asar.unpacked/node_modules/*` with the last release's assets. A new native dependency or a
 new `asarUnpack` entry should say in its ADR what it adds to each installer.
 
-Still open (needs the real system, see the ADR): the duplicate `libonnxruntime*.dylib` on macOS arm64, `DirectML.dll` /
-`dxcompiler.dll` on Windows, and the second ONNX Runtime that sherpa ships.
-
+Checked for real in CI, on each system, by `scripts/verify-onnx-package.js` against the built app: that onnxruntime-node loads and runs a
+model with what the installer carries (the NVIDIA providers on Linux, the duplicate library on macOS and DirectML on Windows are left out).
+Still open: the second ONNX Runtime that sherpa ships, and Intel Macs, for which onnxruntime-node ships no binary (the check warns).

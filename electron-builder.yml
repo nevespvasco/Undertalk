@@ -93,6 +93,9 @@ mac:
     - "!**/test/**"
     - "!**/node_modules/**/*.{map,d.ts,d.mts,d.cts}"
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**"
+    # libonnxruntime.1.31.1.dylib is a byte-identical copy of libonnxruntime.1.dylib (45 MB), the only name the binding loads
+    # (@rpath/libonnxruntime.1.dylib, rpath @loader_path); nothing can ask for the versioned one. scripts/verify-onnx-package.js runs it for real in CI.
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/*/libonnxruntime.*.*.*.dylib"
   target: [dmg, zip]
   category: public.app-category.productivity
   icon: build/icon.png
@@ -124,6 +127,9 @@ win:
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**"
     # the Windows installers are built for x64 only (71 MB less); remove this line if an arm64 Windows target is ever added
     - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
+    # DirectML.dll and dxcompiler.dll (36 MB) are loaded only when the DirectML execution provider is created (onnxruntime.dll reaches
+    # DirectML through its delay-load table, and neither is a static import); the speaker segmentation asks for no provider, so it runs on the CPU.
+    - "!**/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler}.dll"
   target: [nsis, portable]
   icon: build/icon.png
   extraResources:
