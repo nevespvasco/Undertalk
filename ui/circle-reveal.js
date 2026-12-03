@@ -11,18 +11,26 @@ export function centreOf(el) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
+// The theme's circle: slow at first and then fast, grown from nothing.
+const THEME_MOTION = { duration: 600, easing: 'cubic-bezier(.7, 0, .84, 0)', from: 0 };
+// Studio <-> Insights: an ease-out, so the first frame already moves and the circle settles softly, starting as big as the
+// control that was clicked (a hidden dot for the first quarter second looked like a freeze). The page under it is drawn first.
+export const WORKSPACE_MOTION = { duration: 480, easing: 'cubic-bezier(.2, .6, .3, 1)', from: 18 };
+
 // update(): does the change and resolves when the new look is on the page. Its failure reaches the caller.
-export async function circleReveal({ x, y }, update) {
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
+// Resolves with { finished }: a promise that settles when the circle has stopped (at once when nothing was animated).
+export async function circleReveal({ x, y }, update, { duration, easing, from } = THEME_MOTION) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { await update(); return { finished: Promise.resolve() }; }
   const vt = document.startViewTransition(update);
   vt.ready.then(() => {
     const r = circleRadius(x, y, innerWidth, innerHeight);
     document.documentElement.animate(
-      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-      { duration: 600, easing: 'cubic-bezier(.7, 0, .84, 0)', pseudoElement: '::view-transition-new(root)' },
+      { clipPath: [`circle(${from}px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+      { duration, easing, pseudoElement: '::view-transition-new(root)' },
     );
   }).catch(() => {});
-  return vt.updateCallbackDone;
+  await vt.updateCallbackDone;
+  return { finished: vt.finished.catch(() => {}) };
 }
 
 const resolvesDark = (theme) => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -30,5 +38,5 @@ const resolvesDark = (theme) => theme === 'dark' || (theme === 'system' && match
 // a theme that looks the same as the one on screen (System -> Light on a light OS) changes without the circle
 export function swapTheme(nextTheme, origin, update) {
   if (resolvesDark(document.documentElement.dataset.theme) === resolvesDark(nextTheme)) return Promise.resolve().then(update);
-  return circleReveal(origin, update);
+  return circleReveal(origin, update).then(() => {});
 }

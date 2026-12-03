@@ -8,21 +8,29 @@ import { openBrief } from '../brief.js';
 const platformFromUrl = (u) => (/meet\.google/.test(u) ? 'meet' : /zoom\.us/.test(u) ? 'zoom' : /teams\.(microsoft|live)/.test(u) ? 'teams' : /webex/.test(u) ? 'webex' : /whereby/.test(u) ? 'whereby' : /jit\.si|jitsi/.test(u) ? 'jitsi' : null);
 let mode = 'online';
 
-export async function render(main, { alive = () => true } = {}) {
-  const hour = new Date().getHours();
-  const greet = hour < 5 ? t('Good evening') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
-  const now = Date.now();
-  const [recent, cal, prefs, todos] = await Promise.all([
+// Everything Home draws from, asked for at once. setWorkspace (app.js) calls this while the old page is still on screen, so the
+// Studio page is complete when the circle opens; render() calls it itself otherwise.
+export function preload() {
+  return Promise.all([
     api('GET', '/api/meetings?limit=6&sort=newest'),
     api('GET', `/api/calendar/events?from=${dayStart()}&to=${dayStart() + 2 * 86400000}`).catch(() => ({ events: [], errors: [] })),
     api('GET', '/api/calendar/prefs').catch(() => ({})),
     api('GET', '/api/tasks?status=open').then((r) => r.tasks.slice(0, 6)).catch(() => []),
+    api('GET', '/api/inbox').then((r) => r.counts).catch(() => null),
+    api('GET', '/api/commitments').catch(() => null),
+    api('GET', '/api/day').catch(() => null),
   ]);
+}
+
+export async function render(main, { alive = () => true, prepared } = {}) {
+  const hour = new Date().getHours();
+  const greet = hour < 5 ? t('Good evening') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
+  const now = Date.now();
+  const [recent, cal, prefs, todos, needs, open, day] = await (prepared || preload());
   const events = cal.events.filter((e) => !e.allDay && e.end > now).slice(0, 6);
   const st = S.state?.stats || {};
   const needModel = !S.models.some((m) => m.installed);
   const needLlm = !S.state?.llmConfigured;
-  const [needs, open, day] = await Promise.all([api('GET', '/api/inbox').then((r) => r.counts).catch(() => null), api('GET', '/api/commitments').catch(() => null), api('GET', '/api/day').catch(() => null)]);
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
   const hasCal = (S.settings.calendar?.sources?.length || 0) > 0 || !!S.settings.google?.refreshToken;
   main.innerHTML = `<div class="page">

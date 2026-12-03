@@ -5,7 +5,7 @@
 // settings stay in Studio. Every widget reads what the app already keeps on this computer; only a question sent to Ask goes to
 // the AI server, exactly as on the Ask page (src/llm, the access grants).
 import { S, $, $$, api, t, esc, safeUrl, icon, fail, toast, modal, fmtDate, fmtHour, fmtDur, fmtTimer, dayStart, relDay, debounce, avatar, loc } from '../lib.js';
-import { DAY, WEEK, weekStart, loader, mountAskStage, briefOf } from '../ask-stage.js';
+import { DAY, WEEK, weekStart, loader, mountAskStage, briefOf, nowCards } from '../ask-stage.js';
 import { openBrief } from '../brief.js';
 import { hasFiles, mountFilePanel, findFile, openChoice, openItem } from '../file-panel.js';
 import { normalizeLayout, moveWidget, addWidget, placeWidget, removeWidget, unusedWidgets } from '../insights-layout.js';
@@ -29,16 +29,17 @@ const abtn = (act, arg, ic, label) => `<button type="button" class="btn ghost ic
 const acts = (...btns) => `<span class="ins-acts">${btns.join('')}</span>`;
 
 // ---------- the widgets ----------
-// title, icon, load(data) → value, html(value) → string, optional more: [href, label]. A widget that fails says so in its own
+// title, icon, load(data) → value, html(value) → string, optional more: [href, label], optional skel: the height (px) of the grey bar shown
+// while it loads, where the widget has a steady height, so that it draws in without moving what is below it. A widget that fails says so in its own
 // place; the others still draw.
 const WIDGETS = {
   clock: {
-    title: 'Clock', icon: 'clock', bare: true, desc: 'The time and today\'s date, large.',
+    title: 'Clock', icon: 'clock', bare: true, skel: 84, desc: 'The time and today\'s date, large.',
     load: async () => null,
     html: () => `<div class="ins-clock"><div class="ins-time" data-clock>${clockHtml(Date.now())}</div><a class="ins-date" href="#/calendar">${icon('calendar', 'sm')}${esc(new Date().toLocaleDateString(loc(), { weekday: 'short', day: 'numeric', month: 'short' }))}${icon('chevright', 'sm')}</a></div>`,
   },
   month: {
-    title: 'This month', icon: 'calendar', more: ['#/calendar', 'Calendar'], desc: 'The month at a glance: days with meetings recorded and planned. Click a day to open it in the calendar.',
+    title: 'This month', icon: 'calendar', skel: 257, more: ['#/calendar', 'Calendar'], desc: 'The month at a glance: days with meetings recorded and planned. Click a day to open it in the calendar.',
     load: async (d) => {
       const now = new Date(), first = new Date(now.getFullYear(), now.getMonth() + wstate.month, 1), from = first.getTime(), to = new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime();
       const [ms, evs] = await Promise.all([d.meetings(), d.events(from, to)]);
@@ -112,7 +113,7 @@ const WIDGETS = {
   },
   // meetings per week, the last 8 weeks: one series, so no legend (the title names it); each bar says its week and count on hover
   rhythm: {
-    title: 'Meetings per week', icon: 'graph', more: ['#/review', 'Weekly review'], desc: 'How many meetings you had each week, the last 8 weeks.',
+    title: 'Meetings per week', icon: 'graph', skel: 113, more: ['#/review', 'Weekly review'], desc: 'How many meetings you had each week, the last 8 weeks.',
     load: async (d) => {
       const first = weekStart(Date.now()) - 7 * WEEK;
       const weeks = Array.from({ length: 8 }, (_, i) => ({ at: first + i * WEEK, n: 0, ms: 0 }));
@@ -365,28 +366,51 @@ function widgetShell(id, side, i, count) {
       <button class="btn ghost icon xs" data-remove title="${t('Remove')}" aria-label="${t('Remove')}">${icon('x', 'sm')}</button></span>`
     : w.more ? `<a class="ins-more" href="${w.more[0]}">${esc(t(w.more[1]))}</a>` : '';
   const head = w.bare && !editing ? '' : `<div class="ins-whead">${editing ? `<span class="ins-grip" aria-hidden="true">${icon('grip', 'sm')}</span>` : ''}<h3 id="w-${id}">${esc(t(w.title))}</h3>${tools}</div>`;
-  return `<section class="ins-widget${w.bare ? ' bare' : ''}" data-widget="${id}" ${editing ? `draggable="true" title="${esc(t('Drag to move'))}"` : ''} ${head ? `aria-labelledby="w-${id}"` : `aria-label="${esc(t(w.title))}"`}>${head}<div class="ins-wbody"><div class="ins-skel" aria-hidden="true"></div></div></section>`;
+  return `<section class="ins-widget${w.bare ? ' bare' : ''}" data-widget="${id}" ${editing ? `draggable="true" title="${esc(t('Drag to move'))}"` : ''} ${head ? `aria-labelledby="w-${id}"` : `aria-label="${esc(t(w.title))}"`}>${head}<div class="ins-wbody"><div class="ins-skel"${w.skel ? ` style="height:${w.skel}px"` : ''} aria-hidden="true"></div></div></section>`;
 }
 function sideHtml(layout, side) {
   return `${layout[side].map((id, i) => widgetShell(id, side, i, layout[side].length)).join('')}
     ${editing ? `<button class="btn soft sm ins-add" data-add="${side}" ${unusedWidgets(layout).length ? '' : 'disabled'}>${icon('plus', 'sm')} ${t('Add a widget')}</button>` : ''}`;
 }
-// draws each widget as its data comes; a slow one does not hold up the others. quiet: a redraw that keeps what is there when it fails
+// draws each widget as its data comes; a slow one does not hold up the others. quiet: a redraw that keeps what is there when it fails.
 // A widget whose new HTML is the one already on screen is left alone: replacing it would drop a click, focus or hover that is under way.
+// d.pre holds the loads started for this drawing (see start()): the first draw uses them instead of asking again.
+// A widget that draws after the page is already on screen (the page is "live") fades in where it stands: nothing moves.
 function put(body, html) { if (body._html === html) return; body.innerHTML = html; body._html = html; }
 function paint(el, d, alive, quiet = false) {
-  const w = WIDGETS[el.dataset.widget];
-  return Promise.resolve(d).then(w.load).then((v) => { if (alive() && el.isConnected) put($('.ins-wbody', el), w.html(v)); })
-    .catch((e) => { if (!quiet && alive() && el.isConnected) put($('.ins-wbody', el), `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`); });
+  const id = el.dataset.widget, w = WIDGETS[id];
+  return Promise.resolve(d).then((dd) => dd.pre?.get(id) || w.load(dd)).then((v) => {
+    if (!alive() || !el.isConnected) return;
+    const body = $('.ins-wbody', el);
+    const late = body.querySelector(':scope > .ins-skel') && el.closest('.insights')?.dataset.live === '1';
+    put(body, w.html(v));
+    if (late) body.classList.add('ins-in');
+  }).catch((e) => { if (!quiet && alive() && el.isConnected) put($('.ins-wbody', el), `<div class="ins-none">${icon('alert', 'sm')} ${esc(e.message || String(e))}</div>`); });
 }
-function fill(root, d, alive) { for (const el of $$('[data-widget]', root)) void paint(el, d, alive); }
+function fill(root, d, alive) { return $$('[data-widget]', root).map((el) => paint(el, d, alive)); }
 
+// Starts every request the page needs at once: the conversation, each widget's data and the card in the middle. None waits for
+// another. Used by render() itself, and by preload(), so that setWorkspace (app.js) has it all before the circle starts.
+function start() {
+  const d = loader(), layout = normalizeLayout(S.settings.insightsLayout);
+  const loads = [...layout.left, ...layout.right].map((id) => [id, Promise.resolve().then(() => WIDGETS[id].load(d))]);
+  loads.push(['now', nowCards(d)]);
+  d.pre = new Map(loads);
+  const history = api('GET', '/api/chat');
+  return { d, history, settled: Promise.allSettled([history, ...d.pre.values()]) };
+}
+// Everything the page draws from, settled (a widget that failed shows its own message when drawn). Rejects only when the conversation cannot be read.
+export async function preload() {
+  const run = start();
+  await run.settled;
+  return { d: run.d, history: await run.history };
+}
 
-export async function render(main, { alive = () => true } = {}) {
-  const layout = normalizeLayout(S.settings.insightsLayout);
-  const history = await api('GET', '/api/chat');
+export async function render(main, { alive = () => true, prepared } = {}) {
+  const run = prepared || start();
+  const history = await run.history;
   if (!alive()) return;   // the user moved on meanwhile (app.js route())
-  const d = loader();
+  const d = run.d, layout = normalizeLayout(S.settings.insightsLayout);
   const files = hasFiles() && !editing;   // files open beside the page take the place of the right widgets (customising brings the widgets back for a moment)
   main.classList.add('fit');
   main.innerHTML = `<div class="insights${editing ? ' editing' : ''}${files ? ' files-open' : ''}" data-stage="now">
@@ -394,7 +418,7 @@ export async function render(main, { alive = () => true } = {}) {
     <section class="ins-center" aria-label="${t('Insights')}"></section>
     ${files ? `<aside class="ins-files" aria-label="${t('Open files')}"></aside>` : `<aside class="ins-side" data-side="right" aria-label="${t('Widgets on the right')}">${sideHtml(layout, 'right')}</aside>`}
   </div>`;
-  fill(main, d, alive);
+  const painted = fill(main, d, alive);
   if (files) mountFilePanel($('.ins-files', main), { alive, onChange: () => { if (alive()) render(main, { alive }).catch(fail); } });
   // the clock follows the minute while the page is open
   const tick = setInterval(() => { const c = $('[data-clock]', main); if (c) c.innerHTML = clockHtml(Date.now()); }, 15000);
@@ -426,7 +450,7 @@ export async function render(main, { alive = () => true } = {}) {
   };
 
   // the middle (the card, the conversation and the bar) is the same stage the Ask page shows (ui/ask-stage.js)
-  mountAskStage($('.ins-center', main), { history, alive, d,
+  const stage = mountAskStage($('.ins-center', main), { history, alive, d,
     onDoc: (row, q) => { openItem(row, { q }); editing = false; render(main, { alive }).catch(fail); },   // a file found by the search opens beside the page instead of replacing it
     extra: `<button class="btn ghost sm" data-act="openfile">${icon('doc', 'sm')} ${t('Open file')}</button>
       <button class="btn ghost sm" data-act="customise" aria-pressed="${editing}">${icon(editing ? 'check' : 'edit', 'sm')} ${editing ? t('Done') : t('Customise')}</button>` });
@@ -462,6 +486,11 @@ export async function render(main, { alive = () => true } = {}) {
     } catch (err) { fail(err); }
   };
   if (editing) dragAndDrop(main, save);
+  // Drawn from a preload (a switch of workspace, app.js): the data is all here, so this takes a moment; waiting for it means the
+  // circle opens onto the real widgets and card, not grey bars. A widget still missing after the wait fades in where it stands.
+  if (prepared) await Promise.race([Promise.allSettled([...painted, stage.ready]), new Promise((r) => setTimeout(r, 250))]);
+  const page = $('.insights', main);
+  if (page) page.dataset.live = '1';
 }
 
 // "Add a widget": every widget not on the page yet, with what it shows; the one chosen goes to the bottom of that side

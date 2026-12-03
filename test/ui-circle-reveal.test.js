@@ -15,7 +15,7 @@ function fakeBrowser({ current = 'light', osDark = false, reduce = false, vt = t
   if (vt) doc.startViewTransition = (cb) => {
     calls.vt++;
     const done = Promise.resolve().then(cb);
-    return { ready: Promise.resolve(), updateCallbackDone: done };
+    return { ready: Promise.resolve(), updateCallbackDone: done, finished: done };
   };
   globalThis.document = doc;
   globalThis.matchMedia = (q) => ({ matches: q.includes('reduced-motion') ? reduce : q.includes('dark') ? osDark : false });
@@ -80,4 +80,34 @@ test('circleReveal: animates by default, is instant without the API or with redu
   }
   fakeBrowser();
   await assert.rejects(circleReveal({ x: 0, y: 0 }, async () => { throw new Error('boom'); }), /boom/);
+});
+
+test('circleReveal: the theme keeps its slow-then-fast circle from nothing; a caller can pass its own motion', async () => {
+  const { circleReveal, WORKSPACE_MOTION } = await load();
+  globalThis.innerWidth = 800; globalThis.innerHeight = 600;
+  try {
+    let calls = fakeBrowser();
+    await circleReveal({ x: 10, y: 20 }, () => {});
+    await Promise.resolve();
+    let [kf, opts] = calls.animate[0];
+    assert.equal(kf.clipPath[0], 'circle(0px at 10px 20px)');
+    assert.equal(opts.duration, 600);
+    assert.equal(opts.easing, 'cubic-bezier(.7, 0, .84, 0)');
+
+    calls = fakeBrowser();
+    await circleReveal({ x: 10, y: 20 }, () => {}, WORKSPACE_MOTION);
+    await Promise.resolve();
+    [kf, opts] = calls.animate[0];
+    assert.equal(kf.clipPath[0], `circle(${WORKSPACE_MOTION.from}px at 10px 20px)`, 'it starts as big as the control, not as a hidden dot');
+    assert.equal(opts.duration, WORKSPACE_MOTION.duration);
+    assert.match(opts.easing, /^cubic-bezier\(\.2, ?\.6, ?\.3, ?1\)$/, 'ease-out: the circle is already moving fast on the first frame');
+    assert.ok(WORKSPACE_MOTION.duration <= 520, 'about half a second');
+  } finally { delete globalThis.innerWidth; delete globalThis.innerHeight; }
+});
+
+test('circleReveal: resolves with the transition, so a caller can wait for the circle to finish', async () => {
+  const { circleReveal } = await load();
+  fakeBrowser();
+  const vt = await circleReveal({ x: 0, y: 0 }, () => {});
+  assert.ok(vt && 'finished' in vt);
 });
