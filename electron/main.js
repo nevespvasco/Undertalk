@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { app, BrowserWindow, Menu, Tray, Notification, globalShortcut, session, desktopCapturer, shell, clipboard, nativeImage, systemPreferences, ipcMain, screen, safeStorage, dialog, net } = require('electron');
 const { supported: updatesSupported, createUpdates, relaunchOptions } = require('./updates');
+const { trayMenu } = require('./tray-menu');
 const { createDebUpdater, installedFromDeb } = require('./deb-update');
 const { electronSecretBox, encryptionAvailable } = require('../src/core/secret-box');
 const { SIZE, shouldShow, placeWithin, defaultBounds, expandedSize } = require('./float');
@@ -63,6 +64,7 @@ let core = null;
 let server = null;
 let win = null;
 let tray = null;
+let refreshTray = null;      // rebuilds the tray menu; null until the tray exists
 let pill = null;
 let float = null;           // the floating recorder window
 let floatDrag = null;       // its bounds when the current drag began
@@ -139,8 +141,10 @@ async function start() {
   setupSession();
   buildMenu();
   createWindow(`${url}/?token=${token}`);
-  setupUpdates(); // before the tray, so its menu can offer "Check for updates"
   createTray();
+  // electron-updater costs about 70 ms to load and only matters on an AppImage or a Windows installer: after the window and the tray
+  // exist, then the tray menu is built again to offer "Check for updates"
+  setImmediate(() => { setupUpdates(); refreshTray?.(); });
   wireEvents();
   wireFloat();
   wirePrompter();
@@ -310,21 +314,20 @@ function createTray() {
     if (mac) img.setTemplateImage(true);
     tray = new Tray(img);
     tray.setToolTip('Undertalk');
-    const refresh = () => {
+    refreshTray = () => {
       const rec = core.recording.status().active;
-      tray.setContextMenu(Menu.buildFromTemplate([
-        { label: 'Open Undertalk', click: showWindow },
-        { label: rec ? 'Stop recording' : 'Start a new recording', click: async () => { try { if (rec) await core.recording.stop(); else { const n = core.notes.create({}); await core.recording.start(n.id); showWindow(); } } catch (e) { notify('Undertalk', e.message); } } },
-        { label: 'Toggle dictation', click: () => toggleDictation(), enabled: !!core.settings.get('dictation').enabled },
-        ...(updates ? [{ label: 'Check for updates', click: () => updates.check({ byHand: true }) }] : []),
-        { type: 'separator' },
-        { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-      ]));
+      tray.setContextMenu(Menu.buildFromTemplate(trayMenu({ recording: rec, dictationEnabled: core.settings.get('dictation').enabled, updates: !!updates, on: {
+        open: showWindow,
+        toggleRecording: async () => { try { if (rec) await core.recording.stop(); else { const n = core.notes.create({}); await core.recording.start(n.id); showWindow(); } } catch (e) { notify('Undertalk', e.message); } },
+        toggleDictation: () => toggleDictation(),
+        checkForUpdates: () => updates.check({ byHand: true }),
+        quit: () => { quitting = true; app.quit(); },
+      } })));
       tray.setToolTip(rec ? 'Undertalk — recording' : 'Undertalk');
     };
-    refresh();
+    refreshTray();
     tray.on('click', showWindow);
-    core.bus.subscribe((e) => { if (e.type.startsWith('recording.') && e.type !== 'recording.level' || e.type === 'settings') refresh(); });
+    core.bus.subscribe((e) => { if (e.type.startsWith('recording.') && e.type !== 'recording.level' || e.type === 'settings') refreshTray(); });
   } catch (e) { console.warn('tray unavailable:', e.message); }
 }
 
