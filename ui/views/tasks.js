@@ -59,9 +59,9 @@ export async function render(main, { alive = () => true } = {}) {
     const s = e.target.closest('[data-status]'); if (s) { f.status = s.dataset.status; return draw(); }
     const dc = e.target.closest('.act-due'); if (dc) { dueClick(e, dc); return; }
     if (await grokClick(e)) return;
-    if (e.target.closest('[data-grok-free]')) { if (await openGrokSheet({ kind: 'text' })) draw(); return; }
+    if (e.target.closest('[data-grok-free]')) { if (await openGrokSheet({ kind: 'text' })) await draw(); return; }
     const key = e.target.closest('.task')?.dataset.key;
-    if (key && e.target.closest('[data-grok]')) { if (await openGrokSheet({ kind: 'task', ref: key })) draw(); return; }
+    if (key && e.target.closest('[data-grok]')) { if (await openGrokSheet({ kind: 'task', ref: key })) await draw(); return; }
     if (key && e.target.closest('[data-snooze]')) { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return act(key, 'snooze', { until: d.getTime() }); }
     if (key && e.target.closest('[data-dismiss]')) return act(key, 'dismiss');
     const split = e.target.closest('[data-split]'); if (split) return act(split.dataset.split, 'unmerge');

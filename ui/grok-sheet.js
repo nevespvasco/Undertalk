@@ -92,7 +92,7 @@ export async function openGrokSheet({ kind, ref = '' }) {
         send.disabled = true;
         try { await api('POST', '/api/grok/runs', body()); done(t('Sent to Grok')); close(true); } catch (e) { send.disabled = false; problem(e.message); }
       };
-      refresh();
+      void refresh();
       ask.focus();
     },
   });
