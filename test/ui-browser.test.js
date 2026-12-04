@@ -19,6 +19,18 @@ const skip = browserMissing() || false;
 const pageId = (b) => b.evaluate(`document.querySelector('#main > [data-route]')?.dataset.route || ''`);
 const pageDrawn = (b, was, ms = 10000) => b.waitFor(`(() => { const e = document.querySelector('#main > [data-route]'); return !!e && e.dataset.route !== ${JSON.stringify(was)} && !document.querySelector('#main[aria-busy]'); })()`, ms);
 // goes to a page and returns when that page is drawn
+// A click on a control that the page may be redrawing (events from just-seeded data redraw the rail and the page) can land on what is
+// about to be replaced and do nothing. A person clicks again; so does this: until `expr` holds, at most four clicks, each given 2.5 s.
+// What was on screen is part of the failure.
+const clickUntil = async (b, sel, expr, ms = 10000) => {
+  const end = Date.now() + ms;
+  for (let n = 1; ; n++) {
+    try { await b.clickOn(sel); } catch { /* the control was just replaced: look again */ }
+    try { return await b.waitFor(expr, Math.max(500, Math.min(2500, end - Date.now()))); } catch (e) {
+      if (n >= 4 || Date.now() > end) throw new Error(`${e.message} (after ${n} clicks on ${sel}; hash ${await b.evaluate('location.hash').catch(() => '?')}, "${sel}" ${await b.evaluate(`!!document.querySelector(${JSON.stringify(sel)})`).catch(() => '?')})`);
+    }
+  }
+};
 const goTo = async (b, hash) => { const was = await pageId(b); await b.evaluate(`location.hash = ${JSON.stringify(hash)}`); await pageDrawn(b, was); };
 
 // motion: false asks the page for reduced motion. While a view transition runs, clicks land on its overlay, so a test that
@@ -306,8 +318,7 @@ function seedInsights(app) {
 test('workspaces: Insights from the rail, its widgets and the card draw, Studio comes back, and the choice is kept', { skip, timeout: 60000 }, async (t) => {
   const { app, b } = await boot(t, { motion: false });
   seedInsights(app);
-  await b.clickOn('.rail .ws-door');
-  await b.waitFor(`location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`, 10000);
+  await clickUntil(b, '.rail .ws-door', `location.hash === '#/insights' && !!document.querySelector('.insights .ins-card .ins-card-title')`);
   assert.equal(app.settings.get('workspace'), 'insights', 'the choice is saved');
   assert.equal(await b.evaluate(`getComputedStyle(document.querySelector('#sidebar')).display`), 'none', 'no side menu in Insights');
   // every default widget drew something (no skeleton left, no error)

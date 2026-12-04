@@ -1,6 +1,6 @@
 # Spec: the local server and database in their own process
 
-- Status: in progress (stages S0, S1 and S2 are done; S3a onward is not started)
+- Status: in progress (stages S0, S1, S2 and S3a are done; S3b onward is not started)
 - Related: [ADR 0037](../../docs/adr/0037-backend-process.md), `spikes/backend-process/README.md`, `src/core/worker-process.js`, `src/core/worker-channel.js`
 
 ## Goal
@@ -27,7 +27,7 @@ the global shortcuts. Windows keep talking to the server over HTTP and SSE exact
 - [x] **S0** The spike passes on Linux with the real speech model (`spikes/backend-process/README.md`): modules load in a utility process; main's timer drift during a second of synchronous SQLite is 0.2 ms (997.7 ms inline); a reverse clipboard call is under 0.3 ms p99; port transport and a transcription through a brokered port match the direct path; a worker the backend held is ended by main within 2 s of a backend `SIGKILL`.
 - [x] **S1** Paste on macOS and Windows waits for Electron's promise-returning clipboard (PR "Dictation paste on macOS and Windows waits for the clipboard").
 - [x] **S2** A worker can be reached through a brokered port (`test/worker-seam.test.js`, `scripts/verify-brokered-worker.js`).
-- [ ] **S3a** `electron/main.js` reaches the app only through `electron/backend.js` (inline implementation); a test fails if `main.js` contains `core.`; the command allowlist is tested against a real `createApp`; the mirror's event ordering is tested.
+- [x] **S3a** `electron/main.js` reaches the app only through `electron/backend.js` (inline implementation); a test fails if `main.js` contains `core.`; the command allowlist is tested against a real `createApp`; the mirror applies numbered snapshots in order (`test/backend-facade.test.js`). The backend sends a snapshot after every relevant event (S4); until S3b the key listener and the hold driver are live objects handed out by the inline backend.
 - [ ] **S3b** The global-key listener and the hold-to-talk controller run in the backend; `keys.register` says whether it handled the key, with a fallback to `globalShortcut`; checked with the real helper under Xvfb on X11.
 - [ ] **S4** `src/server/host.js`, the process implementation of the facade and a supervisor behind `WB_BACKEND=process`: log forwarding, a shutdown handshake (the backend acknowledges after `core.settled`; a recording is stopped within 15 s; a hard kill at about 20 s), `SCHEMA_TOO_NEW` reaches the existing dialog, the database is opened only by the backend. The `dist` smoke gets a second pass with `WB_BACKEND=process` on all four targets, informational first, printing the backend pid (not main's), `resourcesPath`, sqlite-vec, that workers are utility processes, and the main loop lag while the backend is blocked on purpose.
 - [ ] **S5** A crash supervisor (backoff 1, 2, 5 s; at most 3 restarts per 60 s; then a Quit / Retry dialog) ends the dead generation's workers, keeps the port and token across restarts, sweeps orphaned native helpers, and recovers a recording from its spool. Checked with `kill -9` of the backend in the middle of a recording on Linux. **Needs a human review of the kill and orphan logic.**
