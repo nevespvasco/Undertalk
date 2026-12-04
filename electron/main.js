@@ -57,11 +57,9 @@ for (const level of ['log', 'warn', 'error']) {
 }
 process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));
 
-const { createApp } = require('../src/server/app');
-const { createServer } = require('../src/server/http');
+const { createBackend } = require('./backend');
 
-let core = null;
-let server = null;
+let backend = null;          // the one door to the app: electron/backend.js
 let win = null;
 let tray = null;
 let refreshTray = null;      // rebuilds the tray menu; null until the tray exists
@@ -132,10 +130,9 @@ async function start() {
   const dataDir = app.getPath('userData');
   await moveLegacySecrets(dataDir);
   // API keys and tokens rest sealed by the OS keystore (safeStorage); on Linux without a real one the person is asked, see Settings.
-  core = createApp({ dataDir, secretBox: await electronSecretBox(safeStorage), permissions: osPermissions, clipboard: hostClipboard, version: app.getVersion(), detect: true, openExternal: (u) => shell.openExternal(u), renderPdf, captureWindow: captureMeetingWindow });
-  await core.ready;
-  server = createServer(core, { uiDir: path.join(ROOT, 'ui') });
-  const { port, token, url } = await server.listen(0);
+  backend = createBackend({ dataDir, secretBox: await electronSecretBox(safeStorage), permissions: osPermissions, clipboard: hostClipboard, version: app.getVersion(), detect: true, openExternal: (u) => shell.openExternal(u), renderPdf, captureWindow: captureMeetingWindow }, { uiDir: path.join(ROOT, 'ui') });
+  await backend.ready;
+  const { port, token, url } = await backend.listen();
   origin = url;
   if (process.env.WB_STATE_FILE) fs.writeFileSync(process.env.WB_STATE_FILE, JSON.stringify({ port, token, dataDir }));
 
@@ -155,16 +152,16 @@ async function start() {
   // app's side of it.)
   const meter = { n: 0, max: 0, sum: 0 };
   let quiet = 0;   // silence is told to the indicator a few times (so it settles), then not at all until there is sound again
-  core.dictation.on('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); quiet = v > 0 ? 0 : quiet + 1; if (quiet <= 12) pillCall(`pill.level(${Number(v).toFixed(3)})`); });
-  core.bus.subscribe((e) => {
+  backend.onDictation('level', (v) => { meter.n++; meter.sum += v; meter.max = Math.max(meter.max, v); quiet = v > 0 ? 0 : quiet + 1; if (quiet <= 12) pillCall(`pill.level(${Number(v).toFixed(3)})`); });
+  backend.onEvent((e) => {
     if (e.type !== 'dictation.state') return;
     if (e.data.state === 'listening') Object.assign(meter, { n: 0, max: 0, sum: 0 });
     else if (meter.n) { console.log(`dictation indicator: ${meter.n} loudness updates, loudest ${meter.max.toFixed(2)}, average ${(meter.sum / meter.n).toFixed(2)}`); meter.n = 0; }
   });
   if (process.env.WB_DICTATION_TRACE) {   // a recorded test: every meter reading of a take, with its time, in the log
     let rows = [];
-    core.dictation.on('meter', (m) => rows.push(`${m.at}:${m.rms}:${m.room}:${m.top}:${Math.round(m.level * 100)}`));
-    core.bus.subscribe((e) => {
+    backend.onDictation('meter', (m) => rows.push(`${m.at}:${m.rms}:${m.room}:${m.top}:${Math.round(m.level * 100)}`));
+    backend.onEvent((e) => {
       if (e.type === 'dictation.partial') rows.push(`${Date.now()}:text`);
       if (e.type === 'dictation.state' && e.data.state === 'idle' && rows.length) { console.log(`dictation meter trace (ms:rms:room:top dB:percent) ${rows.join(' ')}`); rows = []; }
     });
@@ -186,8 +183,8 @@ function setupUpdates() {
       : require('electron-updater').autoUpdater;
     updates = createUpdates({
       updater,
-      enabled: () => core.settings.get('checkUpdates') !== false,
-      busy: () => !!core.recording.status().active,
+      enabled: () => backend.setting('checkUpdates') !== false,
+      busy: () => !!backend.recording().active,
       notify,
       ask: async (version) => {
         const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, deb ? {
@@ -226,7 +223,7 @@ function setupUpdates() {
       },
       log: (level, m) => console[level === 'info' ? 'log' : level](`updates: ${m}`),
     });
-    core.bus.subscribe((e) => { if (e.type === 'recording.stopped') setTimeout(() => updates?.offer(), 5000); });
+    backend.onEvent((e) => { if (e.type === 'recording.stopped') setTimeout(() => updates?.offer(), 5000); });
     updates.start();
   } catch (e) { console.warn('updates unavailable:', e.message); }
 }
@@ -264,7 +261,7 @@ function createWindow(url) {
   win.webContents.on('will-navigate', (e, u) => { if (!ours(u)) { e.preventDefault(); if (/^(https?|obsidian|notion|linear):/i.test(u)) shell.openExternal(u); } });
   win.on('close', (e) => {
     if (quitting) return;
-    if (core?.recording.status().active) { e.preventDefault(); win.hide(); notify('Undertalk', 'Still recording in the background. Use the tray icon to reopen or stop.'); }
+    if (backend?.recording().active) { e.preventDefault(); win.hide(); notify('Undertalk', 'Still recording in the background. Use the tray icon to reopen or stop.'); }
   });
   // If the page process dies (out of memory, GPU trouble), reload it instead of leaving a blank white window.
   // Back off when it keeps dying so a crash on load does not spin.
@@ -316,10 +313,10 @@ function createTray() {
     tray = new Tray(img);
     tray.setToolTip('Undertalk');
     refreshTray = () => {
-      const rec = core.recording.status().active;
-      tray.setContextMenu(Menu.buildFromTemplate(trayMenu({ recording: rec, dictationEnabled: core.settings.get('dictation').enabled, updates: !!updates, on: {
+      const rec = backend.recording().active;
+      tray.setContextMenu(Menu.buildFromTemplate(trayMenu({ recording: rec, dictationEnabled: backend.setting('dictation').enabled, updates: !!updates, on: {
         open: showWindow,
-        toggleRecording: async () => { try { if (rec) await core.recording.stop(); else { const n = core.notes.create({}); await core.recording.start(n.id); showWindow(); } } catch (e) { notify('Undertalk', e.message); } },
+        toggleRecording: async () => { try { if (rec) await backend.command('recording.stop'); else { const n = await backend.command('notes.create', {}); await backend.command('recording.start', n.id); showWindow(); } } catch (e) { notify('Undertalk', e.message); } },
         toggleDictation: () => toggleDictation(),
         checkForUpdates: () => updates.check({ byHand: true }),
         quit: () => { quitting = true; app.quit(); },
@@ -328,7 +325,7 @@ function createTray() {
     };
     refreshTray();
     tray.on('click', showWindow);
-    core.bus.subscribe((e) => { if (e.type.startsWith('recording.') && e.type !== 'recording.level' || e.type === 'settings') refreshTray(); });
+    backend.onEvent((e) => { if (e.type.startsWith('recording.') && e.type !== 'recording.level' || e.type === 'settings') refreshTray(); });
   } catch (e) { console.warn('tray unavailable:', e.message); }
 }
 
@@ -340,12 +337,12 @@ function notify(title, body, onClick) {
 }
 
 function wireEvents() {
-  core.bus.subscribe((e) => {
+  backend.onEvent((e) => {
     if (e.type === 'meeting.detected') {
       const title = e.data.event?.summary || e.data.title;
       notify('Meeting detected', `${e.data.apps.join(' and ')} ${e.data.apps.length > 1 ? 'are' : 'is'} using your microphone${title ? ` — ${title}` : ''}. Click to take notes.`, () => win?.webContents.executeJavaScript(`location.hash = '#/?detected=1'`).catch(() => {}));
     } else if (e.type === 'meeting.autostarted') notify('Recording started', 'Undertalk is taking notes for this meeting. Tell the others on the call it is being recorded.', () => win?.webContents.executeJavaScript(`location.hash = '#/note/${e.data.noteId}'`).catch(() => {}));
-    else if (e.type === 'meeting.ended' && core.recording.status().active) notify('Meeting ended', 'The call app released the microphone.');
+    else if (e.type === 'meeting.ended' && backend.recording().active) notify('Meeting ended', 'The call app released the microphone.');
     else if (e.type === 'meeting.starting') notify('Meeting starting', e.data.event.summary, () => win?.webContents.executeJavaScript(`location.hash = '#/'`).catch(() => {}));
     else if (e.type === 'reminder.due') notify('Reminder', e.data.text || `${e.data.more} more things are waiting in your Inbox`, () => win?.webContents.executeJavaScript(`location.hash = '#/inbox'`).catch(() => {}));
     else if (e.type === 'digest.ready') {
@@ -367,7 +364,7 @@ function wireEvents() {
 
 // ---- dictation: global shortcut + a small floating indicator ----
 async function toggleDictation() {
-  try { await core.dictation.toggle(); } catch (e) { notify('Dictation', e.message); }
+  try { await backend.command('dictation.toggle'); } catch (e) { notify('Dictation', e.message); }
 }
 
 // "hold" mode (Linux X11): the shortcut is still registered so that the focused app never receives the key, but it does nothing
@@ -394,16 +391,16 @@ async function registerKey(slot, { accelerator, mode, driver }) {
   // Linux X11: the shortcut belongs to the key helper in both modes (hold to talk, or press to start and press to stop). A
   // global shortcut registered by Electron keeps the whole keyboard for as long as the key is down, so text typed for the
   // person meanwhile (Ctrl+V) never reached their window; the helper takes the key and gives the keyboard straight back.
-  if (core.platform.keys) {
+  if (backend.keys) {
     const keysyms = toKeysyms(accelerator);
     const names = keysyms ? [keysyms.key, ...keysyms.mods.flat(), 'Escape'] : [];
-    const codes = keysyms ? await core.platform.keys.codes(names) : null;
+    const codes = keysyms ? await backend.keys.codes(names) : null;
     if (run !== slot.run) return;   // the settings changed again while the helper answered
     if (codes && codes.every((c) => c > 0)) {
       const mods = []; let at = 1;
       for (const g of keysyms.mods) { mods.push(codes.slice(at, at + g.length)); at += g.length; }
       const controller = new HoldController({ dictation: driver, mode: mode === 'hold' ? 'hold' : 'toggle', codes: { key: [codes[0]], mods, cancel: [codes.at(-1)] }, onError: (e) => notify(slot.label, e.message) });
-      slot.hold = { controller, listener: core.platform.keys.listen((ev) => controller.onKey(ev), { grab: { code: codes[0], mask: modMask(keysyms) } }) };
+      slot.hold = { controller, listener: backend.keys.listen((ev) => controller.onKey(ev), { grab: { code: codes[0], mask: modMask(keysyms) } }) };
       return;
     }
     if (mode === 'hold') notify(slot.label, `Hold-to-talk cannot use ${accelerator}; press once to start and again to stop.`);
@@ -415,15 +412,15 @@ async function registerKey(slot, { accelerator, mode, driver }) {
 }
 
 async function registerHotkey() {
-  const cfg = core.settings.get('dictation');
-  await registerKey(keySlots.dictation, { accelerator: cfg.enabled && cfg.hotkey ? cfg.hotkey : '', mode: cfg.mode, driver: core.dictation });
+  const cfg = backend.setting('dictation');
+  await registerKey(keySlots.dictation, { accelerator: cfg.enabled && cfg.hotkey ? cfg.hotkey : '', mode: cfg.mode, driver: backend.dictationDriver('dictation') });
   // the idea key: off until a shortcut is set, and never the same as the dictation key
   const idea = cfg.enabled && cfg.ideaHotkey && cfg.ideaHotkey !== cfg.hotkey ? cfg.ideaHotkey : '';
-  await registerKey(keySlots.idea, { accelerator: idea, mode: cfg.mode, driver: core.dictation.as('idea') });
+  await registerKey(keySlots.idea, { accelerator: idea, mode: cfg.mode, driver: backend.dictationDriver('idea') });
 }
 
 // ---- meeting assistant: global shortcuts (src/assistant/hotkeys.js plans them; only while the assistant is switched on) ----
-const recordingNote = () => { const st = core.recording.status(); return st.active ? st.noteId : null; };
+const recordingNote = () => backend.recording().noteId;
 function assistantDo(fn) {
   const noteId = recordingNote();
   if (!noteId) { notify('Assistant', 'Start recording a meeting first: the assistant helps during a recorded call.'); return; }
@@ -459,14 +456,14 @@ async function captureScreenQuestion(noteId) {
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) } });
     const src = sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
     if (!src || src.thumbnail.isEmpty()) throw new Error('Could not take a picture of the screen.');
-    await core.assistant.screenshot(noteId, src.thumbnail.toJPEG(80), { mime: 'image/jpeg' });
+    await backend.command('assistant.screenshot', { noteId, jpeg: src.thumbnail.toJPEG(80), opts: { mime: 'image/jpeg' } });
   } finally { if (hid && float && !float.isDestroyed()) float.showInactive(); }
 }
 const ASSISTANT_ACTIONS = {
-  answer: () => assistantDo((id) => core.assistant.action(id, 'answer')),
-  regenerate: () => assistantDo((id) => core.assistant.action(id, 'regenerate')),
+  answer: () => assistantDo((id) => backend.command('assistant.action', { id, action: 'answer' })),
+  regenerate: () => assistantDo((id) => backend.command('assistant.action', { id, action: 'regenerate' })),
   ask: () => assistantDo((id) => askFromShortcut(id)),
-  toggle: () => assistantDo((id) => { const on = !core.assistant.state(id).enabled; core.assistant.toggle(id, on); notify('Assistant', on ? 'On for this meeting.' : 'Off for this meeting.'); }),
+  toggle: () => assistantDo((id) => { const on = !backend.assistantState(id).enabled; backend.command('assistant.toggle', { id, on }); notify('Assistant', on ? 'On for this meeting.' : 'Off for this meeting.'); }),
   screenshot: () => assistantDo((id) => captureScreenQuestion(id)),
   prompter: () => assistantDo((id) => togglePrompter(id)),
   prompterPause: () => prompterCommand('pause'),
@@ -476,9 +473,9 @@ const ASSISTANT_ACTIONS = {
 function registerAssistantKeys() {
   for (const k of assistantKeys) globalShortcut.unregister(k);
   assistantKeys = [];
-  const cfg = core.settings.get('assistant');
+  const cfg = backend.setting('assistant');
   if (!cfg.enabled) return;
-  const dict = core.settings.get('dictation');
+  const dict = backend.setting('dictation');
   const { register, problems } = planHotkeys(cfg.hotkeys, { reserved: dict.enabled && dict.hotkey ? [dict.hotkey] : [] });
   const failed = problems.map((p) => `${p.accelerator || p.action} (${p.reason})`);
   for (const { action, accelerator } of register) {
@@ -528,11 +525,11 @@ function updatePill(state) {
 // The speech engine is loaded ahead only when the person asked for it to stay ready (Settings → Models & performance): by default
 // it loads at the first dictation, which loses nothing (the microphone opens first) and costs no memory until then.
 function prepareDictation() {
-  const cfg = core.settings.get('dictation');
+  const cfg = backend.setting('dictation');
   if (!cfg.enabled) return;
   ensurePill();
-  core.dictation.keep(core.settings.all());
-  if (cfg.keepReady === 'always') core.dictation.warm().catch(() => { /* no model yet, or it could not load: said when dictating */ });
+  backend.command('dictation.keep').catch(() => { /* said when dictating */ });
+  if (cfg.keepReady === 'always') backend.command('dictation.warm').catch(() => { /* no model yet, or it could not load: said when dictating */ });
 }
 
 // ---- floating recorder: a small always-on-top pill while recording and the app is out of sight ----
@@ -557,15 +554,15 @@ function rememberFloat() {
 }
 
 function updateFloat() {
-  if (!core) return;
+  if (!backend) return;
   clearTimeout(floatTimer);
   floatTimer = setTimeout(applyFloat, 120); // focus/blur arrive in bursts; decide once they settle
 }
 
 function applyFloat(force = false) {
   const main = win && !win.isDestroyed() ? { minimized: win.isMinimized(), visible: win.isVisible(), focused: win.isFocused() } : null;
-  const recording = core.recording.status().active || Date.now() < floatKeepUntil;
-  if (force || shouldShow({ recording, mode: core.settings.get('floatingRecorder'), main })) showFloat(); else hideFloat();
+  const recording = backend.recording().active || Date.now() < floatKeepUntil;
+  if (force || shouldShow({ recording, mode: backend.setting('floatingRecorder'), main })) showFloat(); else hideFloat();
 }
 
 function showFloat() {
@@ -583,7 +580,7 @@ function showFloat() {
   float.webContents.on('will-navigate', (e, u) => { if (!ours(u)) e.preventDefault(); });
   float.once('ready-to-show', () => { if (float && !float.isDestroyed()) float.showInactive(); });
   float.on('closed', () => { float = null; });
-  float.loadURL(`${origin}/widget.html?token=${server.token}`);
+  float.loadURL(`${origin}/widget.html?token=${backend.token}`);
 }
 
 function hideFloat() {
@@ -599,7 +596,7 @@ function setFloatExpanded(expanded) {
   if (expanded) {
     floatAnchorRight = b.x + b.width / 2 > wa.x + wa.width / 2; // grow towards the middle of the screen
     const noteId = recordingNote();
-    const big = expandedSize(!!noteId && core.assistant.state(noteId).active);
+    const big = expandedSize(!!noteId && backend.assistantState(noteId).active);
     next = { ...big, x: floatAnchorRight ? b.x + b.width - big.width : b.x, y: b.y };
   } else {
     next = { ...SIZE.collapsed, x: floatAnchorRight ? b.x + b.width - SIZE.collapsed.width : b.x, y: b.y };
@@ -646,11 +643,11 @@ const prompterFile = () => path.join(app.getPath('userData'), 'teleprompter.json
 const prompterAlive = () => prompter && !prompter.isDestroyed();
 
 function applyPrompter() {
-  if (!core) return;
+  if (!backend) return;
   const noteId = recordingNote();
   const show = shouldShowPrompter({
-    enabled: core.settings.get('teleprompter').enabled, recording: !!noteId,
-    assistantOn: !!noteId && core.assistant.state(noteId).active, hidden: !!noteId && prompterHidden === noteId,
+    enabled: backend.setting('teleprompter').enabled, recording: !!noteId,
+    assistantOn: !!noteId && backend.assistantState(noteId).active, hidden: !!noteId && prompterHidden === noteId,
   });
   if (show) showPrompter(); else hidePrompter();
 }
@@ -685,7 +682,7 @@ function showPrompter() {
   prompter.on('moved', rememberPrompter);
   prompter.on('resized', rememberPrompter);
   prompter.on('closed', () => { prompter = null; });
-  prompter.loadURL(`${origin}/prompter.html?token=${server.token}`);
+  prompter.loadURL(`${origin}/prompter.html?token=${backend.token}`);
 }
 
 function hidePrompter() {
@@ -695,8 +692,8 @@ function hidePrompter() {
 
 // The show / hide shortcut: hiding lasts until the recording ends; showing needs the setting on.
 function togglePrompter(noteId) {
-  if (!core.settings.get('teleprompter').enabled) { notify('Teleprompter', 'Switch the teleprompter on in Settings → Assistant first.'); return; }
-  if (!core.assistant.state(noteId).active) { notify('Teleprompter', 'The assistant is off for this meeting: switch it on to see suggestions.'); return; }
+  if (!backend.setting('teleprompter').enabled) { notify('Teleprompter', 'Switch the teleprompter on in Settings → Assistant first.'); return; }
+  if (!backend.assistantState(noteId).active) { notify('Teleprompter', 'The assistant is off for this meeting: switch it on to see suggestions.'); return; }
   prompterHidden = prompterAlive() ? noteId : null;
   applyPrompter();
 }
@@ -757,13 +754,13 @@ async function smoke() {
       const { wavToPcm16 } = require('../src/audio/pcm');
       const m = new Models(process.env.WB_SMOKE_MODELS);
       const speakerModel = m.speakerInstalled() ? m.speakerPath() : null;
-      await core.engine.start(m.resolve('auto'), { vadPath: m.vadPath(), speakerModel });
+      await backend.engine.start(m.resolve('auto'), { vadPath: m.vadPath(), speakerModel });
       const pcm = wavToPcm16(fs.readFileSync(process.env.WB_SMOKE_WAV || path.join(ROOT, 'test', 'fixtures', 'hello.wav')));
-      const text = await core.engine.transcribe(pcm);
+      const text = await backend.engine.transcribe(pcm);
       console.log('SMOKE_ASR ' + text);
       if (speakerModel) { // the live path: VAD → recognizer → voice embedding, inside Electron's Node
         const { transcribePcm } = require('../src/recording/import');
-        const segs = await transcribePcm(core.engine, pcm);
+        const segs = await transcribePcm(backend.engine, pcm);
         const dims = segs.map((x) => x.embedding?.length || 0);
         console.log('SMOKE_SPEAKER ' + JSON.stringify({ segments: segs.length, dims }));
         if (!segs.some((x) => x.embedding?.length)) ok = false;
@@ -796,13 +793,13 @@ async function shutdown() {
   hideFloat();
   hidePrompter();
   // quick: the note is finished before the database closes; the long speaker pass is left to a job at the next start
-  try { if (core?.recording.status().active) await Promise.race([core.recording.stop({ quick: true }), new Promise((r) => setTimeout(r, 15000))]); } catch { /* best effort */ }
-  try { await server?.close(); core?.close(); await core?.settled; } catch { /* best effort */ }
+  try { if (backend?.recording().active) await Promise.race([backend.command('recording.stop', { quick: true }), new Promise((r) => setTimeout(r, 15000))]); } catch { /* best effort */ }
+  try { await backend?.close(); } catch { /* best effort */ }
 }
 
 app.on('second-instance', showWindow);
 app.on('window-all-closed', () => { if (!tray || process.platform !== 'darwin') { quitting = true; app.quit(); } });
-app.on('activate', () => { if (!win && core) createWindow(`${origin}/?token=${server.token}`); else showWindow(); });
+app.on('activate', () => { if (!win && backend) createWindow(`${origin}/?token=${backend.token}`); else showWindow(); });
 let shuttingDown = false;
 app.on('before-quit', (e) => {
   quitting = true;
