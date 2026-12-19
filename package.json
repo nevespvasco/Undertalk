@@ -37,7 +37,7 @@
     "electron-updater": "^6.8.11",
     "onnxruntime-node": "1.31.1",
     "opusscript": "^0.1.1",
-    "sherpa-onnx-node": "2.0.3",
+    "sherpa-onnx-node": "2.0.4",
     "unpdf": "2.2.2"
   },
   "devDependencies": {
